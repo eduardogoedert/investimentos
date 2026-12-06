@@ -39,6 +39,8 @@ const P = v => (isFinite(v) ? fP.format(v) : '—');
 const Ps = v => (isFinite(v) ? (v > 0 ? '+' : v < 0 ? '−' : '') + fP.format(Math.abs(v)) : '—');
 const DCOT = () => { const d = D.cotacoes.data; if (d && d.length > 10) { const x = new Date(d); return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')} às ${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`; } return dBR(d || D.geradoEm).slice(0, 5); };
 const varDia = t => { const v = D.cotacoes.var?.[t]; return v == null || !isFinite(v) ? '' : ` <span class="pil ${sinal(v) || 'zero'}">${Ps(v)}</span>`; };
+// variação do dia no estilo de home broker: seta, diferença em valor e percentual
+const varHB = (t, usd) => { const v = D.cotacoes.var?.[t]; if (v == null || !isFinite(v)) return '<span class="hbv mut">sem variação hoje</span>'; const p = usd ? D.cotacoes.usd[t] : precoBRL(t), dif = p - p / (1 + v); const f = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'always' }); return `<span class="hbv ${v > 1e-7 ? 'pos' : v < -1e-7 ? 'neg' : 'mut'}">${v > 1e-7 ? '▲' : v < -1e-7 ? '▼' : '•'} ${f.format(dif)} <b>${Ps(v)}</b></span>`; };
 const sinal = v => (v > 0.0000001 ? 'pos' : v < -0.0000001 ? 'neg' : 'mut');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const dBR = iso => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
@@ -343,7 +345,7 @@ V.carteira = () => {
       const det = k === 'exterior' ? `${fQ.format(it.qtd)} · ${fUSD.format(it.valorUSD)}` : it.qtd != null ? `${fQ.format(it.qtd)} · PM ${R(it.custo / it.qtd)}` : it.desc;
       const multi = conta === 'tudo' && Object.keys(it.contas).length > 1 ? ' · 2 contas' : '';
       const cot = it.qtd == null ? '' : k === 'exterior' ? fUSD.format(D.cotacoes.usd[it.id] || 0) : R(precoBRL(it.id));
-      return `<li data-id="${esc(it.id)}"><span class="n">${esc(it.nome)}</span><span class="v num">${R(it.valor)}</span><span class="d">${esc(det)}${multi}</span><span class="p num ${v == null ? 'mut' : sinal(v)}">${v == null ? '' : Ps(v)}</span>${cot ? `<span class="cq num"><small>Cotação</small><b>${cot}</b>${varDia(it.id)}</span>` : ''}</li>`; }).join('')}</ul></section>`; }).join('') + `<p class="nota">Cotações de ${DCOT()}${D.cotacoes.aoVivo ? '' : ' · planilha'}</p></div></div>`;
+      return `<li data-id="${esc(it.id)}"><span class="n">${esc(it.nome)}</span><span class="v num">${R(it.valor)}</span><span class="d">${esc(det)}${multi}</span><span class="p num ${v == null ? 'mut' : sinal(v)}">${v == null ? '' : Ps(v)}</span>${cot ? `<span class="cq num"><small>Cotação</small><b>${cot}</b>${varHB(it.id, k === 'exterior')}</span>` : ''}</li>`; }).join('')}</ul></section>`; }).join('') + `<p class="nota">Cotações de ${DCOT()}${D.cotacoes.aoVivo ? '' : ' · planilha'}</p></div></div>`;
   rosca(tela.querySelector('.rosca'), compItens);
   tela.querySelectorAll('#modoC button').forEach(b => b.addEventListener('click', () => { modoComp = b.dataset.m; const y = scrollY; V.carteira(); scrollTo(0, y); }));
   tela.querySelectorAll('.dobra').forEach(g => g.addEventListener('click', () => { const k = g.dataset.k; abertas.has(k) ? abertas.delete(k) : abertas.add(k); const sec = g.parentNode; sec.classList.toggle('fechado', !abertas.has(k)); g.setAttribute('aria-expanded', abertas.has(k)); }));
@@ -367,7 +369,7 @@ V.ativo = id => {
     <h2>${esc(it.nome)} <span>${esc(it.desc)}</span></h2>
     <div class="total num" data-v="${it.valor.toFixed(2)}">${RG(it.valor)}</div>
     <div class="sub num"><span class="${sinal(v)}">${R(v)} · ${Ps(it.custo ? v / it.custo : 0)}</span>${it.cat === 'exterior' ? `<b>${fUSD.format(it.valorUSD)}</b>` : ''}</div>
-    ${it.qtd != null ? `<div class="cotbox num"><span class="rot">Cotação</span><b>${it.cat === 'exterior' ? fUSD.format(D.cotacoes.usd[it.id] || 0) : R(precoBRL(it.id))}</b>${varDia(it.id)}<span class="q">${DCOT()}</span></div>` : ''}
+    ${it.qtd != null ? `<div class="cotbox num"><span class="rot">Cotação</span><b>${it.cat === 'exterior' ? fUSD.format(D.cotacoes.usd[it.id] || 0) : R(precoBRL(it.id))}</b>${varHB(it.id, it.cat === 'exterior')}<span class="q">${D.cotacoes.var?.[it.id] != null ? `Fech. anterior ${it.cat === 'exterior' ? fUSD.format(D.cotacoes.usd[it.id] / (1 + D.cotacoes.var[it.id])) : R(precoBRL(it.id) / (1 + D.cotacoes.var[it.id]))} · ` : ''}${DCOT()}</span></div>` : ''}
   </section>
   ${it.cat === 'exterior' ? `<section class="card"><h2>Em dólar <span>Dólar ${fCam.format(D.cotacoes.usdbrl)}${D.cotacoes.usdAuto ? ' · agora' : ''}</span></h2><div class="kv">
     <div>Cotação<b class="num">${fUSD.format(D.cotacoes.usd[it.id] || 0)}</b></div><div>Preço médio<b class="num">${fUSD.format(it.qtd ? it.custoUSD / it.qtd : 0)}</b></div><div>Câmbio médio<b class="num">${fCam.format(it.custoUSD ? it.custo / it.custoUSD : 0)}</b></div>

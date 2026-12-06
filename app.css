@@ -335,3 +335,16 @@ dialog.sai::backdrop{animation:bgOut .18s ease-in forwards}
 .cotbox b{font-size:22px;font-weight:800;color:var(--navy2)}
 .cotbox .pil{font-size:14px}
 .cotbox .q{margin-left:auto}
+
+/* painel de cotação com cara de home broker: fundo escuro, número claro, variação com seta e cor */
+.lista .cq,.cotbox{background:#0f1c2e;border-left:0;border-radius:8px;font-variant-numeric:tabular-nums}
+.lista .cq small,.cotbox .rot{color:#8fa6c2}
+.lista .cq b,.cotbox>b{color:#fff}
+.hbv{margin-left:auto;font-size:12.5px;font-weight:600;white-space:nowrap}
+.hbv b{display:inline-block;margin-left:4px;padding:1px 6px;border-radius:5px;font-weight:800}
+.hbv.pos{color:#3ddc84}.hbv.pos b{background:#0f3d25;color:#5cf09c}
+.hbv.neg{color:#ff6b61}.hbv.neg b{background:#4a1714;color:#ff8a82}
+.hbv.mut{color:#8fa6c2;font-weight:500}
+.cotbox .hbv{margin-left:0;font-size:14px}
+.cotbox .q{flex-basis:100%;margin-left:0;color:#8fa6c2}
+.heroi .cotbox{background:#0a1423}
