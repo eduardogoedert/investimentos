@@ -479,6 +479,91 @@ const NIV = {
   aporte: [2.5e5, 5e5, 1e6, 1.5e6, 2e6, 3e6, 4e6, 5e6, 7.5e6, 1e7], seq: [3, 6, 12, 24, 36, 60, 120],
   qtd: [100, 1000, 5000, 10000, 25000, 50000, 100000, 250000], livre: [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2],
 };
+// ---------- escadas com nome: cada degrau tem um paralelo real ----------
+// [valor, nome, paralelo, 'usd' se o valor é em dólar (acompanha o câmbio do dia)]
+const SM = 1621; // salário mínimo de 2026
+const ESC_RENDA = [
+  [0, 'Indigente', 'sem renda passiva'],
+  [268, 'Mendigo', 'renda por pessoa dos 10% mais pobres do Brasil (IBGE 2025)'],
+  [600, 'Auxiliado', 'piso do Bolsa Família por família'],
+  [SM / 2, 'Meio salário', 'meio salário mínimo, a linha de baixa renda do CadÚnico'],
+  [SM, 'Salário mínimo', 'salário mínimo de 2026'],
+  [2264, 'Brasileiro médio', 'renda média por pessoa no Brasil (IBGE 2025)'],
+  [SM * 2, 'Dois salários', 'quase 70% dos trabalhadores ganham até isso (IBGE)'],
+  [3722, 'Trabalhador médio', 'salário médio do trabalhador brasileiro (IBGE, 1º tri 2026)'],
+  [5000, 'Isento do IR', 'limite de isenção do Imposto de Renda em 2026'],
+  [SM * 4, 'Quatro salários', 'quatro salários mínimos'],
+  [8475.55, 'Aposentado no teto', 'teto dos benefícios do INSS em 2026'],
+  [9117, 'Top 10% do Brasil', 'renda média por pessoa dos 10% mais ricos (IBGE 2025)'],
+  [SM * 8, 'Oito salários', 'oito salários mínimos'],
+  [SM * 10, 'Dez salários', 'dez salários mínimos'],
+  [20000, 'Vinte mil', 'R$ 20 mil por mês sem trabalhar'],
+  [24973, 'Top 1% do Brasil', 'renda média por pessoa do 1% mais rico (IBGE 2025)'],
+  [SM * 20, 'Vinte salários', 'vinte salários mínimos'],
+  [87460 / 12, 'Classe média americana', 'renda mediana de uma família nos EUA, US$ 87.460 por ano (Census 2025)', 'usd'],
+  [46366.19, 'Vossa Excelência', 'teto do funcionalismo: ministro do STF, presidente e parlamentares (2026)'],
+  [60000, 'Sessenta mil', 'R$ 60 mil por mês sem trabalhar'],
+  [174000 / 12, 'Congressista americano', 'salário de deputado ou senador nos EUA, US$ 174 mil por ano', 'usd'],
+  [46366.19 * 2, 'Marajá', 'dois tetos do funcionalismo'],
+  [SM * 100, 'Cem salários', 'cem salários mínimos'],
+  [400000 / 12, 'Presidente dos EUA', 'salário do presidente americano, US$ 400 mil por ano', 'usd'],
+  [500000, 'Meio milhão por mês', 'R$ 500 mil por mês'],
+  [1e6, 'Milionário todo mês', 'R$ 1 milhão por mês'],
+  [17.1e6 / 12, 'CEO do S&P 500', 'remuneração mediana de CEO das 500 maiores dos EUA, cerca de US$ 17 milhões por ano (estimativa)', 'usd'],
+];
+const ESC_PATR = [
+  [0, 'Indigente', 'nada investido'],
+  [SM, 'Liso', 'um salário mínimo guardado'],
+  [10000, 'Remediado', 'os primeiros R$ 10 mil'],
+  [10000, 'Fora da base', 'acima de US$ 10 mil; 69% dos adultos brasileiros estão abaixo (UBS 2026)', 'usd'],
+  [100000, 'Seis dígitos', 'R$ 100 mil'],
+  [250000, 'Quarto de milhão', 'R$ 250 mil'],
+  [100000, 'Classe média do mundo', 'faixa de US$ 100 mil a US$ 1 milhão do relatório do UBS', 'usd'],
+  [1e6, 'Milionário em real', 'R$ 1 milhão'],
+  [2e6, 'Bimilionário', 'R$ 2 milhões'],
+  [3e6, 'Trimilionário', 'R$ 3 milhões'],
+  [4e6, 'Quatro milhões', 'R$ 4 milhões'],
+  [5e6, 'Cinco milhões', 'R$ 5 milhões'],
+  [1e6, 'Milionário em dólar', 'US$ 1 milhão; são cerca de 386 mil brasileiros (UBS 2026)', 'usd'],
+  [7.5e6, 'Sete e meio', 'R$ 7,5 milhões'],
+  [10e6, 'Decamilionário', 'R$ 10 milhões'],
+  [15e6, 'Quinze milhões', 'R$ 15 milhões'],
+  [20e6, 'Vinte milhões', 'R$ 20 milhões'],
+  [5e6, 'Muito rico', 'US$ 5 milhões, a faixa "very high net worth" dos bancos', 'usd'],
+  [5.8e6, '1% dos EUA', 'patrimônio para entrar no 1% mais rico dos EUA (Knight Frank 2024)', 'usd'],
+  [50e6, 'Cinquenta milhões', 'R$ 50 milhões'],
+  [12.9e6, '1% de Mônaco', 'patrimônio para entrar no 1% mais rico de Mônaco (Knight Frank 2024)', 'usd'],
+  [100e6, 'Centimilionário', 'R$ 100 milhões'],
+  [30e6, 'Ultra-rico', 'US$ 30 milhões, a faixa "ultra high net worth" dos bancos', 'usd'],
+  [500e6, 'Meio bilhão', 'R$ 500 milhões'],
+  [1e9, 'Bilionário em real', 'entra na lista da Forbes Brasil, que tem 255 nomes (2026)'],
+  [1e9, 'Bilionário em dólar', 'US$ 1 bilhão, entra na lista mundial da Forbes', 'usd'],
+  [35.1e9, 'Top 10 do Brasil', '10º mais rico do país, R$ 35,1 bilhões (Forbes Brasil 2026)'],
+  [162.9e9, 'Mais rico do Brasil', 'Eduardo Saverin, R$ 162,9 bilhões (Forbes Brasil 2026)'],
+  [150e9, 'Top 10 do mundo', '10º mais rico do mundo, US$ 150 bilhões (Forbes, dez/2026)', 'usd'],
+  [377e9, 'Jeff Bezos', '2º mais rico do mundo, US$ 377 bilhões (Forbes, dez/2026)', 'usd'],
+  [890e9, 'Elon Musk', 'o mais rico do mundo, US$ 890 bilhões (Forbes, dez/2026)', 'usd'],
+];
+const fGr = v => v >= 1e12 ? 'R$ ' + N(v / 1e12) + ' tri' : v >= 1e9 ? 'R$ ' + N(v / 1e9) + ' bi' : v >= 1e6 ? 'R$ ' + N(v / 1e6) + ' mi' : 'R$ ' + fI.format(Math.round(v));
+function escada(lista, atual) {
+  const d = lista.map(([v, nome, par, usd]) => ({ v: usd ? v * (D.cotacoes.usdbrl || 5.5) : v, nome, par })).sort((a, b) => a.v - b.v);
+  let i = 0; d.forEach((x, k) => { if (atual >= x.v) i = k; });
+  return { d, i, eu: d[i], prox: d[i + 1] || null, atual };
+}
+let escAba = 'patr', escTudo = false;
+function cardEscada(T) {
+  const E = escada(escAba === 'patr' ? ESC_PATR : ESC_RENDA, escAba === 'patr' ? T.patr : T.renda);
+  const w = E.prox ? Math.max(2, Math.min(100, ((E.atual - E.eu.v) / (E.prox.v - E.eu.v)) * 100)) : 100;
+  const ini = escTudo ? 0 : Math.max(0, E.i - 2), fim = escTudo ? E.d.length : Math.min(E.d.length, E.i + 5);
+  return `<section class="card" id="escada"><h2>Escada <span>${E.i + 1} de ${E.d.length}</span></h2>
+    <div class="abas" id="escAba"><button data-k="patr" class="${escAba === 'patr' ? 'on' : ''}">Patrimônio</button><button data-k="renda" class="${escAba === 'renda' ? 'on' : ''}">Renda passiva</button></div>
+    <div class="l2" style="margin-top:10px"><span><b>${esc(E.eu.nome)}</b></span><span class="mut num">${E.prox ? 'próximo: ' + esc(E.prox.nome) : 'topo'}</span></div>
+    <div class="trilho ouro" style="margin:6px 0"><i data-w="${w}"></i></div>
+    <div class="l2"><span class="num">${fGr(E.atual)}${escAba === 'renda' ? ' por mês' : ''}</span><span class="mut num">${E.prox ? 'faltam ' + fGr(E.prox.v - E.atual) : ''}</span></div>
+    <ul class="lista esc" style="margin-top:10px">${E.d.slice(ini, fim).map((x, k) => { const n = ini + k, st = n < E.i ? 'feito' : n === E.i ? 'aqui' : 'falta'; return `<li class="fixo ${st}"><span class="n">${st === 'feito' ? '✓' : st === 'aqui' ? '●' : '○'} ${esc(x.nome)}</span><span class="v num">${fGr(x.v)}</span>${/^R\$ [\d.,]+ (mil|milhão|milhões)$/.test(x.par) ? '' : `<span class="d par">${esc(x.par)}</span>`}</li>`; }).join('')}</ul>
+    <button class="mini" id="escMais" style="margin-top:8px">${escTudo ? 'Mostrar só os próximos' : 'Ver a escada inteira'}</button>
+    <p class="vazio" style="margin-top:8px;font-size:11.5px">Fontes: IBGE, UBS, Knight Frank, Census e Forbes. Degraus em dólar seguem o câmbio do dia.</p></section>`;
+}
 const PATENTES = [[1, 'Aprendiz'], [5, 'Poupador'], [10, 'Investidor'], [15, 'Acumulador'], [20, 'Sócio'], [25, 'Rentista'], [30, 'Patrimonialista'], [40, 'Magnata'], [50, 'Lenda']];
 const FXD = { b: 10000, p: 25000, o: 50000, yb: 120000, yp: 300000, yo: 500000 };
 const faixas = () => { try { return { ...FXD, ...JSON.parse(LS.getItem('faixas') || '{}') }; } catch (_) { return FXD; } };
@@ -535,9 +620,10 @@ V.metas = id => {
   const num = x => parseFloat(String(x).replace(/\./g, '').replace(',', '.'));
   if (!t) {
     tela.innerHTML = `
-    <section class="card heroi"><div class="rot">Nível de investidor</div><div class="total">${T.nivel} <span class="pat">${T.patente}</span></div>
+    <section class="card heroi"><div class="rot">Nível de investidor</div><div class="total" style="font-size:clamp(24px,7.5vw,34px)">${esc(escada(ESC_PATR, T.patr).eu.nome)}</div><div class="sub" style="white-space:normal;display:block">Renda passiva de <b>${esc(escada(ESC_RENDA, T.renda).eu.nome)}</b> · nível ${T.nivel}</div>
       <div class="trilho ouro" style="margin:10px 0 6px"><i data-w="${((T.pontos - T.base) / (T.prox - T.base)) * 100}"></i></div>
       <div class="l2"><span class="num"><b>${fI.format(T.pontos)}</b> pontos</span><span class="mut num">faltam ${fI.format(T.prox - T.pontos)}</span></div></section>
+    ${cardEscada(T)}
     <div class="colunas"><div>
     ${T.lista.map(x => { const f = feitos(x), px = x.semProx || x.aberta ? null : x.niveis.find(n => !n.q); const w = x.aberta ? x.w : x.semProx ? (f / (x.niveis.length || 1)) * 100 : px ? Math.min(100, (x.atual / px.n) * 100) : 100;
       return `<section class="card trl" data-t="${x.id}"><div class="grupo"><span class="t"><span>${x.e}</span>${x.nome}</span><span class="num"><b>${f}</b> <span class="mut">${x.aberta ? 'medalhas' : x.id === 'ativos' ? 'níveis' : 'de ' + x.niveis.length}</span></span></div><div class="trilho"><i data-w="${w}"></i></div><div class="l2"><span class="num">${x.aberta || x.esq ? x.esq : x.semProx ? fI.format(pts(x)) + ' pontos' : x.id === 'livre' && !T.desp ? 'Informar despesa' : x.fmt(x.atual) + (x.id === 'renda' ? ' na média 12m' : '')}</span><span class="mut num">${x.aberta || x.dir ? x.dir : x.semProx ? '' : px ? 'próximo ' + px.rot : 'completa'}</span></div></section>`; }).join('')}
@@ -550,6 +636,9 @@ V.metas = id => {
     lst();
     ['pA', 'pR'].forEach(i => tela.querySelector('#' + i).addEventListener('input', () => { const a = num(tela.querySelector('#pA').value), r = num(tela.querySelector('#pR').value); if (isFinite(a) && isFinite(r) && r > -50 && r < 100) { proj = { aporte: a, retorno: r }; try { LS.setItem('proj', JSON.stringify(proj)); } catch (_) {} lst(); } }));
     tela.querySelectorAll('.trl').forEach(c => c.addEventListener('click', () => (location.hash = 'metas-' + c.dataset.t)));
+    const reEsc = () => { const y = scrollY; V.metas(); scrollTo(0, y); };
+    tela.querySelectorAll('#escAba button').forEach(b => b.addEventListener('click', () => { escAba = b.dataset.k; reEsc(); }));
+    tela.querySelector('#escMais')?.addEventListener('click', () => { escTudo = !escTudo; reEsc(); });
   } else {
     const f = feitos(t), px = t.semProx || t.aberta ? null : t.niveis.find(n => !n.q); const ult = t.niveis.filter(n => n.q).pop(); const F = T.F;
     const grade = ns => `<div class="medalhas">${ns.map((n, k) => `<div class="med ${n.q ? (n === ult ? 'nova' : '') : 'off'}">${medalha(t.id === 'rent' ? "'" + n.rot.slice(2) : k + 1, n.q ? 'ouro' : null)}<div class="t num">${n.rot}</div><div class="s num">${n.sub || (n.q ? mBR(n.q) + ' · ' + n.pts + ' pts' : n.pts + ' pts')}</div></div>`).join('')}</div>`;

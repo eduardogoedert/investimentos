@@ -401,3 +401,11 @@ details.rec>summary h2 b{margin-left:auto}
 details.rec>summary h2::after{content:'▸';font-size:13px;color:var(--ink3);transition:transform .2s;display:inline-block}
 details.rec[open]>summary h2::after{transform:rotate(90deg)}
 details.rec[open]>summary{margin-bottom:10px}
+
+/* escada de níveis com nome */
+.lista.esc li{grid-template-columns:minmax(0,1fr) auto;padding:7px 4px}
+.lista.esc .par{grid-column:1/-1;white-space:normal;font-size:12px;line-height:1.35}
+.lista.esc li.feito .n,.lista.esc li.feito .v{color:var(--ink3);font-weight:600}
+.lista.esc li.aqui{background:light-dark(#eef2f6,#1a2533);border-radius:10px;border-top-color:transparent;padding:9px 8px}
+.lista.esc li.aqui .n{color:var(--navy2);font-weight:800}
+.lista.esc li.falta .n{font-weight:600}
