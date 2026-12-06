@@ -38,7 +38,7 @@ const fCam = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL'
 const P = v => (isFinite(v) ? fP.format(v) : '—');
 const Ps = v => (isFinite(v) ? (v > 0 ? '+' : v < 0 ? '−' : '') + fP.format(Math.abs(v)) : '—');
 const DCOT = () => { const d = D.cotacoes.data; if (d && d.length > 10) { const x = new Date(d); return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')} às ${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`; } return dBR(d || D.geradoEm).slice(0, 5); };
-const varDia = t => { const v = D.cotacoes.var?.[t]; return v == null || !isFinite(v) ? '' : ` <span class="${sinal(v)}">${Ps(v)}</span>`; };
+const varDia = t => { const v = D.cotacoes.var?.[t]; return v == null || !isFinite(v) ? '' : ` <span class="pil ${sinal(v) || 'zero'}">${Ps(v)}</span>`; };
 const sinal = v => (v > 0.0000001 ? 'pos' : v < -0.0000001 ? 'neg' : 'mut');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const dBR = iso => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
@@ -365,7 +365,7 @@ V.ativo = id => {
     <h2>${esc(it.nome)} <span>${esc(it.desc)}</span></h2>
     <div class="total num" data-v="${it.valor.toFixed(2)}">${RG(it.valor)}</div>
     <div class="sub num"><span class="${sinal(v)}">${R(v)} · ${Ps(it.custo ? v / it.custo : 0)}</span>${it.cat === 'exterior' ? `<b>${fUSD.format(it.valorUSD)}</b>` : ''}</div>
-    ${it.qtd != null ? `<div class="sub num"><span class="mut">Cotação <b>${it.cat === 'exterior' ? fUSD.format(D.cotacoes.usd[it.id] || 0) : R(precoBRL(it.id))}</b>${varDia(it.id)} · ${DCOT()}</span></div>` : ''}
+    ${it.qtd != null ? `<div class="cotbox num"><span class="rot">Cotação</span><b>${it.cat === 'exterior' ? fUSD.format(D.cotacoes.usd[it.id] || 0) : R(precoBRL(it.id))}</b>${varDia(it.id)}<span class="q">${DCOT()}</span></div>` : ''}
   </section>
   ${it.cat === 'exterior' ? `<section class="card"><h2>Em dólar <span>Dólar ${fCam.format(D.cotacoes.usdbrl)}${D.cotacoes.usdAuto ? ' · agora' : ''}</span></h2><div class="kv">
     <div>Cotação<b class="num">${fUSD.format(D.cotacoes.usd[it.id] || 0)}</b></div><div>Preço médio<b class="num">${fUSD.format(it.qtd ? it.custoUSD / it.qtd : 0)}</b></div><div>Câmbio médio<b class="num">${fCam.format(it.custoUSD ? it.custo / it.custoUSD : 0)}</b></div>
