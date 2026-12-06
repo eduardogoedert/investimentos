@@ -241,11 +241,10 @@ const PALETA = ['#2f7de1', '#00b89c', '#b146c2', '#e0a100', '#e5484d', '#7cb518'
 function rosca(el, itens) {
   let its = itens.filter(i => i.valor > 0).sort((a, b) => b.valor - a.valor);
   const nItens = its.length;
-  if (its.length > 11) { const resto = its.slice(10); its = [...its.slice(0, 10), { nome: `Demais (${resto.length})`, valor: resto.reduce((t, i) => t + i.valor, 0) }]; }
   const total = its.reduce((t, i) => t + i.valor, 0) || 1; let ac = 0, sel = -1;
   const arcos = its.map((i, k) => { const p = (i.valor / total) * 100, o = ac; ac += p; return `<circle class="fatia" data-k="${k}" cx="21" cy="21" r="15.915" fill="none" style="stroke:${PALETA[k % PALETA.length]};stroke-width:6.5;stroke-linecap:butt" stroke-dasharray="${Math.max(0, p - 0.6)} ${100 - Math.max(0, p - 0.6)}" stroke-dashoffset="${25 - o}"/>`; }).join('');
   // rótulo ao lado das fatias maiores (5% ou mais), com linha-guia; as pequenas ficam só na legenda
-  let acr = 0; let rots = its.map((i, k) => { const p = i.valor / total, m = acr + p / 2; acr += p; const t = 2 * Math.PI * m - Math.PI / 2; return { k, p, cx: Math.cos(t), sy: Math.sin(t), dir: Math.cos(t) >= 0, nome: i.nome.length > 11 ? i.nome.slice(0, 10) + '…' : i.nome }; }).filter(r => r.p >= 0.05);
+  let acr = 0; let rots = its.map((i, k) => { const p = i.valor / total, m = acr + p / 2; acr += p; const t = 2 * Math.PI * m - Math.PI / 2; return { k, p, cx: Math.cos(t), sy: Math.sin(t), dir: Math.cos(t) >= 0, nome: i.nome.length > 13 ? i.nome.slice(0, 12) + '…' : i.nome }; }).filter(r => r.p >= 0.05);
   for (const lado of [true, false]) { const l = rots.filter(r => r.dir === lado).sort((a, b) => b.p - a.p); l.slice(4).forEach(r => (r.fora = true)); }
   rots = rots.filter(r => !r.fora);
   for (const lado of [true, false]) { const l = rots.filter(r => r.dir === lado).sort((a, b) => a.sy - b.sy); l.forEach(r => (r.y = 21 + r.sy * 23)); for (let n = 1; n < l.length; n++) if (l[n].y - l[n - 1].y < 8.4) l[n].y = l[n - 1].y + 8.4; if (l.length && l[0].y < 1) { const d = 1 - l[0].y; l.forEach(r => (r.y += d)); } const sobra = l.length ? l[l.length - 1].y - 41.5 : 0; if (sobra > 0) { l[l.length - 1].y = 41.5; for (let n = l.length - 2; n >= 0; n--) if (l[n + 1].y - l[n].y < 8.4) l[n].y = l[n + 1].y - 8.4; } }
@@ -339,9 +338,9 @@ V.carteira = () => {
   const mostra = catSel === 'geral' ? ORDEM : gs.find(g => g.id === catSel).ks;
   const grupoSel = gs.find(g => g.id === catSel); const temSeg = ['acoes', 'fiis', 'rf', 'exterior'].includes(catSel);
   const compItens = (() => { if (!grupoSel) return ['acoes', 'fiis', 'rf', 'exterior', 'caixa'].filter(k => c.cats[k]).map(k => ({ nome: CAT[k].nome, valor: c.cats[k].valor }));
-    const its = grupoSel.ks.flatMap(k => c.cats[k].itens); if (!temSeg || modoComp === 'ativos') return its.map(i => ({ nome: i.nome, valor: i.valor }));
+    const its = grupoSel.ks.flatMap(k => c.cats[k].itens); if (!temSeg || modoComp === 'ativos') return its.map(i => ({ nome: i.rf && /^(Tesouro|CDB)/.test(i.nome) ? `${i.nome.replace(/^Tesouro /, '')} · ${i.rf.dataAplic.slice(5, 7)}/${i.rf.dataAplic.slice(2, 4)}` : i.nome, valor: i.valor }));
     const m = new Map(); for (const i of its) { const s = (i.rf ? (i.rf.indexador === 'SELIC' ? 'Selic' : i.rf.indexador === 'PRE' ? 'Prefixado' : i.rf.indexador + ' +') : i.desc) || 'Sem segmento'; m.set(s, (m.get(s) || 0) + i.valor); } return [...m].map(([nome, valor]) => ({ nome, valor })); })();
-  const comp = `<section class="card"><h2>Composição</h2>${temSeg ? `<div class="abas" id="modoC"><button data-m="ativos" class="${modoComp === 'ativos' ? 'on' : ''}">${catSel === 'rf' ? 'Títulos' : 'Ativos'}</button><button data-m="seg" class="${modoComp === 'seg' ? 'on' : ''}">${catSel === 'rf' ? 'Indexador' : 'Segmento'}</button></div>` : ''}<div class="rosca" id="gComp-${catSel}-${modoComp}"></div></section>`;
+  const comp = `<section class="card"><h2>Composição</h2>${temSeg ? `<div class="abas" id="modoC"><button data-m="ativos" class="${modoComp === 'ativos' ? 'on' : ''}">${catSel === 'rf' ? 'Títulos' : 'Ativos'}</button><button data-m="seg" class="${modoComp === 'seg' ? 'on' : ''}">${catSel === 'rf' ? 'Indexador' : 'Segmento'}</button></div>` : ''}<div class="rosca" id="gComp-${catSel}-${modoComp}"></div></section>${catSel === 'fiis' ? cardEsperados(fiisEsperados()) : ''}`;
   tela.innerHTML = `<div class="chips" id="chips"><button data-g="geral" class="${catSel === 'geral' ? 'on' : ''}"><small>Resumo</small><b>Geral</b></button>${gs.map(g => `<button data-g="${g.id}" class="${g.id === catSel ? 'on' : ''}"><small>${g.e} ${g.nome}</small><b class="num">${curto(g.valor)}</b></button>`).join('')}</div>` + `<div class="colunas"><div>${comp}</div><div>` +
   mostra.filter(k => c.cats[k]).map(k => { const x = c.cats[k];
     const geral = catSel === 'geral', fechado = geral && !abertas.has(k);
@@ -401,6 +400,9 @@ V.ativo = id => {
 };
 
 let periodoRenda = 24;
+// FIIs: esperado por mês = último rendimento por cota × cotas de hoje (estimativa)
+const fiisEsperados = () => carteira().itens.filter(i => i.cat === 'fiis' && i.qtd > 0).map(i => { const evs = (D.mercado?.agenda || []).filter(e => e.t === i.id && e.tipo === 'RENDIMENTO' && e.valor > 0).sort((a, b) => (a.com < b.com ? 1 : -1)); const f = D.mercado?.fiis?.[i.id]; const u = evs[0] ? evs[0].valor : f?.dy > 0 ? (f.dy * precoBRL(i.id)) / 12 : 0; return { t: i.id, q: i.qtd, u, v: u * i.qtd, ref: evs[0] ? 'data-com ' + dBR(evs[0].com).slice(0, 5) : 'pela média de 12 meses' }; }).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
+const cardEsperados = esp => esp.length ? `<section class="card"><h2>FIIs esperados por mês <b class="num">${R(esp.reduce((t, x) => t + x.v, 0))}</b></h2><div class="colh"><span>Último rendimento × cotas</span><span>Estimativa</span></div><ul class="lista">${esp.map(x => `<li data-id="${esc(x.t)}"><span class="n">🏢 ${esc(x.t)}</span><span class="v num">${R(x.v)}</span><span class="d">${fQ.format(x.q)} cotas × ${R(x.u)}</span><span class="p mut">${x.ref}</span></li>`).join('')}</ul></section>` : '';
 let catProv = 'tudo';
 V.proventos = () => {
   const KP = { acoes: 'acoes', fiis: 'fiis', exterior: 'eua' }, kp = KP[catProv], CLP = { acoes: 'acao', fiis: 'fii' }[catProv];
@@ -408,7 +410,7 @@ V.proventos = () => {
   let r = rendaMensal(); const ult = addMes(MES_ATUAL, -1);
   if (kp) { r = r.map(x => ({ mes: x.mes, acoes: 0, fiis: 0, eua: 0, receber: 0, [kp]: x[kp], total: x[kp] })); const i0 = r.findIndex(x => x.total > 0); r = i0 < 0 ? [] : r.slice(i0); }
   // FIIs: esperado por mês = último rendimento por cota × cotas de hoje (estimativa)
-  const esp = catProv === 'tudo' || catProv === 'fiis' ? carteira().itens.filter(i => i.cat === 'fiis' && i.qtd > 0).map(i => { const evs = (D.mercado?.agenda || []).filter(e => e.t === i.id && e.tipo === 'RENDIMENTO' && e.valor > 0).sort((a, b) => (a.com < b.com ? 1 : -1)); const f = D.mercado?.fiis?.[i.id]; const u = evs[0] ? evs[0].valor : f?.dy > 0 ? (f.dy * precoBRL(i.id)) / 12 : 0; return { t: i.id, q: i.qtd, u, v: u * i.qtd, ref: evs[0] ? 'data-com ' + dBR(evs[0].com).slice(0, 5) : 'pela média de 12 meses' }; }).filter(x => x.v > 0).sort((a, b) => b.v - a.v) : [];
+  const esp = catProv === 'tudo' || catProv === 'fiis' ? fiisEsperados() : [];
   const espTot = esp.reduce((t, x) => t + x.v, 0);
   const ano = MES_ATUAL.slice(0, 4);
   const noAno = r.filter(x => x.mes.startsWith(ano)).reduce((s, x) => s + x.total, 0);
@@ -440,7 +442,7 @@ V.proventos = () => {
   </section>
   <section class="card"><h2>Por ano</h2><ul class="lista">${[...anual.entries()].reverse().map(([a, v], i, arr) => { const ant = arr[i + 1]?.[1]; return `<li class="fixo"><span class="n">${a}</span><span class="v num">${R(v)}</span><span class="d">${R(v / (a === ano ? +MES_ATUAL.slice(5) : 12))} por mês</span><span class="p num ${ant ? sinal(v - ant) : 'mut'}">${ant && a !== ano ? Ps(v / ant - 1) : ''}</span></li>`; }).join('')}</ul></section>
   </div><div>
-  ${esp.length ? `<section class="card"><h2>FIIs esperados por mês <b class="num">${R(espTot)}</b></h2><div class="colh"><span>Último rendimento × cotas</span><span>Estimativa</span></div><ul class="lista">${esp.map(x => `<li data-id="${esc(x.t)}"><span class="n">🏢 ${esc(x.t)}</span><span class="v num">${R(x.v)}</span><span class="d">${fQ.format(x.q)} cotas × ${R(x.u)}</span><span class="p mut">${x.ref}</span></li>`).join('')}</ul></section>` : ''}
+  ${cardEsperados(esp)}
   ${catProv === 'exterior' ? '' : `<section class="card"><h2>A receber <b class="num">${R(receber.reduce((s, p) => s + p.liquido, 0))}</b></h2>${receber.length ? `<ul class="lista">${receber.map(p => `<li data-id="${esc(p.ticker)}"><span class="n">${esc(p.ticker)}</span><span class="v num">${R(p.liquido)}</span><span class="d">${dBR(p.dataPgto)} · ${CONTAS[p.conta]}</span><span class="p mut">${{ dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' }[p.tipo]}${p.auto ? ' · auto' : ''}</span></li>`).join('')}</ul>` : '<p class="vazio">Nada anunciado</p>'}</section>`}
   ${rank.length ? `<section class="card"><h2>Por ativo <span>12 meses</span></h2><ul class="lista">${rank.map(([t, v]) => `<li data-id="${esc(t)}"><span class="n">${D.ativos[t]?.classe === 'fii' ? '🏢' : '📈'} ${esc(t)}</span><span class="v num">${R(v)}</span></li>`).join('')}</ul></section>` : ''}
   </div></div>`;
