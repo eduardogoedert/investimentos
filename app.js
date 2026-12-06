@@ -106,7 +106,8 @@ function carteira() {
   D.outros.forEach((o, i) => {
     if (!filtro(o.conta)) return;
     const cat = o.tipo === 'emprestimo' ? 'emprestimos' : o.tipo === 'poupanca' ? 'poupanca' : 'caixa';
-    itens.push({ id: 'ou' + i, nome: o.nome, desc: CONTAS[o.conta], cat, qtd: null, custo: o.valor, valor: o.valor, contas: { [o.conta]: { custo: o.valor, valor: o.valor } }, outro: o, movs: [] });
+    const vv = o.valor + (o === saldoItem(o.conta) ? cxAdj(o.conta, o.cxTs || 0) : 0);
+    itens.push({ id: 'ou' + i, nome: o.nome, desc: CONTAS[o.conta], cat, qtd: null, custo: vv, valor: vv, contas: { [o.conta]: { custo: vv, valor: vv } }, outro: o, movs: [] });
   });
   const cats = {};
   for (const it of itens) { const c = cats[it.cat] ||= { valor: 0, custo: 0, itens: [] }; c.valor += it.valor; c.custo += it.custo; c.itens.push(it); }
@@ -275,7 +276,7 @@ V.inicio = () => {
   const med = media12(r, ult); const medAnt = media12(r, addMes(ult, -12));
   const rent = c.custoAtivos ? c.varAtivos / c.custoAtivos : 0;
   const ytd = (() => { const ev = evolucao(), ano = MES_ATUAL.slice(0, 4); const ini = ev.filter(x => x.mes < ano + '-01').pop(); if (!ini) return null;
-    const ap = ev.filter(x => x.mes.startsWith(ano)).reduce((t, x) => t + x.aporte, 0), g = c.investido - ini.valor - ap, b = ini.valor + ap / 2; return { ano, g, p: b > 0 ? g / b : 0 }; })();
+    const ap = aportesTab().filter(x => x.mes.startsWith(ano)).reduce((t, x) => t + x.v, 0), g = c.investido - ini.valor - ap, b = ini.valor + ap / 2; return { ano, g, p: b > 0 ? g / b : 0 }; })();
   const alvo = D.alocacaoAlvo; const base = c.investido || 1;
   const al = [['rf', 'rendaFixa'], ['acoes', 'acoes'], ['fiis', 'fiis'], ['exterior', 'exterior'], ['caixa', 'caixa']];
   const podeU = conta === 'avenue', U = podeU && emUSD, rC = U ? cvUSD(r) : r, wr = f => (U ? comUSD(f) : f);
@@ -477,8 +478,19 @@ V.evolucao = () => {
     <div class="destaque"><div class="rot">Hoje</div><div class="v num">${RG(c.investido)}</div><div class="s num ${ultimo ? sinal(c.investido - ultimo.valor) : 'mut'}">${ultimo ? Ps(c.investido / ultimo.valor - 1) + ' desde ' + mBR(ultimo.mes) : ''}</div></div>
   </div>
   <section class="card"><h2>Fechamento mensal <span>até hoje</span>${btUSD(conta === 'avenue')}</h2><div class="fig" id="gE"></div></section>
+  ${(() => { const L = aportesTab(); if (!L.length) return ''; const D2 = destinoAno(); const anosA = [...new Set(L.map(x => x.mes.slice(0, 4)))].sort().reverse(); const cs = Object.keys(CONTAS).filter(filtro);
+    const cx = cs.reduce((t, k) => t + saldoDe(k), 0), anoH = MES_ATUAL.slice(0, 4), noAno = L.filter(x => x.mes.startsWith(anoH)).reduce((t, x) => t + x.v, 0);
+    const nomeC = { acoes: 'Ações', fiis: 'FIIs', exterior: 'Exterior', rf: 'Renda fixa' };
+    return `<section class="card" id="cAp"><h2>Aportes <span>conta e destino</span><button class="mini" id="btAp" type="button">+ Aporte</button></h2>
+    <div class="vivo" style="margin-bottom:8px"><div><small>Aportado em ${anoH}</small><b class="num">${R(noAno)}</b></div><div><small>Parado em caixa</small><b class="num">${R(cx)}</b></div></div>
+    <ul class="lista">${anosA.map(a => { const la = L.filter(x => x.mes.startsWith(a)), tot = la.reduce((t, x) => t + x.v, 0), d = D2.get(a), dt = d ? d.acoes + d.fiis + d.exterior + d.rf : 0;
+      return `<li data-ap="${a}"><span class="n">${a}</span><span class="v num">${R(tot)}</span>${cs.length > 1 ? `<span class="d num" style="grid-column:1/-1;white-space:normal">${cs.map(k => `${CONTAS[k]} ${fI.format(la.filter(x => x.conta === k).reduce((t, x) => t + x.v, 0))}`).join(' · ')}</span>` : ''}${dt > 0 ? `<span class="p mut num" style="grid-column:1/-1;text-align:left;white-space:normal">Compras: ${Object.keys(nomeC).filter(k => d[k] > 0).map(k => `${nomeC[k]} ${P0(d[k] / dt)}`).join(' · ')}</span>` : ''}</li>`; }).join('')}</ul></section>`; })()}
   <section class="card"><h2>Por ano <span>saldo final · resultado</span></h2><ul class="lista">${[...anos.values()].reverse().map(o => `<li class="fixo"><span class="n">${o.ano}</span><span class="v num">${R(o.fim)}</span><span class="d num">${o.aporte < 0 ? 'Resgatou ' + N(-o.aporte) : 'Aportou ' + N(o.aporte)}</span><span class="p num ${sinal(o.ganho)}">${R(o.ganho)} · ${Ps((o.ini + o.aporte / 2) > 0 ? o.ganho / (o.ini + o.aporte / 2) : 0)}</span></li>`).join('')}</ul></section>`;
   { const U = conta === 'avenue' && emUSD; linha(tela.querySelector('#gE'), U ? cvUSD(serie) : serie, U ? comUSD(resEvo) : resEvo); }
+  tela.querySelector('#btAp')?.addEventListener('click', () => abrirLancar('aporte'));
+  tela.querySelectorAll('li[data-ap]').forEach(li => li.addEventListener('click', () => { const a = li.dataset.ap, L = aportesTab().filter(x => x.mes.startsWith(a)), ms = [...new Set(L.map(x => x.mes))].sort().reverse();
+    dlg.innerHTML = `<div class="form"><h3>Aportes de ${a}</h3><ul class="lista">${ms.map(m => { const lm = L.filter(x => x.mes === m); return `<li class="fixo"><span class="n">${mBR(m)}</span><span class="v num">${R(lm.reduce((t, x) => t + x.v, 0))}</span><span class="d num" style="grid-column:1/-1">${lm.map(x => `${CONTAS[x.conta]} ${fI.format(x.v)}`).join(' · ')}</span></li>`; }).join('')}</ul><div class="acoes" style="grid-template-columns:1fr"><button type="button" class="no" id="cx">Fechar</button></div></div>`;
+    dlg.querySelector('#cx').onclick = fechar; dlg.showModal(); }));
 };
 
 // ---------- metas ----------
@@ -1018,7 +1030,7 @@ V.ir = () => {
 const dlg = document.getElementById('dlg');
 const MAN = { get: () => { try { return JSON.parse(LS.getItem('manuais') || '[]'); } catch (_) { return []; } }, set: v => { try { LS.setItem('manuais', JSON.stringify(v)); } catch (_) {} } };
 const temMesFII = (mes, conta) => D.rendimentosFII.some(f => f.mes === mes && f.conta === conta && !f.auto);
-function aplicaManuais() { const vistos = new Set(); for (const m of MAN.get()) { if (!D[m.em]) continue; const k = m.o && m.o.auto; if (k) { if (vistos.has(k)) continue; vistos.add(k); if (D.ativos[m.o.ticker]?.classe === 'fii' && temMesFII((m.o.dataPgto || '').slice(0, 7), m.o.conta)) continue; } D[m.em].push(m.o); } }
+function aplicaManuais() { const vistos = new Set(); for (const m of MAN.get()) { if (!D[m.em]) continue; const k = m.o && m.o.auto; if (k) { if (vistos.has(k)) continue; vistos.add(k); if (D.ativos[m.o.ticker]?.classe === 'fii' && temMesFII((m.o.dataPgto || '').slice(0, 7), m.o.conta)) continue; } if (m.em === 'lancamentos' && m.o.ticker && !D.ativos[m.o.ticker]) { D.ativos[m.o.ticker] = { classe: m.o.classe || (m.o.precoUSD != null ? 'exterior' : /11$/.test(m.o.ticker) ? 'fii' : 'acao'), setor: '' }; if (m.o.precoUSD != null) D.cotacoes.usd[m.o.ticker] ||= m.o.precoUSD; else if (m.o.preco) D.cotacoes.brl[m.o.ticker] ||= m.o.preco; } D[m.em].push(m.o); } }
 // proventos anunciados que o robô trouxe: entram sozinhos para os ativos que estavam na carteira na data-com
 function autoProventos(M) {
   if (!Array.isArray(M.agenda) || !M.agenda.length) return;
@@ -1042,78 +1054,183 @@ function autoProventos(M) {
   }
   if (guardar.length) MAN.set([...man, ...guardar]);
 }
-function abrirLancar() {
-  let tipo = 'compra', sub = 'bonificacao', ct = conta === 'tudo' ? 'eduardo' : conta;
-  const tickers = Object.keys(D.ativos).sort();
+// caixa da conta = saldo informado + aportes − compras + vendas lançados depois dele
+const cxAdj = (c, desde = 0) => {
+  let s = 0;
+  for (const a of D.aportes) if (a.conta === c && (a.ts || 0) > desde) s += a.valor;
+  for (const l of D.lancamentos) if (l.cx && l.conta === c && (l.ts || 0) > desde) s += (l.tipo === 'venda' ? 1 : -1) * l.qtd * (l.precoUSD != null ? l.precoUSD * l.cambio : l.preco);
+  for (const r of D.rendaFixa) if (r.cx && r.conta === c && (r.ts || 0) > desde) s -= r.aporte;
+  return s;
+};
+const saldoItem = c => D.outros.find(x => x.conta === c && x.tipo === 'saldo');
+const saldoDe = c => { const o = saldoItem(c); return (o?.valor || 0) + cxAdj(c, o?.cxTs || 0); };
+// aportes por mês e conta: fechamentos da planilha + aportes lançados nos meses seguintes
+function aportesTab() {
+  const ult = {}; for (const f of D.fechamentos) if (!ult[f.conta] || f.mes > ult[f.conta]) ult[f.conta] = f.mes;
+  const linhas = [];
+  for (const f of D.fechamentos) if (filtro(f.conta) && f.aporte) linhas.push({ mes: f.mes, conta: f.conta, v: f.aporte });
+  for (const a of D.aportes) if (filtro(a.conta) && a.data.slice(0, 7) > (ult[a.conta] || '')) linhas.push({ mes: a.data.slice(0, 7), conta: a.conta, v: a.valor, manual: true });
+  return linhas;
+}
+function destinoAno() {
+  const m = new Map(); const add = (a, k, v) => { const o = m.get(a) || { acoes: 0, fiis: 0, exterior: 0, rf: 0 }; o[k] += v; m.set(a, o); };
+  for (const l of D.lancamentos) { if (!filtro(l.conta) || !['compra', 'subscricao'].includes(l.tipo)) continue; const cl = D.ativos[l.ticker]?.classe; add(l.data.slice(0, 4), cl === 'fii' ? 'fiis' : cl === 'exterior' ? 'exterior' : 'acoes', l.qtd * (l.precoUSD != null ? l.precoUSD * l.cambio : l.preco)); }
+  for (const r of D.rendaFixa) if (filtro(r.conta) && r.dataAplic) add(r.dataAplic.slice(0, 4), 'rf', r.aporte);
+  return m;
+}
+function festa(titulo, sub, cels, depois) {
+  const F = { R: v => R(v), Q: v => fQ.format(Math.round(v)), P: v => P(v), U: v => fUSD.format(v) };
+  dlg.innerHTML = `<div class="festa"><svg class="chk" viewBox="0 0 52 52"><circle cx="26" cy="26" r="23"/><path d="M15 27l8 8 14-16"/></svg><h3>${esc(titulo)}</h3><div class="mut">${esc(sub)}</div>
+    <div class="vivo">${cels.map(([r, de, para, f]) => `<div><small>${esc(r)}</small><b class="num" data-de="${de}" data-para="${para}" data-f="${f}">${f === 'Q' ? fQ.format(para) : F[f](para)}</b></div>`).join('')}</div>
+    <button class="ok" type="button">Pronto</button></div>`;
+  const t0 = performance.now(), dur = 900, els = [...dlg.querySelectorAll('[data-para]')];
+  if (!semMov.matches) { const passo = t => { const k = Math.min(1, (t - t0 - 250) / dur), e = k <= 0 ? 0 : 1 - Math.pow(1 - k, 3); for (const el of els) el.textContent = k >= 1 && el.dataset.f === 'Q' ? fQ.format(+el.dataset.para) : F[el.dataset.f](+el.dataset.de + (+el.dataset.para - +el.dataset.de) * e); if (k < 1 && dlg.querySelector('.festa')) requestAnimationFrame(passo); }; requestAnimationFrame(passo); }
+  let feito = false; const fim = () => { if (feito) return; feito = true; fechar(); depois(); };
+  dlg.querySelector('.ok').onclick = fim; setTimeout(() => dlg.querySelector('.festa') && fim(), 3600);
+}
+function abrirLancar(ini) {
+  let tipo = ini || null, sub = 'bonificacao', ct = conta === 'tudo' ? 'eduardo' : conta, pago = 'aporte';
+  const TIPOS = [['acao', '📈', 'Ação'], ['fii', '🏢', 'FII'], ['exterior', '🌎', 'Exterior'], ['rf', '🏦', 'Renda fixa'], ['aporte', '💵', 'Aporte'], ['provento', '💰', 'Provento'], ['venda', '↩️', 'Venda'], ['outros', '⚙️', 'Outros']];
+  const n = x => parseFloat(String(x ?? '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
   const campo = (rot, nome, extra = 'inputmode="decimal" required placeholder="0,00"') => `<label>${rot}<input name="${nome}" ${extra}></label>`;
+  const menu = () => {
+    dlg.innerHTML = `<div class="form"><h3>O que você quer lançar?</h3><div class="tipos">${TIPOS.map(([k, e, r]) => `<button type="button" data-k="${k}"><span>${e}</span>${r}</button>`).join('')}</div><div class="acoes" style="grid-template-columns:1fr"><button type="button" class="no" id="cx">Fechar</button></div></div>`;
+    dlg.querySelectorAll('.tipos button').forEach(b => b.onclick = () => { tipo = b.dataset.k; if (tipo === 'exterior') ct = 'avenue'; else if (ct === 'avenue' && (tipo === 'acao' || tipo === 'fii')) ct = 'eduardo'; render(); });
+    dlg.querySelector('#cx').onclick = fechar;
+  };
   const render = () => {
-    const usd = ct === 'avenue'; const k = tipo === 'outros' ? sub : tipo;
+    if (!tipo) return menu();
+    const T = TIPOS.find(x => x[0] === tipo), compra = ['acao', 'fii', 'exterior'].includes(tipo), usd = tipo === 'exterior' || (tipo === 'venda' && ct === 'avenue');
+    const k = tipo === 'outros' ? sub : tipo;
+    const contas = Object.entries(CONTAS).filter(([x]) => (tipo === 'exterior' ? x === 'avenue' : tipo === 'acao' || tipo === 'fii' ? x !== 'avenue' : true));
+    const cl = { acao: 'acao', fii: 'fii', exterior: 'exterior' }[tipo];
+    const lista = compra ? [...new Set([...Object.keys(D.ativos).filter(t => D.ativos[t].classe === cl), ...Object.keys((tipo === 'acao' ? D.mercado?.acoes : tipo === 'fii' ? D.mercado?.fiis : D.mercado?.exterior) || {})])].sort() : Object.keys(D.ativos).sort();
+    const meus = posicoes().filter(p => p.conta === ct && p.qtd > 1e-7).map(p => p.ticker).sort();
+    const pagoCom = `<label>Pago com<div class="seg" id="sP"><button type="button" data-k="aporte" class="${pago === 'aporte' ? 'on' : ''}">Aporte novo</button><button type="button" data-k="caixa" class="${pago === 'caixa' ? 'on' : ''}">Caixa da conta</button></div></label>`;
     const corpo = {
-      compra: campo('Quantidade', 'q', 'inputmode="decimal" required') + campo(`Preço${usd ? ' (US$)' : ''}`, 'p'),
-      venda: campo('Quantidade', 'q', 'inputmode="decimal" required') + campo(`Preço${usd ? ' (US$)' : ''}`, 'p'),
-      provento: `<label>Tipo<select name="pt"><option value="dividendo">Dividendo</option><option value="jcp">JCP</option><option value="rendimento">Rendimento</option></select></label>` + campo('Valor líquido', 'v'),
-      bonificacao: campo('Quantidade', 'q', 'inputmode="decimal" required') + campo('Custo fiscal', 'p'),
-      desdobramento: campo('Cada 1 vira', 'f', 'inputmode="decimal" required placeholder="10"'),
-      grupamento: campo('Cada 1 era', 'f', 'inputmode="decimal" required placeholder="10"'),
-      conversao: campo('Novo ativo', 'para', 'required autocomplete="off" style="text-transform:uppercase"') + campo('Nova quantidade', 'q', 'inputmode="decimal" required'),
-      outro: campo('Valor', 'v') + `<label>Tipo<select name="ot"><option value="saldo">Caixa</option><option value="poupanca">Poupança</option><option value="emprestimo">Empréstimo</option></select></label>`,
-      rf: campo('Valor aplicado', 'v') + campo('Vencimento', 'venc', 'type="date" required') + `<label>Indexador<select name="ix"><option>IPCA</option><option>SELIC</option><option>CDI</option><option value="PRE">Prefixado</option></select></label>` + campo('Taxa % a.a.', 'tx', 'inputmode="decimal" placeholder="0,00"'),
-    }[k];
+      compra: `<label>Ativo<input name="t" list="dlT" style="text-transform:uppercase" required autocomplete="off" placeholder="${tipo === 'acao' ? 'ITSA4' : tipo === 'fii' ? 'HGLG11' : 'VT'}"></label><div class="info" id="inf"></div>
+        <div class="g2">${campo('Quantidade', 'q', 'inputmode="decimal" required placeholder="0"')}${campo(`Preço pago${usd ? ' US$' : ' R$'}`, 'p')}</div>
+        <div class="g2">${usd ? campo('Dólar do dia R$', 'cb', `inputmode="decimal" required value="${String((D.cotacoes.usdbrl || 0).toFixed(4)).replace('.', ',')}"`) : campo('Taxas R$ (opcional)', 'tx', 'inputmode="decimal" placeholder="0,00"')}<label>Data<input name="d" type="date" value="${HOJE}" max="${HOJE}" required></label></div>${pagoCom}`,
+      venda: `<label>Ativo<select name="t" required>${meus.map(t => `<option>${esc(t)}</option>`).join('') || '<option value="">Nenhum ativo nesta conta</option>'}</select></label><div class="info" id="inf"></div>
+        <div class="g2">${campo('Quantidade', 'q', 'inputmode="decimal" required placeholder="0"')}${campo(`Preço de venda${usd ? ' US$' : ' R$'}`, 'p')}</div>
+        <div class="g2">${usd ? campo('Dólar do dia R$', 'cb', `inputmode="decimal" required value="${String((D.cotacoes.usdbrl || 0).toFixed(4)).replace('.', ',')}"`) : '<span></span>'}<label>Data<input name="d" type="date" value="${HOJE}" max="${HOJE}" required></label></div>`,
+      rf: `<div class="g2"><label>Tipo<select name="rt">${['Tesouro IPCA+', 'Tesouro Selic', 'Tesouro Prefixado', 'CDB', 'LCI/LCA', 'Debênture', 'CRI/CRA', 'Outro'].map(x => `<option>${x}</option>`).join('')}</select></label><label>Nome<input name="t" required autocomplete="off" placeholder="Tesouro IPCA+ 2035"></label></div>
+        <div class="g2"><label>Indexador<select name="ix"><option>IPCA</option><option value="SELIC">Selic</option><option>CDI</option><option value="PRE">Prefixado</option></select></label>${campo('Taxa % a.a.', 'tx', 'inputmode="decimal" placeholder="0,00"')}</div>
+        <div class="g2">${campo('Valor aplicado R$', 'v')}${campo('Vencimento', 'venc', 'type="date" required')}</div>
+        <div class="g2"><label>Data da aplicação<input name="d" type="date" value="${HOJE}" max="${HOJE}" required></label><span></span></div>${pagoCom}`,
+      aporte: `<div class="g2">${campo('Valor R$', 'v')}<label>Data<input name="d" type="date" value="${HOJE}" max="${HOJE}" required></label></div>`,
+      provento: `<div class="g2"><label>Ativo<input name="t" list="dlT" style="text-transform:uppercase" required autocomplete="off"></label><label>Data do pagamento<input name="d" type="date" value="${HOJE}" required></label></div>
+        <div class="g2"><label>Tipo<select name="pt"><option value="dividendo">Dividendo</option><option value="jcp">JCP</option><option value="rendimento">Rendimento</option></select></label>${campo('Valor líquido R$', 'v')}</div>`,
+      bonificacao: `<div class="g2"><label>Ativo<input name="t" list="dlT" style="text-transform:uppercase" required autocomplete="off"></label><label>Data<input name="d" type="date" value="${HOJE}" max="${HOJE}" required></label></div><div class="g2">${campo('Quantidade', 'q', 'inputmode="decimal" required')}${campo('Custo fiscal', 'p')}</div>`,
+      desdobramento: `<div class="g2"><label>Ativo<input name="t" list="dlT" style="text-transform:uppercase" required autocomplete="off"></label><label>Data<input name="d" type="date" value="${HOJE}" max="${HOJE}" required></label></div><div class="g2">${campo('Cada 1 vira', 'f', 'inputmode="decimal" required placeholder="10"')}<span></span></div>`,
+      grupamento: `<div class="g2"><label>Ativo<input name="t" list="dlT" style="text-transform:uppercase" required autocomplete="off"></label><label>Data<input name="d" type="date" value="${HOJE}" max="${HOJE}" required></label></div><div class="g2">${campo('Cada 1 era', 'f', 'inputmode="decimal" required placeholder="10"')}<span></span></div>`,
+      conversao: `<div class="g2"><label>Ativo<input name="t" list="dlT" style="text-transform:uppercase" required autocomplete="off"></label><label>Data<input name="d" type="date" value="${HOJE}" max="${HOJE}" required></label></div><div class="g2">${campo('Novo ativo', 'para', 'required autocomplete="off" style="text-transform:uppercase"')}${campo('Nova quantidade', 'q', 'inputmode="decimal" required')}</div>`,
+      outro: `<div class="g2"><label>Nome<input name="t" required autocomplete="off"></label><label>Tipo<select name="ot"><option value="saldo">Caixa</option><option value="poupanca">Poupança</option><option value="emprestimo">Empréstimo</option></select></label></div><div class="g2">${campo('Valor', 'v')}<label>Data<input name="d" type="date" value="${HOJE}" max="${HOJE}" required></label></div>`,
+    }[compra ? 'compra' : k];
     dlg.innerHTML = `<form class="form" id="fL" method="dialog">
-      <h3>Lançar</h3>
-      <div class="seg" id="sT">${[['compra', 'Compra'], ['venda', 'Venda'], ['provento', 'Provento'], ['outros', 'Outros']].map(([x, n]) => `<button type="button" data-k="${x}" class="${x === tipo ? 'on' : ''}">${n}</button>`).join('')}</div>
-      ${tipo === 'outros' ? `<label>Evento<select id="sS">${[['bonificacao', 'Bonificação'], ['desdobramento', 'Desdobramento'], ['grupamento', 'Grupamento'], ['conversao', 'Troca de ativo'], ['rf', 'Renda fixa'], ['outro', 'Saldo ou empréstimo']].map(([x, n]) => `<option value="${x}" ${x === sub ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}
-      <div class="seg" id="sC">${Object.entries(CONTAS).map(([x, n]) => `<button type="button" data-k="${x}" class="${x === ct ? 'on' : ''}">${n}</button>`).join('')}</div>
-      <div class="g2"><label>${k === 'rf' || k === 'outro' ? 'Nome' : 'Ativo'}<input name="t" ${k === 'outro' ? '' : k === 'rf' ? 'placeholder="Tesouro IPCA+ 2035"' : 'list="dlT" style="text-transform:uppercase"'} required autocomplete="off"></label><label>Data<input name="d" type="date" value="${HOJE}" max="${k === 'provento' ? '' : HOJE}" required></label></div>
-      <div class="g2">${corpo}</div>
-      <datalist id="dlT">${tickers.map(t => `<option value="${esc(t)}">`).join('')}</datalist>
+      <h3><button type="button" class="volta" id="vt" aria-label="Voltar">‹</button>${T[1]} ${tipo === 'venda' || tipo === 'outros' || tipo === 'aporte' || tipo === 'provento' ? T[2] : 'Comprar ' + (tipo === 'rf' ? 'renda fixa' : T[2])}</h3>
+      ${tipo === 'outros' ? `<label>Evento<select id="sS">${[['bonificacao', 'Bonificação'], ['desdobramento', 'Desdobramento'], ['grupamento', 'Grupamento'], ['conversao', 'Troca de ativo'], ['outro', 'Saldo ou empréstimo']].map(([x, r]) => `<option value="${x}" ${x === sub ? 'selected' : ''}>${r}</option>`).join('')}</select></label>` : ''}
+      ${contas.length > 1 ? `<label>Conta<div class="seg" id="sC">${contas.map(([x, r]) => `<button type="button" data-k="${x}" class="${x === ct ? 'on' : ''}">${r}</button>`).join('')}</div></label>` : ''}
+      ${corpo}
+      <datalist id="dlT">${lista.map(t => `<option value="${esc(t)}">`).join('')}</datalist>
+      <div class="vivo" id="vivo" hidden></div>
       <div class="erro" id="msg"></div>
       <div class="acoes"><button type="button" class="no" id="cx">Cancelar</button><button class="ok">Lançar</button></div>
     </form>`;
-    dlg.querySelectorAll('#sT button').forEach(b => b.onclick = () => { tipo = b.dataset.k; render(); });
-    dlg.querySelectorAll('#sC button').forEach(b => b.onclick = () => { ct = b.dataset.k; render(); });
+    const fm = dlg.querySelector('#fL'), g = nm => fm.elements[nm]?.value, vivo = dlg.querySelector('#vivo'), inf = dlg.querySelector('#inf');
+    const cel = (r, v, s) => `<div><small>${r}</small><b class="num">${v}</b>${s ? `<i class="num">${s}</i>` : ''}</div>`;
+    const cotDe = t => (tipo === 'exterior' || D.ativos[t]?.classe === 'exterior' ? D.mercado?.exterior?.[t]?.preco || D.cotacoes.usd[t] : D.mercado?.acoes?.[t]?.preco || D.mercado?.fiis?.[t]?.preco || D.cotacoes.brl[t]) || 0;
+    let ultT = '';
+    const calc = () => {
+      const t = String(g('t') || '').trim().toUpperCase(), q = n(g('q')), p = n(g('p')), cb = usd ? n(g('cb')) : 1, tx = n(g('tx')) || 0, v = n(g('v'));
+      const pos = posicoes().find(x => x.conta === ct && x.ticker === t), tem = pos?.qtd || 0, cst = pos?.custo || 0;
+      const fm$ = usd ? x => fUSD.format(x) : R; const c = carteira(), inv = c.investido || 1;
+      if (inf && (compra || tipo === 'venda')) { const cq = cotDe(t);
+        if (t !== ultT) { ultT = t; if (compra && cq > 0 && !g('p')) fm.elements.p.value = N(cq); }
+        inf.innerHTML = t ? `${cq > 0 ? `Cotação <b class="num">${fm$(cq)}</b>` : compra && !lista.includes(t) && t.length >= 4 ? 'Ativo novo' : ''}${tem > 0 ? ` · você tem <b class="num">${fQ.format(tem)}</b> a PM <b class="num">${R(cst / tem)}</b>` : compra && cq > 0 ? ' · primeira compra nesta conta' : ''}` : ''; }
+      let h = '';
+      if (compra && q > 0 && p > 0) { const tot = q * p * cb + (usd ? 0 : tx), todo = c.itens.find(i => i.id === t)?.valor || 0;
+        h = cel('Total da compra', R(tot), usd ? fUSD.format(q * p) : tx ? 'com taxas' : '') + cel('Quantidade', fQ.format(tem + q), tem ? 'era ' + fQ.format(tem) : 'posição nova') + cel('Preço médio', R((cst + tot) / (tem + q)), tem ? 'era ' + R(cst / tem) : '') + cel('Na carteira', P((todo + q * p * cb) / (inv + (pago === 'aporte' ? tot : 0))), 'era ' + P(todo / inv));
+      } else if (tipo === 'venda' && q > 0 && p > 0 && tem > 0) { const tot = q * p * cb, res = tot - (cst / tem) * q;
+        h = cel('Total da venda', R(tot), usd ? fUSD.format(q * p) : '') + cel('Resultado', `<span class="${sinal(res)}">${R(res)}</span>`, Ps(res / ((cst / tem) * q || 1))) + cel('Sobra', fQ.format(Math.max(0, tem - q)), 'de ' + fQ.format(tem)) + cel('Caixa da conta', R(saldoDe(ct) + tot), 'era ' + R(saldoDe(ct)));
+      } else if (tipo === 'rf' && v > 0) { const venc = g('venc'), d = g('d'), a = venc > d ? (new Date(venc) - new Date(d)) / 864e5 / 365.25 : 0, taxa = (n(g('tx')) || 0) / 100, ix = g('ix');
+        const aa = ix === 'IPCA' ? 1.04 * (1 + taxa) - 1 : ix === 'SELIC' ? (D.mercado?.indices?.selic || 0.1) : ix === 'CDI' ? (taxa > 0.3 ? (D.mercado?.indices?.selic || 0.1) * taxa : (D.mercado?.indices?.selic || 0.1) + taxa) : taxa;
+        h = cel('Aplicado', R(v), '') + cel('Prazo', a ? a.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' anos' : '—', venc ? 'até ' + dBR(venc) : '') + (a ? cel('No vencimento', R(v * Math.pow(1 + aa, a)), ix === 'IPCA' ? 'bruto, com IPCA de 4%' : ix === 'PRE' ? 'bruto' : 'bruto, com a Selic de hoje') : '') + cel('Renda fixa na carteira', P(((c.cats.rf?.valor || 0) + v) / (inv + (pago === 'aporte' ? v : 0))), 'era ' + P((c.cats.rf?.valor || 0) / inv));
+      } else if (tipo === 'aporte' && v > 0) { const ano = (g('d') || HOJE).slice(0, 4), noAno = aportesTab().filter(x => x.conta === ct && x.mes.startsWith(ano)).reduce((s, x) => s + x.v, 0);
+        h = cel('Caixa ' + CONTAS[ct], R(saldoDe(ct) + v), 'era ' + R(saldoDe(ct))) + cel('Aportado em ' + ano, R(noAno + v), 'nesta conta');
+      }
+      vivo.hidden = !h; vivo.innerHTML = h;
+      const sp = dlg.querySelector('#sP [data-k="caixa"]'); if (sp) sp.textContent = 'Caixa ' + R(saldoDe(ct));
+    };
+    fm.addEventListener('input', calc); fm.addEventListener('change', calc); calc();
+    dlg.querySelector('#vt').onclick = () => { tipo = null; render(); };
+    dlg.querySelectorAll('#sC button').forEach(b => b.onclick = () => { ct = b.dataset.k; if (tipo === 'venda') render(); else { dlg.querySelectorAll('#sC button').forEach(x => x.classList.toggle('on', x === b)); calc(); } });
+    dlg.querySelectorAll('#sP button').forEach(b => b.onclick = () => { pago = b.dataset.k; dlg.querySelectorAll('#sP button').forEach(x => x.classList.toggle('on', x === b)); calc(); });
     const sS = dlg.querySelector('#sS'); if (sS) sS.onchange = () => { sub = sS.value; render(); };
     dlg.querySelector('#cx').onclick = fechar;
-    dlg.querySelector('#fL').onsubmit = e => {
-      e.preventDefault(); const f = new FormData(e.target); const n = x => parseFloat(String(x ?? '').replace(/\./g, '').replace(',', '.'));
+    fm.onsubmit = e => {
+      e.preventDefault(); const f = new FormData(e.target);
       const msg = dlg.querySelector('#msg'); const erro = t => { msg.textContent = t; };
-      const d = f.get('d'); const nome = String(f.get('t')).trim(); const t = nome.toUpperCase();
-      const tem = posicoes().find(x => x.conta === ct && x.ticker === t)?.qtd || 0;
-      let em = 'lancamentos', o;
-      if (k === 'provento') {
+      const d = f.get('d'); const nome = String(f.get('t') ?? '').trim(); const t = nome.toUpperCase(); const ts = Date.now();
+      const pos0 = posicoes().find(x => x.conta === ct && x.ticker === t), tem = pos0?.qtd || 0, cst = pos0?.custo || 0, cx0 = saldoDe(ct);
+      const itens = []; let fe;
+      const apNovo = v => itens.push({ em: 'aportes', o: { data: d, conta: ct, valor: v, ts, origem: 'manual', auto1: true } });
+      if (k === 'aporte') {
+        const v = n(f.get('v')); if (!(v > 0)) return erro('Valor inválido');
+        if (D.aportes.some(x => x.conta === ct && x.data === d && Math.abs(x.valor - v) < 0.01)) return erro('Já lançado');
+        itens.push({ em: 'aportes', o: { data: d, conta: ct, valor: v, ts, origem: 'manual' } });
+        fe = ['Aporte lançado', `${CONTAS[ct]} · ${dBR(d)}`, [['Valor', 0, v, 'R'], ['Caixa da conta', cx0, cx0 + v, 'R']]];
+      } else if (k === 'provento') {
         const v = n(f.get('v')); if (!(v > 0)) return erro('Valor inválido');
         if (D.proventos.some(x => x.ticker === t && x.conta === ct && x.dataPgto === d && Math.abs(x.liquido - v) < 0.01)) return erro('Já lançado');
-        em = 'proventos'; o = { ticker: t, conta: ct, dataPgto: d, dataCom: d, tipo: f.get('pt'), liquido: v, bruto: f.get('pt') === 'jcp' ? v / 0.85 : v, valorUnit: tem ? v / tem : 0, qtdBase: tem, origem: 'manual' };
+        itens.push({ em: 'proventos', o: { ticker: t, conta: ct, dataPgto: d, dataCom: d, tipo: f.get('pt'), liquido: v, bruto: f.get('pt') === 'jcp' ? v / 0.85 : v, valorUnit: tem ? v / tem : 0, qtdBase: tem, origem: 'manual' } });
+        fe = ['Provento lançado', `${t} · ${CONTAS[ct]}`, [['Valor líquido', 0, v, 'R']]];
       } else if (k === 'outro') {
         const v = n(f.get('v')); if (!(v > 0)) return erro('Valor inválido');
         if (D.outros.some(x => x.conta === ct && x.nome === nome)) return erro('Já existe');
-        em = 'outros'; o = { conta: ct, nome, tipo: f.get('ot'), valor: v, aporte: v, origem: 'manual' };
+        itens.push({ em: 'outros', o: { conta: ct, nome, tipo: f.get('ot'), valor: v, aporte: v, origem: 'manual' } });
       } else if (k === 'rf') {
-        const v = n(f.get('v')), tx = n(f.get('tx')); if (!(v > 0)) return erro('Valor inválido');
+        const v = n(f.get('v')), tx = n(f.get('tx')), rt = f.get('rt'); if (!(v > 0)) return erro('Valor inválido');
         if (!(f.get('venc') > d)) return erro('Vencimento inválido');
         if (D.rendaFixa.some(x => x.conta === ct && x.nome === nome && x.dataAplic === d && Math.abs(x.aporte - v) < 0.01)) return erro('Já lançado');
-        em = 'rendaFixa'; o = { conta: ct, tipo: nome, nome, indexador: f.get('ix'), taxa: isFinite(tx) ? tx / 100 : null, dataAplic: d, vencimento: f.get('venc'), aporte: v, valorBruto: v, valorLiquido: v, ir: 0, origem: 'manual' };
+        if (pago === 'caixa' && v > cx0 + 0.005) return erro('Caixa insuficiente: use Aporte novo');
+        if (pago === 'aporte') apNovo(v);
+        const isento = /LCI|Debênture|CRI/.test(rt);
+        itens.push({ em: 'rendaFixa', o: { conta: ct, tipo: rt === 'Debênture' ? 'Debênture' : nome, nome, indexador: f.get('ix'), taxa: isFinite(tx) ? tx / 100 : null, dataAplic: d, vencimento: f.get('venc'), aporte: v, valorBruto: v, valorLiquido: v, ir: isento ? 0 : 0.15, cx: true, ts, origem: 'manual' } });
+        const rf0 = carteira().cats.rf?.valor || 0;
+        fe = ['Aplicação lançada', `${nome} · ${CONTAS[ct]}`, [['Aplicado', 0, v, 'R'], ['Renda fixa', rf0, rf0 + v, 'R']]];
       } else if (k === 'desdobramento' || k === 'grupamento') {
         const fa = n(f.get('f')); if (!(fa > 0)) return erro('Proporção inválida'); if (!tem) return erro('Sem posição nesta conta');
         if (D.lancamentos.some(x => x.ticker === t && x.conta === ct && x.data === d && x.tipo === k)) return erro('Já lançado');
-        o = { data: d, conta: ct, ticker: t, tipo: k, fator: k === 'grupamento' ? 1 / fa : fa, origem: 'manual' };
+        itens.push({ em: 'lancamentos', o: { data: d, conta: ct, ticker: t, tipo: k, fator: k === 'grupamento' ? 1 / fa : fa, origem: 'manual' } });
       } else if (k === 'conversao') {
         const q = n(f.get('q')), para = String(f.get('para')).trim().toUpperCase(); if (!(q > 0) || !para || para === t) return erro('Dados inválidos'); if (!tem) return erro('Sem posição nesta conta');
         if (D.lancamentos.some(x => x.ticker === t && x.conta === ct && x.tipo === k && x.para === para)) return erro('Já lançado');
         if (!D.ativos[para]) D.ativos[para] = { ...(D.ativos[t] || {}) };
-        o = { data: d, conta: ct, ticker: t, tipo: k, para, qtd: tem, qtdPara: q, origem: 'manual' };
-      } else {
-        const q = n(f.get('q')), p = n(f.get('p')); if (!(q > 0) || !(p >= 0)) return erro('Quantidade ou preço inválido');
-        if (k === 'venda' && q > tem + 1e-9) return erro(`Só há ${fQ.format(tem)} nesta conta`);
+        itens.push({ em: 'lancamentos', o: { data: d, conta: ct, ticker: t, tipo: k, para, qtd: tem, qtdPara: q, origem: 'manual' } });
+      } else if (k === 'bonificacao') {
+        const q = n(f.get('q')), p = n(f.get('p')); if (!(q > 0) || !(p >= 0)) return erro('Quantidade ou custo inválido');
         if (D.lancamentos.some(x => x.ticker === t && x.conta === ct && x.data === d && x.tipo === k && x.qtd === q)) return erro('Já lançado');
-        if (!D.ativos[t]) D.ativos[t] = { classe: usd ? 'exterior' : /11$/.test(t) ? 'fii' : 'acao', setor: '' };
-        o = k === 'bonificacao' ? { data: d, conta: ct, ticker: t, tipo: k, qtd: q, preco: 0, custoFiscal: p, origem: 'manual' }
-          : usd ? { data: d, conta: ct, ticker: t, tipo: k, qtd: q, precoUSD: p, cambio: D.cotacoes.usdbrl, origem: 'manual' } : { data: d, conta: ct, ticker: t, tipo: k, qtd: q, preco: p, origem: 'manual' };
-        if (!usd && !D.cotacoes.brl[t]) D.cotacoes.brl[t] = p;
+        itens.push({ em: 'lancamentos', o: { data: d, conta: ct, ticker: t, tipo: k, qtd: q, preco: 0, custoFiscal: p, origem: 'manual' } });
+      } else {
+        const tp = tipo === 'venda' ? 'venda' : 'compra', q = n(f.get('q')), p = n(f.get('p')), cb = usd ? n(f.get('cb')) : 1, tx = usd ? 0 : n(f.get('tx')) || 0;
+        if (!t) return erro('Informe o ativo'); if (!(q > 0) || !(p > 0)) return erro('Quantidade ou preço inválido'); if (usd && !(cb > 1)) return erro('Dólar inválido');
+        if (tp === 'venda' && q > tem + 1e-9) return erro(`Só há ${fQ.format(tem)} nesta conta`);
+        if (D.lancamentos.some(x => x.ticker === t && x.conta === ct && x.data === d && x.tipo === tp && x.qtd === q)) return erro('Já lançado');
+        const tot = q * p * cb + tx;
+        if (tp === 'compra') { if (pago === 'caixa' && tot > cx0 + 0.005) return erro('Caixa insuficiente: use Aporte novo'); if (pago === 'aporte') apNovo(tot); }
+        if (!D.ativos[t]) D.ativos[t] = { classe: usd ? 'exterior' : tipo === 'fii' ? 'fii' : tipo === 'acao' ? 'acao' : /11$/.test(t) ? 'fii' : 'acao', setor: '' };
+        const pe = usd ? p : (q * p + tx) / q;
+        itens.push({ em: 'lancamentos', o: usd ? { data: d, conta: ct, ticker: t, tipo: tp, qtd: q, precoUSD: p, cambio: cb, classe: 'exterior', cx: true, ts, origem: 'manual' } : { data: d, conta: ct, ticker: t, tipo: tp, qtd: q, preco: pe, classe: D.ativos[t].classe, ...(tx ? { precoPago: p, taxas: tx } : {}), cx: true, ts, origem: 'manual' } });
+        if (usd) { if (!D.cotacoes.usd[t]) D.cotacoes.usd[t] = cotDe(t) || p; } else if (!D.cotacoes.brl[t]) D.cotacoes.brl[t] = cotDe(t) || p;
+        fe = tp === 'compra' ? ['Compra lançada', `${t} · ${CONTAS[ct]}`, [['Quantidade', tem, tem + q, 'Q'], ['Preço médio', tem ? cst / tem : 0, (cst + tot) / (tem + q), 'R'], ['Total investido no ativo', cst, cst + tot, 'R']]]
+          : ['Venda lançada', `${t} · ${CONTAS[ct]}`, [['Quantidade', tem, tem - q, 'Q'], ['Resultado', 0, q * p * cb - (cst / tem) * q, 'R'], ['Caixa da conta', cx0, cx0 + q * p * cb, 'R']]];
       }
-      D[em].push(o); MAN.set([...MAN.get(), { em, o }]);
-      fechar(); mostrar();
-      toast('Lançado', () => { const i = D[em].indexOf(o); if (i >= 0) D[em].splice(i, 1); const m = MAN.get(), j = m.findIndex(x => JSON.stringify(x.o) === JSON.stringify(o)); if (j >= 0) { m.splice(j, 1); MAN.set(m); } mostrar(); });
+      for (const { em, o } of itens) D[em].push(o);
+      MAN.set([...MAN.get(), ...itens]);
+      const desfaz = () => { const m = MAN.get(); for (const { em, o } of itens) { const i = D[em].indexOf(o); if (i >= 0) D[em].splice(i, 1); const j = m.findIndex(x => JSON.stringify(x.o) === JSON.stringify(o)); if (j >= 0) m.splice(j, 1); } MAN.set(m); mostrar(); };
+      mostrar();
+      if (fe) festa(fe[0], fe[1], fe[2], () => toast('Lançado', desfaz)); else { fechar(); toast('Lançado', desfaz); }
     };
   };
   render(); dlg.showModal();
@@ -1126,13 +1243,13 @@ function editar(it) {
   const o = it.outro || it.rf, rf = !!it.rf; const n = x => parseFloat(String(x ?? '').replace(/\./g, '').replace(',', '.'));
   dlg.innerHTML = `<form class="form" id="fE" method="dialog"><h3>Editar</h3>
     <label>Nome<input name="nome" value="${esc(rf ? o.tipo : o.nome)}" required autocomplete="off"></label>
-    <div class="g2"><label>${rf ? 'Valor líquido hoje' : 'Valor'}<input name="v" inputmode="decimal" required value="${N(rf ? o.valorLiquido : o.valor)}"></label><label>${rf ? 'Valor bruto hoje' : 'Conta'}${rf ? `<input name="vb" inputmode="decimal" required value="${N(o.valorBruto)}">` : `<select name="ct">${Object.entries(CONTAS).map(([k, x]) => `<option value="${k}" ${k === o.conta ? 'selected' : ''}>${x}</option>`).join('')}</select>`}</label></div>
+    <div class="g2"><label>${rf ? 'Valor líquido hoje' : 'Valor'}<input name="v" inputmode="decimal" required value="${N(rf ? o.valorLiquido : it.valor)}"></label><label>${rf ? 'Valor bruto hoje' : 'Conta'}${rf ? `<input name="vb" inputmode="decimal" required value="${N(o.valorBruto)}">` : `<select name="ct">${Object.entries(CONTAS).map(([k, x]) => `<option value="${k}" ${k === o.conta ? 'selected' : ''}>${x}</option>`).join('')}</select>`}</label></div>
     <div class="erro" id="msg"></div>
     <div class="acoes"><button type="button" class="no" id="cx">Cancelar</button><button class="ok">Salvar</button></div></form>`;
   dlg.querySelector('#cx').onclick = fechar;
   dlg.querySelector('#fE').onsubmit = e => {
     e.preventDefault(); const f = new FormData(e.target); const v = n(f.get('v')); if (!(v >= 0)) { dlg.querySelector('#msg').textContent = 'Valor inválido'; return; }
-    const novo = rf ? { tipo: String(f.get('nome')).trim(), valorLiquido: v, valorBruto: n(f.get('vb')) || v, ref: HOJE } : { nome: String(f.get('nome')).trim(), valor: v, conta: f.get('ct') };
+    const novo = rf ? { tipo: String(f.get('nome')).trim(), valorLiquido: v, valorBruto: n(f.get('vb')) || v, ref: HOJE } : { nome: String(f.get('nome')).trim(), valor: v, conta: f.get('ct'), ...(o.tipo === 'saldo' ? { cxTs: Date.now() } : {}) };
     const antes = {}; for (const k in novo) antes[k] = o[k];
     const grava = x => { Object.assign(o, x); if (rf) { o._b = o.valorBruto; o._l = o.valorLiquido; } const m = EDI.get(); m[it.id] = { ...(m[it.id] || {}), ...x }; EDI.set(m); };
     grava(novo); fechar(); mostrar(); toast('Salvo', () => { grava(antes); mostrar(); });
@@ -1245,7 +1362,7 @@ document.fonts?.ready.then(marca);
 
 try { const c = LS.getItem('conta'); if (c && (c === 'tudo' || CONTAS[c])) { conta = c; seletor.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.c === c)); } } catch (_) {}
 marca();
-function iniciar(j) { D = j; try { const m = JSON.parse(LS.getItem('exig') || '{}'); for (const k in m) if (D.indicadores[k]) D.indicadores[k].exigencia = m[k]; } catch (_) {} try { const a = JSON.parse(LS.getItem('alvo') || 'null'); if (a) D.alocacaoAlvo = { ...D.alocacaoAlvo, ...a }; } catch (_) {} aplicaEdits(); aplicaManuais(); mostrar(); mercado().then(dolar); }
+function iniciar(j) { D = j; D.aportes ||= []; try { const m = JSON.parse(LS.getItem('exig') || '{}'); for (const k in m) if (D.indicadores[k]) D.indicadores[k].exigencia = m[k]; } catch (_) {} try { const a = JSON.parse(LS.getItem('alvo') || 'null'); if (a) D.alocacaoAlvo = { ...D.alocacaoAlvo, ...a }; } catch (_) {} aplicaEdits(); aplicaManuais(); mostrar(); mercado().then(dolar); }
 
 // ---------- nuvem (app hospedado): entrada com Google e dados no Firestore ----------
 const FB = { apiKey: 'AIzaSyBR5zdFtM-5U-LkO1mpkplRzsrhMvTtzi8', authDomain: 'investimentos-og.firebaseapp.com', projectId: 'investimentos-og', storageBucket: 'investimentos-og.firebasestorage.app', messagingSenderId: '643349323114', appId: '1:643349323114:web:78fc735a627b7395551913' };
