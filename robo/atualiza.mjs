@@ -32,8 +32,10 @@ await tenta('fiis', async () => {
 // Exterior: lista genérica de ETFs e ações populares (não reflete a carteira de ninguém)
 const EXT = ['VT', 'VTI', 'VOO', 'SPY', 'QQQ', 'VXUS', 'VEA', 'VWO', 'VLUE', 'VNQ', 'SCHD', 'BND', 'IVV', 'O', 'MSFT', 'AAPL', 'GOOGL', 'AMZN', 'NVDA', 'META', 'AMAT', 'BRK-B', 'JNJ', 'KO', 'JPM', 'V', 'TSLA', 'AVGO', 'COST', 'PG'];
 await tenta('exterior', async () => { let ok = 0;
-  for (const t of EXT) { try { const j = JSON.parse(await texto(`https://query1.finance.yahoo.com/v8/finance/chart/${t}?range=5d&interval=1d`)); const m = j.chart.result[0].meta; saida.exterior[t.replace('-', '.')] = { preco: m.regularMarketPrice, anterior: m.chartPreviousClose ?? m.previousClose, hora: m.regularMarketTime }; ok++; } catch (e) { console.error(t, e.message); } }
-  if (!ok) throw new Error('nenhum ativo'); return 'ok ' + ok; });
+  const csv = await texto('https://stooq.com/q/l/?s=' + EXT.map(t => t.toLowerCase() + '.us').join(',') + '&f=sd2t2ohlcp&h&e=csv');
+  for (const l of csv.trim().split(/\r?\n/).slice(1)) { const c = l.split(','); const preco = parseFloat(c[6]); if (!isFinite(preco)) continue; const ant = parseFloat(c[7]);
+    saida.exterior[c[0].replace(/\.US$/i, '').replace('-', '.').toUpperCase()] = { preco, anterior: isFinite(ant) ? ant : null, data: c[1], hora: c[2] }; ok++; }
+  if (!ok) throw new Error('nenhum ativo: ' + csv.slice(0, 120)); return 'ok ' + ok; });
 
 // mantém o último dado bom de cada bloco se a fonte falhar hoje
 if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.json', 'utf8')); for (const k of ['acoes', 'fiis', 'exterior']) if (!Object.keys(saida[k]).length && ant[k]) { saida[k] = ant[k]; status[k] += ' (mantido o anterior)'; } if (!saida.usdbrl) saida.usdbrl = ant.usdbrl; }
