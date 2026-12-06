@@ -704,11 +704,11 @@ const CEN = {
   otim: { nome: 'Otimista', ipca: 3.5, selic: 10.5, rfReal: 7, dolar: 5, ext: 9, fiiReal: 1, ajuste: 2, tetoG: 15, longo: 3 },
 };
 const HIP = [['ipca', 'Inflação (IPCA) % a.a.'], ['selic', 'Selic % a.a.'], ['rfReal', 'Renda fixa nova: IPCA + %'], ['dolar', 'Dólar % a.a.'], ['ext', 'Exterior em US$ % a.a.'], ['fiiReal', 'Cota dos FIIs acima do IPCA %'], ['ajuste', 'Ajuste no crescimento das empresas (p.p.)'], ['tetoG', 'Teto de crescimento das empresas %'], ['longo', 'Crescimento no longo prazo: IPCA + %']];
-const PJ0 = { cen: 'base', aporte: 25000, reaj: 0, reinv: true, dest: 'alvo', idade: 65, real: true, meu: null, emp: {} };
+const PJ0 = { cen: 'base', aporte: 25000, reaj: 0, reinv: true, dest: 'alvo', mult: false, multAnos: 5, idade: 65, real: true, meu: null, emp: {} };
 let PJ = { ...PJ0 };
 const lePJ = () => { try { PJ = { ...PJ0, ...JSON.parse(LS.getItem('proj') || '{}') }; } catch (_) {} if (!PJ.emp || typeof PJ.emp !== 'object') PJ.emp = {}; if (!CEN[PJ.cen] && PJ.cen !== 'meu') PJ.cen = 'base'; };
 const gravaPJ = () => { try { LS.setItem('proj', JSON.stringify(PJ)); } catch (_) {} };
-const hip = k => ({ ...(k === 'meu' ? { ...CEN.base, ...(PJ.meu || {}), nome: 'Meu' } : CEN[k]), aporte: PJ.aporte, reaj: PJ.reaj, reinv: PJ.reinv, mesmo: PJ.reinv && PJ.dest === 'mesmo' });
+const hip = k => ({ ...(k === 'meu' ? { ...CEN.base, ...(PJ.meu || {}), nome: 'Meu' } : CEN[k]), aporte: PJ.aporte, reaj: PJ.reaj, reinv: PJ.reinv, mesmo: PJ.reinv && PJ.dest === 'mesmo', mult: !!PJ.mult, multAnos: Math.max(1, +PJ.multAnos || 5) });
 const idadeEm = m => { const n = D.perfil?.nasc; return n ? +m.slice(0, 4) - +n.slice(0, 4) - (m.slice(5) < n.slice(5) ? 1 : 0) : null; };
 // crescimento de cada empresa: ROE médio (CVM) × parcela do lucro que fica na empresa
 function empProj(t, H) {
@@ -731,10 +731,14 @@ function empProj(t, H) {
   }
   const dy = m?.dy ?? x?.dyAtual ?? 0;
   const dpa0 = lpa ? lpa * payout : preco * dy;
-  return { t, roe, payout, semPay, lpa, preco, pl: lpa && preco ? preco / lpa : null, g, bruto, gLong, dpa0, fonte, manual: man != null && isFinite(man), anos: h?.roe || null };
+  const plH = lpa && preco ? preco / lpa : null, hp = D.mercado?.hist?.[t], pm = hp?.plMedio > 0 ? { medio: hp.plMedio, pl: hp.pl } : null, plMed = pm?.medio > 0 ? pm.medio : x?.plMedio > 0 ? x.plMedio : null;
+  const plRef = pm && hp.plAtual > 0 ? hp.plAtual : plH; // com histórico da CVM/B3, compara pelo mesmo método (lucro do último balanço anual)
+  const rM = H.mult && plRef > 0 && plMed ? Math.max(0.4, Math.min(2.5, plMed / plRef)) : 1;
+  return { t, roe, payout, semPay, lpa, preco, plMed, plFonte: pm?.medio > 0 ? 'média de ' + Object.keys(pm.pl).length + ' anos' : plMed ? 'média da planilha' : null, plAnos: pm?.pl || null, rM, nM: H.multAnos, plRef, plRefAno: pm && hp.plAtual > 0 ? hp.plAtualAno : null, pl: plH, g, bruto, gLong, dpa0, fonte, manual: man != null && isFinite(man), anos: h?.roe || null };
 }
 const gAno = (e, k) => (k <= 5 ? e.g : k >= 15 ? e.gLong : e.g + ((e.gLong - e.g) * (k - 5)) / 10);
 const fatG = (e, anos) => { let f = 1; for (let k = 1; k <= anos; k++) f *= 1 + gAno(e, k); return f; };
+const fatP = (e, anos) => fatG(e, anos) * Math.pow(e.rM, Math.min(anos, e.nM) / e.nM); // preço: lucro × caminho do P/L até a média
 function simula(H, c, meses) {
   const mm = r => Math.pow(1 + r, 1 / 12) - 1;
   const ipca = H.ipca / 100, selic = H.selic / 100, DYX = 0.015;
@@ -755,7 +759,7 @@ function simula(H, c, meses) {
   const M = [], provs = []; let mes = MES_ATUAL, apAc = 0;
   for (let n = 1; n <= meses; n++) {
     mes = addMes(mes, 1); const k = Math.ceil(n / 12); const pv = { acoes: 0, fiis: 0, eua: 0 };
-    for (const a of ac) { const f = Math.pow(1 + gAno(a.e, k), 1 / 12); a.p *= f; a.d *= f; const v = (a.q * a.d) / 12; pv.acoes += v; if (H.mesmo && a.p > 0) a.q += v / a.p; }
+    for (const a of ac) { const f = Math.pow(1 + gAno(a.e, k), 1 / 12); a.p *= f * (n <= a.e.nM * 12 ? Math.pow(a.e.rM, 1 / (a.e.nM * 12)) : 1); a.d *= f; const v = (a.q * a.d) / 12; pv.acoes += v; if (H.mesmo && a.p > 0) a.q += v / a.p; }
     for (const f of fi) { f.p *= 1 + kFii; const v = (f.q * f.p * f.y) / 12; pv.fiis += v; if (H.mesmo) f.q += v / f.p; }
     cambio *= 1 + kFx; for (const e of ex) { e.usd *= 1 + kExt; const v = (e.usd * DYX) / 12; pv.eua += v * cambio; if (H.mesmo) e.usd += v; }
     for (const r of rf) r.v *= 1 + r.k;
@@ -801,7 +805,7 @@ V.projecoes = () => {
   const marcos = [...[5e6, 1e7, 2e7, 5e7, 1e8].filter(v => v > T.patr).slice(0, 4).map(v => ['patr', v, '🏛️ ' + fGr(v)]), ...[20e3, 30e3, 50e3, 100e3, 200e3, 500e3].filter(v => v > T.renda).slice(0, 4).map(v => ['prov', v, '💰 ' + fGr(v) + ' por mês']), ...(T.desp > 0 && T.renda < T.desp ? [['prov', T.desp, '🏖️ Proventos pagam a despesa']] : [])];
   const cel = (M, cp, v) => { const q = quando(M, cp, v); return q ? `<span class="num"><b>${q.mes.slice(0, 4)}</b><small>${idadeEm(q.mes)} anos</small></span>` : '<span class="num mut"><b>—</b><small>100+</small></span>'; };
   const emps = c.itens.filter(i => i.cat === 'acoes' && i.qtd > 0).map(i => ({ i, e: empProj(i.id, H) })).sort((a, b) => b.i.valor - a.i.valor);
-  const dyE = e => (e.preco > 0 ? e.dpa0 / e.preco : 0), gV = e => (PJ.real ? (1 + e.g) / (1 + H.ipca / 100) - 1 : e.g), rotInf = PJ.real ? 'acima da inflação' : 'com a inflação';
+  const dyE = e => (e.preco > 0 ? e.dpa0 / e.preco : 0), gM = e => Math.pow(e.rM, 1 / e.nM) - 1, gV = e => (1 + e.g) * (1 + gM(e)) / (PJ.real ? 1 + H.ipca / 100 : 1) - 1, rotInf = PJ.real ? 'acima da inflação' : 'com a inflação';
   const dfl = n => (PJ.real ? Math.pow(1 + H.ipca / 100, n) : 1);
   const pct1 = v => (v * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
   const sg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + pct1(Math.abs(v));
@@ -817,12 +821,14 @@ V.projecoes = () => {
     <div class="form pjf" style="padding:0">
       <div class="g2"><label>Aporte mensal R$<input data-p="aporte" inputmode="decimal" value="${N(PJ.aporte)}"></label><label>Aporte cresce acima do IPCA %<input data-p="reaj" inputmode="decimal" value="${nv(PJ.reaj)}"></label></div>
       <div class="g2"><label>Projetar até a idade<input data-p="idade" inputmode="numeric" value="${PJ.idade}"></label></div>
+      <label>Preço das ações<div class="seg" id="pjMu"><button type="button" data-k="0" class="${PJ.mult ? '' : 'on'}">P/L de hoje mantido</button><button type="button" data-k="1" class="${PJ.mult ? 'on' : ''}">Volta ao P/L médio</button></div></label>
+      ${PJ.mult ? `<div class="g2"><label>Prazo da volta (anos)<input data-p="multAnos" inputmode="numeric" value="${PJ.multAnos}"></label><span class="mut" style="font-size:12px;align-self:center">${emps.filter(o => o.e.plMed && o.e.plRef).length} de ${emps.length} empresas têm P/L médio</span></div>` : ''}
       <label>Proventos: reinvestir em<div class="seg" id="pjRe">${[['alvo', 'Alocação'], ['mesmo', 'Mesmo ativo'], ['nao', 'Gastar']].map(([k, n]) => `<button type="button" data-k="${k}" class="${(PJ.reinv ? PJ.dest : 'nao') === k ? 'on' : ''}">${n}</button>`).join('')}</div></label>
       <div class="rot" style="margin-top:6px">Cenário ${esc(H.nome)}${PJ.cen === 'meu' ? '' : ' · ao editar, vira o seu'}</div>
       <div class="g2">${HIP.map(([k, r]) => `<label>${r}<input data-h="${k}" inputmode="decimal" value="${nv(H[k])}"></label>`).join('')}</div>
       ${PJ.cen === 'meu' ? '<button class="mini" id="pjZera" type="button">Voltar o meu cenário ao Base</button>' : ''}
     </div></details>
-    <div class="l2 mut num" id="pjRes" style="flex-wrap:wrap;gap:2px 10px;white-space:normal;font-size:12.5px;margin-top:6px"><span>Aporte ${fGr(PJ.aporte)} por mês · IPCA ${nv(H.ipca)}%</span><span>Proventos: ${!PJ.reinv ? 'gastos' : PJ.dest === 'mesmo' ? 'reinvestidos no mesmo ativo' : 'reinvestidos na alocação'}</span></div>
+    <div class="l2 mut num" id="pjRes" style="flex-wrap:wrap;gap:2px 10px;white-space:normal;font-size:12.5px;margin-top:6px"><span>Aporte ${fGr(PJ.aporte)} por mês · IPCA ${nv(H.ipca)}%</span><span>${PJ.mult ? 'P/L volta à média em ' + PJ.multAnos + ' anos' : 'P/L de hoje mantido'}</span><span>Proventos: ${!PJ.reinv ? 'gastos' : PJ.dest === 'mesmo' ? 'reinvestidos no mesmo ativo' : 'reinvestidos na alocação'}</span></div>
   </section>
   <section class="card"><h2>Patrimônio até ${fim.mes.slice(0, 4)} <span>${un}</span></h2><div class="fig" id="gPJ"></div></section>
   <section class="card"><h2>Proventos por mês <span>${un}</span></h2><div class="fig" id="gPR"></div>
@@ -842,6 +848,7 @@ V.projecoes = () => {
   <section class="card"><details class="rec"><summary><h2>Como é calculado</h2></summary><div class="notas">
     <p><b>Inflação.</b> O ROE é medido em reais correntes, então o crescimento de cada empresa já inclui a inflação. Em "valores de hoje" a tela desconta o IPCA do cenário dos valores e dos percentuais; em "valores da época" mostra tudo cheio.</p>
     <p><b>Ações.</b> O lucro por ação cresce pelo ROE médio dos últimos anos (balanços anuais na CVM) vezes a parte do lucro que a empresa não distribui. Vale cheio por 5 anos e depois converge, até o 15º ano, para o crescimento de longo prazo. O preço acompanha o lucro (P/L de hoje mantido) e o provento é o lucro vezes o payout.</p>
+    <p><b>Volta ao P/L médio (opcional).</b> O P/L de cada ação caminha do nível de hoje até a mediana dos últimos anos no prazo escolhido e depois fica nela. O P/L de cada ano é o preço de dezembro (ajustado por desdobramentos) vezes o número de ações de hoje, dividido pelo lucro do ano na CVM. A mudança é limitada a 2,5 vezes para cima e 0,4 para baixo. Só o preço muda; os proventos seguem o lucro.</p>
     <p><b>FIIs.</b> Rendimento atual por cota mantido como percentual do preço; a cota acompanha a inflação mais o ajuste do cenário.</p>
     <p><b>Renda fixa.</b> Cada título rende a taxa contratada até o vencimento (IR de 15% sobre o ganho, exceto isentos). No vencimento o dinheiro é reaplicado em IPCA + a taxa do cenário. Debênture sem taxa cadastrada entra como IPCA + 6%.</p>
     <p><b>Exterior.</b> Retorno em dólar do cenário (1,5% dele em dividendos) e variação do dólar.</p>
@@ -854,18 +861,19 @@ V.projecoes = () => {
   tela.querySelectorAll('#pjCen button').forEach(b => b.addEventListener('click', () => { PJ.cen = b.dataset.k; if (PJ.cen === 'meu' && !PJ.meu) { PJ.meu = {}; PJ.hipAberta = true; } gravaPJ(); re(); }));
   tela.querySelectorAll('#pjReal button').forEach(b => b.addEventListener('click', () => { PJ.real = b.dataset.k === '1'; gravaPJ(); re(); }));
   tela.querySelectorAll('#pjRe button').forEach(b => b.addEventListener('click', () => { PJ.reinv = b.dataset.k !== 'nao'; if (PJ.reinv) PJ.dest = b.dataset.k; gravaPJ(); re(); }));
+  tela.querySelectorAll('#pjMu button').forEach(b => b.addEventListener('click', () => { PJ.mult = b.dataset.k === '1'; gravaPJ(); re(); }));
   tela.querySelectorAll('#pjAba button').forEach(b => b.addEventListener('click', () => { pjAba = b.dataset.k; re(); }));
   tela.querySelector('#pjMais').addEventListener('click', () => { pjTodos = !pjTodos; re(); });
   tela.querySelector('#pjHip').addEventListener('toggle', e => { PJ.hipAberta = e.target.open; gravaPJ(); });
   tela.querySelector('#pjZera')?.addEventListener('click', () => { PJ.meu = {}; gravaPJ(); re(); });
-  tela.querySelectorAll('input[data-p]').forEach(i => i.addEventListener('change', () => { const v = num(i.value), k = i.dataset.p; const ok = k === 'aporte' ? v >= 0 && v < 1e7 : k === 'idade' ? v > idHoje && v <= 100 : v >= -20 && v <= 30; if (!isFinite(v) || !ok) { toast('Valor fora do intervalo'); re(); return; } PJ[k] = k === 'idade' ? Math.round(v) : v; gravaPJ(); re(); }));
+  tela.querySelectorAll('input[data-p]').forEach(i => i.addEventListener('change', () => { const v = num(i.value), k = i.dataset.p; const ok = k === 'aporte' ? v >= 0 && v < 1e7 : k === 'multAnos' ? v >= 1 && v <= 20 : k === 'idade' ? v > idHoje && v <= 100 : v >= -20 && v <= 30; if (!isFinite(v) || !ok) { toast('Valor fora do intervalo'); re(); return; } PJ[k] = k === 'idade' || k === 'multAnos' ? Math.round(v) : v; gravaPJ(); re(); }));
   tela.querySelectorAll('input[data-h]').forEach(i => i.addEventListener('change', () => { const v = num(i.value); if (!isFinite(v) || v < -20 || v > 40) { toast('Valor fora do intervalo'); re(); return; } const b = {}; for (const [k] of HIP) b[k] = H[k]; b[i.dataset.h] = v; PJ.meu = b; PJ.cen = 'meu'; gravaPJ(); re(); }));
   tela.querySelectorAll('li[data-e]').forEach(li => li.addEventListener('click', () => {
     const t = li.dataset.e, { i, e } = emps.find(o => o.i.id === t);
-    const lin = n => { const f = fatG(e, n) / dfl(n); return `<div class="g4"><span>${n ? n + (n === 1 ? ' ano' : ' anos') : 'Hoje'}</span><span class="num">${e.lpa ? N(e.lpa * f) : '—'}</span><span class="num">${N(e.preco * f)}</span><span class="num">${N(i.qtd * e.dpa0 * f)}</span></div>`; };
+    const lin = n => { const f = fatG(e, n) / dfl(n); return `<div class="g4"><span>${n ? n + (n === 1 ? ' ano' : ' anos') : 'Hoje'}</span><span class="num">${e.lpa ? N(e.lpa * f) : '—'}</span><span class="num">${N((e.preco * fatP(e, n)) / dfl(n))}</span><span class="num">${N(i.qtd * e.dpa0 * f)}</span></div>`; };
     dlg.innerHTML = `<form class="form" id="fE" method="dialog"><h3>${esc(t)} <small class="mut" style="font-weight:500;font-size:13px">${un}</small></h3>
       <div class="g4 rot"><span></span><span>Lucro</span><span>Preço</span><span>Proventos</span></div>${[0, 1, 5, 10, 20].map(lin).join('')}
-      <div class="notas"><p><b>Retorno esperado ${pct1(gV(e) + dyE(e))} ao ano, ${rotInf}</b>: ${sg(gV(e))} de valorização da ação mais ${pct1(dyE(e))} de proventos sobre o preço de hoje.${PJ.real ? ` Com a inflação de ${nv(H.ipca)}%, a valorização é de ${pct1(e.g)} ao ano.` : ''}</p><p>${esc(e.fonte)}${e.roe != null && !e.manual ? `: ${pct1(e.roe)} × ${P0(1 - e.payout)} retido = ${pct1(e.bruto)}` : ''}${!e.manual && Math.abs(e.g - (e.bruto ?? e.g)) > 1e-9 ? `, ajustado para ${pct1(e.g)} pelo cenário` : ''}. ${e.pl ? 'P/L mantido em ' + N(e.pl) + '. ' : ''}Payout ${P0(e.payout)}${e.semPay ? ' (padrão, sem dado)' : ''}.${e.anos ? ' ROE por ano: ' + Object.entries(e.anos).map(([a, v]) => `${a} ${P0(v)}`).join(', ') + '.' : ''}</p></div>
+      <div class="notas"><p><b>Retorno esperado ${pct1(gV(e) + dyE(e))} ao ano, ${rotInf}</b>: ${sg(gV(e))} de valorização da ação mais ${pct1(dyE(e))} de proventos sobre o preço de hoje.${PJ.real ? ` Com a inflação de ${nv(H.ipca)}%, a valorização é de ${pct1((1 + e.g) * (1 + gM(e)) - 1)} ao ano.` : ''}</p><p>${e.plMed && e.plRef ? `P/L hoje ${N(e.plRef)}${e.plRefAno ? ' (preço de agora sobre o lucro de ' + e.plRefAno + ')' : ''}, ${e.plFonte} ${N(e.plMed)}${e.plAnos ? ' (' + Object.entries(e.plAnos).map(([a, v]) => `${a}: ${N(v)}`).join(', ') + ')' : ''}. ${H.mult ? `A volta à média ${e.rM >= 1 ? 'soma' : 'tira'} ${pct1(Math.abs(gM(e)))} ao ano no preço durante ${e.nM} anos.` : 'A volta à média está desligada nas hipóteses.'}` : 'Sem P/L médio para esta empresa: o P/L de hoje é mantido.'}</p><p>${esc(e.fonte)}${e.roe != null && !e.manual ? `: ${pct1(e.roe)} × ${P0(1 - e.payout)} retido = ${pct1(e.bruto)}` : ''}${!e.manual && Math.abs(e.g - (e.bruto ?? e.g)) > 1e-9 ? `, ajustado para ${pct1(e.g)} pelo cenário` : ''}. Payout ${P0(e.payout)}${e.semPay ? ' (padrão, sem dado)' : ''}.${e.anos ? ' ROE por ano: ' + Object.entries(e.anos).map(([a, v]) => `${a} ${P0(v)}`).join(', ') + '.' : ''}</p></div>
       <label>Meu crescimento % a.a., com a inflação (vazio = automático)<input name="g" inputmode="decimal" value="${e.manual ? nv(PJ.emp[t]) : ''}" placeholder="${nv(Math.round(e.g * 1000) / 10)}"></label>
       <div class="erro" id="msg"></div><div class="acoes"><button type="button" class="no" id="cx">Cancelar</button><button class="ok">Salvar</button></div></form>`;
     dlg.querySelector('#cx').onclick = fechar;
@@ -1054,11 +1062,15 @@ function autoProventos(M) {
   if (guardar.length) MAN.set([...man, ...guardar]);
 }
 // caixa da conta = saldo informado + aportes − compras + vendas lançados depois dele
+const CX_INI = '2026-12-06';
 const cxAdj = (c, desde = 0) => {
   let s = 0;
   for (const a of D.aportes) if (a.conta === c && (a.ts || 0) > desde) s += a.valor;
   for (const l of D.lancamentos) if (l.cx && l.conta === c && (l.ts || 0) > desde) s += (l.tipo === 'venda' ? 1 : -1) * l.qtd * (l.precoUSD != null ? l.precoUSD * l.cambio : l.preco);
   for (const r of D.rendaFixa) if (r.cx && r.conta === c && (r.ts || 0) > desde) s -= r.aporte;
+  // proventos pagos entram no caixa a partir de CX_INI (os anteriores já estão no saldo importado) ou do dia seguinte ao último ajuste manual do saldo
+  const d0 = desde ? (() => { const d = new Date(desde); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })() : CX_INI, ini = d0 > CX_INI ? d0 : CX_INI;
+  for (const p of D.proventos) if (p.conta === c && p.dataPgto > ini && p.dataPgto <= HOJE) s += p.liquido;
   return s;
 };
 const saldoItem = c => D.outros.find(x => x.conta === c && x.tipo === 'saldo');
