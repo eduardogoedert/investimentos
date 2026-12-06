@@ -83,6 +83,7 @@ await tenta('bcb', async () => {
   const serie = async cod => { const j = JSON.parse(await texto(`https://api.bcb.gov.br/dados/serie/bcdata.sgs.${cod}/dados?formato=json&dataInicial=01/01/2018&dataFinal=${br(new Date())}`)); const o = {}; for (const x of j) { const [, m, a] = x.data.split('/'); o[`${a}-${m}`] = +(parseFloat(x.valor) / 100).toFixed(6); } return o; };
   saida.indices.ipca = await serie(433); saida.indices.cdi = await serie(4391);
   const u = JSON.parse(await texto('https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados/ultimos/1?formato=json')); saida.indices.selic = parseFloat(u[0].valor) / 100;
+  try { const us = await serie(3696); saida.indices.usd = Object.fromEntries(Object.entries(us).map(([m, v]) => [m, +(v * 100).toFixed(4)])); } catch (_) {} // dólar de fim de mês (PTAX venda)
   const k = Object.keys(saida.indices.ipca); if (k.length < 60) throw new Error('série curta');
   return `ok IPCA até ${k[k.length - 1]}, CDI até ${Object.keys(saida.indices.cdi).pop()}, Selic ${saida.indices.selic}`;
 });
