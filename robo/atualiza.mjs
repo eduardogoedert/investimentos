@@ -1,7 +1,7 @@
 // Robô diário: busca cotações, dólar e indicadores de fontes públicas e grava mercado.json.
 // Não contém nem recebe dados da carteira: baixa o mercado inteiro e o app escolhe o que usar.
 import { writeFileSync, readFileSync, existsSync } from 'node:fs';
-const UA = { 'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36', 'accept-language': 'pt-BR,pt;q=0.9' };
+const UA = { accept: 'application/json,text/html,*/*', 'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36', 'accept-language': 'pt-BR,pt;q=0.9' };
 const num = s => { const t = String(s).replace(/<[^>]+>/g, '').replace(/\./g, '').replace(',', '.').replace('%', '').trim(); const v = parseFloat(t); return isFinite(v) ? v : null; };
 const pct = s => { const v = num(s); return v == null ? null : v / 100; };
 async function texto(url, enc = 'utf-8') { const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(30000) }); if (!r.ok) throw new Error(url + ' HTTP ' + r.status); return new TextDecoder(enc).decode(await r.arrayBuffer()); }
@@ -31,11 +31,16 @@ await tenta('fiis', async () => {
 });
 // Exterior: lista genérica de ETFs e ações populares (não reflete a carteira de ninguém)
 const EXT = ['VT', 'VTI', 'VOO', 'SPY', 'QQQ', 'VXUS', 'VEA', 'VWO', 'VLUE', 'VNQ', 'SCHD', 'BND', 'IVV', 'O', 'MSFT', 'AAPL', 'GOOGL', 'AMZN', 'NVDA', 'META', 'AMAT', 'BRK-B', 'JNJ', 'KO', 'JPM', 'V', 'TSLA', 'AVGO', 'COST', 'PG'];
-await tenta('exterior', async () => { let ok = 0;
-  const csv = await texto('https://stooq.com/q/l/?s=' + EXT.map(t => t.toLowerCase() + '.us').join(',') + '&f=sd2t2ohlcp&h&e=csv');
-  for (const l of csv.trim().split(/\r?\n/).slice(1)) { const c = l.split(','); const preco = parseFloat(c[6]); if (!isFinite(preco)) continue; const ant = parseFloat(c[7]);
-    saida.exterior[c[0].replace(/\.US$/i, '').replace('-', '.').toUpperCase()] = { preco, anterior: isFinite(ant) ? ant : null, data: c[1], hora: c[2] }; ok++; }
-  if (!ok) throw new Error('nenhum ativo: ' + csv.slice(0, 120)); return 'ok ' + ok; });
+// cada ativo tenta duas fontes públicas, em ordem
+const ETFS = new Set(['VT', 'VTI', 'VOO', 'SPY', 'QQQ', 'VXUS', 'VEA', 'VWO', 'VLUE', 'VNQ', 'SCHD', 'BND', 'IVV']);
+const usd = s => { const v = parseFloat(String(s ?? '').replace(/[$,]/g, '')); return isFinite(v) ? v : null; };
+await tenta('exterior', async () => { let ok = 0; const erros = new Set();
+  for (const t of EXT) {
+    try { const j = JSON.parse(await texto(`https://api.nasdaq.com/api/quote/${t.replace('-', '.')}/info?assetclass=${ETFS.has(t) ? 'etf' : 'stocks'}`)); const p = j.data.primaryData; const preco = usd(p.lastSalePrice), var_ = usd(p.netChange);
+      if (!preco) throw new Error('sem preço'); saida.exterior[t.replace('-', '.')] = { preco, anterior: var_ != null ? preco - var_ : null, hora: p.lastTradeTimestamp, fonte: 'nasdaq' }; ok++; continue; } catch (e) { erros.add('nasdaq: ' + e.message.slice(0, 60)); }
+    try { const j = JSON.parse(await texto(`https://query2.finance.yahoo.com/v8/finance/chart/${t}?range=5d&interval=1d`)); const m = j.chart.result[0].meta; saida.exterior[t.replace('-', '.')] = { preco: m.regularMarketPrice, anterior: m.chartPreviousClose ?? null, hora: m.regularMarketTime, fonte: 'yahoo' }; ok++; } catch (e) { erros.add('yahoo: ' + e.message.slice(0, 60)); }
+  }
+  if (!ok) throw new Error([...erros].slice(0, 3).join(' | ')); return 'ok ' + ok + (erros.size ? ' (' + [...erros][0] + ')' : ''); });
 
 // mantém o último dado bom de cada bloco se a fonte falhar hoje
 if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.json', 'utf8')); for (const k of ['acoes', 'fiis', 'exterior']) if (!Object.keys(saida[k]).length && ant[k]) { saida[k] = ant[k]; status[k] += ' (mantido o anterior)'; } if (!saida.usdbrl) saida.usdbrl = ant.usdbrl; }
