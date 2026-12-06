@@ -558,19 +558,23 @@ V.metas = id => {
 
 
 // ---------- análise (indicadores e preço teto) ----------
+const MEUS = { get: () => { try { return JSON.parse(localStorage.getItem('meus') || '{}'); } catch (_) { return {}; } }, set: v => { try { localStorage.setItem('meus', JSON.stringify(v)); } catch (_) {} } };
 function indic(t) {
+  const meu = MEUS.get()[t] || {};
   const x = D.indicadores[t]; if (!x) return null;
   const preco = precoBRL(t) || x.preco || 0;
   const m = D.mercado?.acoes?.[t];
   const lpaPlan = x.lucroM && x.acoes ? (x.lucroM * 1e6 / x.acoes) * (x.unit || 1) : null;
-  const lpa = m?.lpa > 0 && x.criterio !== 'LLA' ? m.lpa : lpaPlan;
-  const teto = lpa ? lpa / x.exigencia : null;
+  const lpaAuto = m?.lpa > 0 ? m.lpa : lpaPlan;
+  const lpa = meu.lpa > 0 ? meu.lpa : lpaAuto;
+  const tetoAuto = lpa ? lpa / x.exigencia : null; const teto = meu.teto > 0 ? meu.teto : tetoAuto;
+  const payAuto = m?.dy > 0 && m?.pl > 0 ? m.dy * m.pl : null; const payout = payAuto ?? x.payout;
   const divs = Object.values(x.divAnos || {}); const divMed = divs.length ? divs.slice(-3).reduce((a, b) => a + b, 0) / Math.min(3, divs.length) : null;
   const mcap = x.acoes && preco ? (x.acoes / (x.unit || 1)) * preco : null;
   return { ...x, t, preco, lpa, teto, margem: teto && preco ? teto / preco - 1 : null, lpaP: lpa && preco ? lpa / preco : null,
     auto: !!m, roe: m?.roe ?? x.roe, dividaEbit: x.dividaEbit ?? (m?.dlEbit || null), lpaPlan, dyAtual: m?.dy ?? null,
     pl: lpa && preco ? preco / lpa : null, pvp: m?.pvp ?? (mcap && x.plM ? mcap / (x.plM * 1e6) : null),
-    dyProj: lpa && x.payout != null && preco ? (lpa * x.payout) / preco : null, bazin: divMed ? divMed / 0.06 : null, divMed };
+    meu, lpaAuto, tetoAuto, payout, payAuto: payAuto != null, dyProj: lpa && payout != null && preco ? (lpa * payout) / preco : null, bazin: divMed ? divMed / 0.06 : null, divMed };
 }
 let abaAnalise = 'carteira';
 V.analise = () => {
@@ -585,14 +589,16 @@ V.analise = () => {
   </div>
   <section class="card">
     <div class="abas" id="abA"><button data-a="carteira" class="${abaAnalise === 'carteira' ? 'on' : ''}">Carteira</button><button data-a="acomp" class="${abaAnalise !== 'carteira' ? 'on' : ''}">Acompanhamento</button></div>
-    <ul class="lista">${lista.map(x => `<li data-id="${esc(x.t)}"><span class="n">📈 ${esc(x.t)}</span><span class="v num">${R(x.preco)}</span><span class="d num">Teto ${R(x.teto)} · LPA/P ${P(x.lpaP)}</span><span class="p num ${sinal(x.margem)}">${x.margem > 0 ? 'margem ' + Ps(x.margem) : P(-x.margem) + ' acima'}</span></li>`).join('')}</ul>
+    <ul class="lista">${lista.map(x => `<li data-id="${esc(x.t)}"><span class="n">📈 ${esc(x.t)}</span><span class="v num">${R(x.preco)}</span><span class="d num">${x.meu.teto > 0 ? 'Meu teto' : x.meu.lpa > 0 ? 'Teto (meu lucro)' : 'Teto'} ${R(x.teto)} · LPA/P ${P(x.lpaP)}</span><span class="p num ${sinal(x.margem)}">${x.margem > 0 ? 'margem ' + Ps(x.margem) : P(-x.margem) + ' acima'}</span></li>`).join('')}</ul>
   </section>`;
   tela.querySelectorAll('#abA button').forEach(b => b.addEventListener('click', () => { abaAnalise = b.dataset.a; V.analise(); }));
   tela.querySelectorAll('li[data-id]').forEach(li => li.addEventListener('click', () => (location.hash = 'indicador-' + li.dataset.id)));
 };
+const baseEd = {};
 V.indicador = t => {
   const x = indic(t); if (!x) { location.hash = 'analise'; return; }
   const ok = (v, bom, ruim, inv) => v == null ? '' : (inv ? (v <= bom ? 'pos' : v >= ruim ? 'neg' : '') : (v >= bom ? 'pos' : v <= ruim ? 'neg' : ''));
+  const modoB = baseEd[t] || (x.meu.teto > 0 ? 'teto' : x.meu.lpa > 0 ? 'lpa' : 'auto');
   const linha = (n, v, cls = '') => `<div><span>${n}</span><span class="num ${cls}">${v}</span></div>`;
   const pct = v => (v == null ? '—' : P(v));
   const big = v => (v == null ? '—' : Math.abs(v) >= 1e9 ? 'R$ ' + (v / 1e9).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' bi' : 'R$ ' + (v / 1e6).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' mi'); const r2 = v => (v == null ? '—' : R(v)); const n2 = v => (v == null ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -603,12 +609,15 @@ V.indicador = t => {
     <div class="sub num"><span>Cotação ${r2(x.preco)}</span><span class="${sinal(x.margem)}">${x.margem > 0 ? 'Margem ' + Ps(x.margem) : P(-x.margem) + ' acima do teto'}</span></div>
     <div><div class="mut" style="font-size:12px;font-weight:600;margin-bottom:5px">Retorno exigido (LPA/P)</div>
     <div class="seg" id="ex">${[0.15, 0.12, 0.10].map(e => `<button data-e="${e}" class="${Math.abs(x.exigencia - e) < 1e-6 ? 'on' : ''}">${P(e).replace(',00', '')}</button>`).join('')}${[0.15, 0.12, 0.10].some(e => Math.abs(x.exigencia - e) < 1e-6) ? '' : `<button class="on" data-e="${x.exigencia}">${P(x.exigencia)}</button>`}</div></div>
+    <div style="margin-top:10px"><div class="mut" style="font-size:12px;font-weight:600;margin-bottom:5px">Base do teto</div>
+    <div class="seg" id="base">${[['auto', 'Automático'], ['lpa', 'Meu lucro'], ['teto', 'Meu teto']].map(([k, n]) => `<button data-b="${k}" class="${modoB === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+    ${modoB === 'auto' ? '' : `<div class="form" style="padding:8px 0 0"><div class="g2"><label>${modoB === 'lpa' ? 'Lucro por ação (LPA)' : 'Preço teto'}<input id="meuV" inputmode="decimal" placeholder="0,00" value="${x.meu[modoB] ? N(x.meu[modoB]) : ''}"></label><label>Automático<input disabled value="${N(modoB === 'lpa' ? x.lpaAuto : x.tetoAuto)}"></label></div></div>`}</div>
   </section>
-  <section class="card"><h2>Indicadores <span>${x.auto ? 'automático · ' + DCOT() : 'planilha'}</span></h2><div class="ind">
+  <section class="card"><h2>Indicadores <span>${x.meu.teto > 0 ? 'meu teto' : x.meu.lpa > 0 ? 'meu lucro' : x.auto ? 'automático · ' + DCOT() : 'planilha'}</span></h2><div class="ind">
     ${linha('LPA', r2(x.lpa))}${linha('LPA/P', pct(x.lpaP), ok(x.lpaP, 0.15, 0.08))}
     ${linha('P/L', n2(x.pl))}${linha('P/L médio', n2(x.plMedio))}
     ${linha('P/VP', n2(x.pvp))}${linha('P/VP médio', n2(x.pvpMedio))}
-    ${linha('DY projetado', pct(x.dyProj), ok(x.dyProj, 0.06, 0.05 - 1e-9))}${linha('Payout', pct(x.payout))}
+    ${linha('DY projetado', pct(x.dyProj), ok(x.dyProj, 0.06, 0.05 - 1e-9))}${linha(x.payAuto ? 'Payout 12m' : 'Payout planilha', pct(x.payout))}
     ${linha('Teto Bazin', r2(x.bazin))}${linha('Div. médio 3a', r2(x.divMed))}
     ${linha('Dív/Ebit', n2(x.dividaEbit), ok(x.dividaEbit, 2, 3, true))}${linha('Dív. líquida', x.dlM == null ? '—' : big(x.dlM * 1e6))}
     ${linha('ROE', pct(x.roe))}${linha('CAGR lucro 5a', pct(x.cagrLucro))}
@@ -616,6 +625,9 @@ V.indicador = t => {
   </div></section>
   <section class="card"><h2>Dividendos por ação</h2><div class="ind">${Object.entries(x.divAnos || {}).sort().reverse().map(([a, v]) => linha(a, r2(v))).join('')}</div></section>`;
   tela.querySelector('#volta').addEventListener('click', () => (location.hash = 'analise'));
+  const gravaMeu = v => { const m = MEUS.get(); if (v) m[t] = v; else delete m[t]; MEUS.set(m); };
+  tela.querySelectorAll('#base button').forEach(b => b.addEventListener('click', () => { baseEd[t] = b.dataset.b; if (b.dataset.b === 'auto') gravaMeu(null); V.indicador(t); }));
+  tela.querySelector('#meuV')?.addEventListener('change', e => { const v = parseFloat(e.target.value.replace(/\./g, '').replace(',', '.')); gravaMeu(v > 0 ? { [modoB]: v } : null); V.indicador(t); });
   tela.querySelectorAll('#ex button').forEach(b => b.addEventListener('click', () => {
     D.indicadores[t].exigencia = +b.dataset.e;
     try { const m = JSON.parse(localStorage.getItem('exig') || '{}'); m[t] = +b.dataset.e; localStorage.setItem('exig', JSON.stringify(m)); } catch (_) {}
