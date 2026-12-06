@@ -107,7 +107,7 @@ function carteira() {
     if (!filtro(o.conta)) return;
     const cat = o.tipo === 'emprestimo' ? 'emprestimos' : o.tipo === 'poupanca' ? 'poupanca' : 'caixa';
     const vv = o.valor + (o === saldoItem(o.conta) ? cxAdj(o.conta, o.cxTs || 0) : 0);
-    itens.push({ id: 'ou' + i, nome: o.nome, desc: CONTAS[o.conta], cat, qtd: null, custo: vv, valor: vv, contas: { [o.conta]: { custo: vv, valor: vv } }, outro: o, movs: [] });
+    itens.push({ id: 'ou' + i, nome: o.nome, desc: o.conta === 'avenue' && o === saldoItem('avenue') ? `${fUSD.format(saldoUSD())} em dólar` : CONTAS[o.conta], cat, qtd: null, custo: vv, valor: vv, contas: { [o.conta]: { custo: vv, valor: vv } }, outro: o, movs: [] });
   });
   const cats = {};
   for (const it of itens) { const c = cats[it.cat] ||= { valor: 0, custo: 0, itens: [] }; c.valor += it.valor; c.custo += it.custo; c.itens.push(it); }
@@ -1063,7 +1063,16 @@ function autoProventos(M) {
 }
 // caixa da conta = saldo informado + aportes − compras + vendas lançados depois dele
 const CX_INI = '2026-12-06';
+// conta do Exterior: o caixa é mantido em dólar; o valor em real é só a conversão pelo dólar de agora
+const cxAdjUSD = (desde = 0) => {
+  let s = 0;
+  for (const a of D.aportes) if (a.conta === 'avenue' && (a.ts || 0) > desde) s += a.usd ?? a.valor / (a.cambio || D.cotacoes.usdbrl || 5.5);
+  for (const l of D.lancamentos) if (l.cx && l.conta === 'avenue' && l.precoUSD != null && (l.ts || 0) > desde) s += (l.tipo === 'venda' ? 1 : -1) * l.qtd * l.precoUSD;
+  return s;
+};
+const saldoUSD = () => { const o = saldoItem('avenue'), fx = D.cotacoes.usdbrl || 5.5; return (o ? o.valorUSD ?? o.valor / fx : 0) + cxAdjUSD(o?.cxTs || 0); };
 const cxAdj = (c, desde = 0) => {
+  if (c === 'avenue') { const o = saldoItem(c), fx = D.cotacoes.usdbrl || 5.5; return o ? ((o.valorUSD ?? o.valor / fx) + cxAdjUSD(desde)) * fx - o.valor : 0; }
   let s = 0;
   for (const a of D.aportes) if (a.conta === c && (a.ts || 0) > desde) s += a.valor;
   for (const l of D.lancamentos) if (l.cx && l.conta === c && (l.ts || 0) > desde) s += (l.tipo === 'venda' ? 1 : -1) * l.qtd * (l.precoUSD != null ? l.precoUSD * l.cambio : l.preco);
@@ -1121,7 +1130,7 @@ function abrirLancar(ini) {
     const corpo = {
       compra: `<label>Ativo<input name="t" list="dlT" style="text-transform:uppercase" required autocomplete="off" placeholder="${tipo === 'acao' ? 'ITSA4' : tipo === 'fii' ? 'HGLG11' : 'VT'}"></label><div class="info" id="inf"></div>
         <div class="g2">${campo('Quantidade', 'q', 'inputmode="decimal" required placeholder="0"')}${campo(`Preço pago${usd ? ' US$' : ' R$'}`, 'p')}</div>
-        <div class="g2">${usd ? campo('Dólar do dia R$', 'cb', `inputmode="decimal" required value="${String((D.cotacoes.usdbrl || 0).toFixed(4)).replace('.', ',')}"`) : campo('Taxas R$ (opcional)', 'tx', 'inputmode="decimal" placeholder="0,00"')}<label>Data<input name="d" type="date" value="${HOJE}" max="${HOJE}" required></label></div>${pagoCom}`,
+        <div class="g2">${usd ? campo('Dólar pago R$', 'cb', `inputmode="decimal" required value="${String((D.cotacoes.usdbrl || 0).toFixed(4)).replace('.', ',')}"`) : campo('Taxas R$ (opcional)', 'tx', 'inputmode="decimal" placeholder="0,00"')}<label>Data<input name="d" type="date" value="${HOJE}" max="${HOJE}" required></label></div>${pagoCom}`,
       venda: `<label>Ativo<select name="t" required>${meus.map(t => `<option>${esc(t)}</option>`).join('') || '<option value="">Nenhum ativo nesta conta</option>'}</select></label><div class="info" id="inf"></div>
         <div class="g2">${campo('Quantidade', 'q', 'inputmode="decimal" required placeholder="0"')}${campo(`Preço de venda${usd ? ' US$' : ' R$'}`, 'p')}</div>
         <div class="g2">${usd ? campo('Dólar do dia R$', 'cb', `inputmode="decimal" required value="${String((D.cotacoes.usdbrl || 0).toFixed(4)).replace('.', ',')}"`) : '<span></span>'}<label>Data<input name="d" type="date" value="${HOJE}" max="${HOJE}" required></label></div>`,
@@ -1129,7 +1138,7 @@ function abrirLancar(ini) {
         <div class="g2"><label>Indexador<select name="ix"><option>IPCA</option><option value="SELIC">Selic</option><option>CDI</option><option value="PRE">Prefixado</option></select></label>${campo('Taxa % a.a.', 'tx', 'inputmode="decimal" placeholder="0,00"')}</div>
         <div class="g2">${campo('Valor aplicado R$', 'v')}${campo('Vencimento', 'venc', 'type="date" required')}</div>
         <div class="g2"><label>Data da aplicação<input name="d" type="date" value="${HOJE}" max="${HOJE}" required></label><span></span></div>${pagoCom}`,
-      aporte: `<div class="g2">${campo('Valor R$', 'v')}<label>Data<input name="d" type="date" value="${HOJE}" max="${HOJE}" required></label></div>`,
+      aporte: ct === 'avenue' ? `<div class="g2">${campo('Enviado R$', 'v')}<label>Data<input name="d" type="date" value="${HOJE}" max="${HOJE}" required></label></div><div class="g2">${campo('Cotação efetiva R$', 'cbE', 'inputmode="decimal" placeholder="0,0000"')}${campo('Recebido US$', 'vu', 'inputmode="decimal" placeholder="0,00"')}</div><div class="info">Preencha a cotação efetiva ou os dólares recebidos: o app calcula o outro.</div>` : `<div class="g2">${campo('Valor R$', 'v')}<label>Data<input name="d" type="date" value="${HOJE}" max="${HOJE}" required></label></div>`,
       provento: `<div class="g2"><label>Ativo<input name="t" list="dlT" style="text-transform:uppercase" required autocomplete="off"></label><label>Data do pagamento<input name="d" type="date" value="${HOJE}" required></label></div>
         <div class="g2"><label>Tipo<select name="pt"><option value="dividendo">Dividendo</option><option value="jcp">JCP</option><option value="rendimento">Rendimento</option></select></label>${campo('Valor líquido R$', 'v')}</div>`,
       bonificacao: `<div class="g2"><label>Ativo<input name="t" list="dlT" style="text-transform:uppercase" required autocomplete="off"></label><label>Data<input name="d" type="date" value="${HOJE}" max="${HOJE}" required></label></div><div class="g2">${campo('Quantidade', 'q', 'inputmode="decimal" required')}${campo('Custo fiscal', 'p')}</div>`,
@@ -1151,8 +1160,9 @@ function abrirLancar(ini) {
     const fm = dlg.querySelector('#fL'), g = nm => fm.elements[nm]?.value, vivo = dlg.querySelector('#vivo'), inf = dlg.querySelector('#inf');
     const cel = (r, v, s) => `<div><small>${r}</small><b class="num">${v}</b>${s ? `<i class="num">${s}</i>` : ''}</div>`;
     const cotDe = t => (tipo === 'exterior' || D.ativos[t]?.classe === 'exterior' ? D.mercado?.exterior?.[t]?.preco || D.cotacoes.usd[t] : D.mercado?.acoes?.[t]?.preco || D.mercado?.fiis?.[t]?.preco || D.cotacoes.brl[t]) || 0;
-    let ultT = '';
-    const calc = () => {
+    let ultT = '', autoU = null;
+    const calc = ev => {
+      if (ev?.target?.name === 'cbE' && ev.type === 'input') autoU = 'vu'; else if (ev?.target?.name === 'vu' && ev.type === 'input') autoU = 'cbE';
       const t = String(g('t') || '').trim().toUpperCase(), q = n(g('q')), p = n(g('p')), cb = usd ? n(g('cb')) : 1, tx = n(g('tx')) || 0, v = n(g('v'));
       const pos = posicoes().find(x => x.conta === ct && x.ticker === t), tem = pos?.qtd || 0, cst = pos?.custo || 0;
       const fm$ = usd ? x => fUSD.format(x) : R; const c = carteira(), inv = c.investido || 1;
@@ -1163,19 +1173,23 @@ function abrirLancar(ini) {
       if (compra && q > 0 && p > 0) { const tot = q * p * cb + (usd ? 0 : tx), todo = c.itens.find(i => i.id === t)?.valor || 0;
         h = cel('Total da compra', R(tot), usd ? fUSD.format(q * p) : tx ? 'com taxas' : '') + cel('Quantidade', fQ.format(tem + q), tem ? 'era ' + fQ.format(tem) : 'posição nova') + cel('Preço médio', R((cst + tot) / (tem + q)), tem ? 'era ' + R(cst / tem) : '') + cel('Na carteira', P((todo + q * p * cb) / (inv + (pago === 'aporte' ? tot : 0))), 'era ' + P(todo / inv));
       } else if (tipo === 'venda' && q > 0 && p > 0 && tem > 0) { const tot = q * p * cb, res = tot - (cst / tem) * q;
-        h = cel('Total da venda', R(tot), usd ? fUSD.format(q * p) : '') + cel('Resultado', `<span class="${sinal(res)}">${R(res)}</span>`, Ps(res / ((cst / tem) * q || 1))) + cel('Sobra', fQ.format(Math.max(0, tem - q)), 'de ' + fQ.format(tem)) + cel('Caixa da conta', R(saldoDe(ct) + tot), 'era ' + R(saldoDe(ct)));
+        h = cel('Total da venda', R(tot), usd ? fUSD.format(q * p) : '') + cel('Resultado', `<span class="${sinal(res)}">${R(res)}</span>`, Ps(res / ((cst / tem) * q || 1))) + cel('Sobra', fQ.format(Math.max(0, tem - q)), 'de ' + fQ.format(tem)) + (usd ? cel('Caixa em dólar', fUSD.format(saldoUSD() + q * p), 'era ' + fUSD.format(saldoUSD())) : cel('Caixa da conta', R(saldoDe(ct) + tot), 'era ' + R(saldoDe(ct))));
       } else if (tipo === 'rf' && v > 0) { const venc = g('venc'), d = g('d'), a = venc > d ? (new Date(venc) - new Date(d)) / 864e5 / 365.25 : 0, taxa = (n(g('tx')) || 0) / 100, ix = g('ix');
         const aa = ix === 'IPCA' ? 1.04 * (1 + taxa) - 1 : ix === 'SELIC' ? (D.mercado?.indices?.selic || 0.1) : ix === 'CDI' ? (taxa > 0.3 ? (D.mercado?.indices?.selic || 0.1) * taxa : (D.mercado?.indices?.selic || 0.1) + taxa) : taxa;
         h = cel('Aplicado', R(v), '') + cel('Prazo', a ? a.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' anos' : '—', venc ? 'até ' + dBR(venc) : '') + (a ? cel('No vencimento', R(v * Math.pow(1 + aa, a)), ix === 'IPCA' ? 'bruto, com IPCA de 4%' : ix === 'PRE' ? 'bruto' : 'bruto, com a Selic de hoje') : '') + cel('Renda fixa na carteira', P(((c.cats.rf?.valor || 0) + v) / (inv + (pago === 'aporte' ? v : 0))), 'era ' + P((c.cats.rf?.valor || 0) / inv));
+      } else if (tipo === 'aporte' && ct === 'avenue') { const cb2 = n(g('cbE')), vu = n(g('vu')), fx = D.cotacoes.usdbrl || 0;
+        if (v > 0 && autoU !== 'cbE' && cb2 > 1) { fm.elements.vu.value = N(v / cb2); autoU = 'vu'; } else if (v > 0 && autoU !== 'vu' && vu > 0) { fm.elements.cbE.value = (v / vu).toFixed(4).replace('.', ','); autoU = 'cbE'; }
+        const us = n(g('vu')), ce = n(g('cbE')), cu = saldoUSD();
+        if (v > 0 && us > 0 && ce > 1) h = cel('Caixa em dólar', fUSD.format(cu + us), 'era ' + fUSD.format(cu)) + cel('Cotação efetiva', 'R$ ' + ce.toFixed(4).replace('.', ','), fx > 1 ? `${Ps(ce / fx - 1)} sobre o comercial` : '') + (fx > 1 ? cel('Custo do câmbio', R(v - us * fx), 'spread e IOF, frente a R$ ' + fx.toFixed(4).replace('.', ',')) : '') + cel('Aportado em ' + (g('d') || HOJE).slice(0, 4), R(aportesTab().filter(x => x.conta === ct && x.mes.startsWith((g('d') || HOJE).slice(0, 4))).reduce((t, x) => t + x.v, 0) + v), 'nesta conta');
       } else if (tipo === 'aporte' && v > 0) { const ano = (g('d') || HOJE).slice(0, 4), noAno = aportesTab().filter(x => x.conta === ct && x.mes.startsWith(ano)).reduce((s, x) => s + x.v, 0);
         h = cel('Caixa ' + CONTAS[ct], R(saldoDe(ct) + v), 'era ' + R(saldoDe(ct))) + cel('Aportado em ' + ano, R(noAno + v), 'nesta conta');
       }
       vivo.hidden = !h; vivo.innerHTML = h;
-      const sp = dlg.querySelector('#sP [data-k="caixa"]'); if (sp) sp.textContent = 'Caixa ' + R(saldoDe(ct));
+      const sp = dlg.querySelector('#sP [data-k="caixa"]'); if (sp) sp.textContent = 'Caixa ' + (usd ? fUSD.format(saldoUSD()) : R(saldoDe(ct)));
     };
     fm.addEventListener('input', calc); fm.addEventListener('change', calc); calc();
     dlg.querySelector('#vt').onclick = () => { tipo = null; render(); };
-    dlg.querySelectorAll('#sC button').forEach(b => b.onclick = () => { ct = b.dataset.k; if (tipo === 'venda') render(); else { dlg.querySelectorAll('#sC button').forEach(x => x.classList.toggle('on', x === b)); calc(); } });
+    dlg.querySelectorAll('#sC button').forEach(b => b.onclick = () => { ct = b.dataset.k; if (tipo === 'venda' || tipo === 'aporte') render(); else { dlg.querySelectorAll('#sC button').forEach(x => x.classList.toggle('on', x === b)); calc(); } });
     dlg.querySelectorAll('#sP button').forEach(b => b.onclick = () => { pago = b.dataset.k; dlg.querySelectorAll('#sP button').forEach(x => x.classList.toggle('on', x === b)); calc(); });
     const sS = dlg.querySelector('#sS'); if (sS) sS.onchange = () => { sub = sS.value; render(); };
     dlg.querySelector('#cx').onclick = fechar;
@@ -1185,8 +1199,15 @@ function abrirLancar(ini) {
       const d = f.get('d'); const nome = String(f.get('t') ?? '').trim(); const t = nome.toUpperCase(); const ts = Date.now();
       const pos0 = posicoes().find(x => x.conta === ct && x.ticker === t), tem = pos0?.qtd || 0, cst = pos0?.custo || 0, cx0 = saldoDe(ct);
       const itens = []; let fe;
-      const apNovo = v => itens.push({ em: 'aportes', o: { data: d, conta: ct, valor: v, ts, origem: 'manual', auto1: true } });
-      if (k === 'aporte') {
+      const apNovo = (v, us, cb) => itens.push({ em: 'aportes', o: { data: d, conta: ct, valor: v, ...(us ? { usd: us, cambio: cb } : {}), ts, origem: 'manual', auto1: true } });
+      if (k === 'aporte' && ct === 'avenue') {
+        const v = n(f.get('v')); let us = n(f.get('vu')), ce = n(f.get('cbE')); if (!(v > 0)) return erro('Valor em reais inválido');
+        if (!(us > 0) && ce > 1) us = v / ce; if (!(ce > 1) && us > 0) ce = v / us; if (!(us > 0) || !(ce > 1)) return erro('Informe a cotação efetiva ou os dólares recebidos');
+        if (D.aportes.some(x => x.conta === ct && x.data === d && Math.abs(x.valor - v) < 0.01)) return erro('Já lançado');
+        const cu0 = saldoUSD();
+        itens.push({ em: 'aportes', o: { data: d, conta: ct, valor: v, usd: +us.toFixed(2), cambio: +(v / us).toFixed(4), ts, origem: 'manual' } });
+        fe = ['Aporte lançado', `Exterior · ${dBR(d)}`, [['Enviado', 0, v, 'R'], ['Recebido', 0, us, 'U'], ['Caixa em dólar', cu0, cu0 + us, 'U']]];
+      } else if (k === 'aporte') {
         const v = n(f.get('v')); if (!(v > 0)) return erro('Valor inválido');
         if (D.aportes.some(x => x.conta === ct && x.data === d && Math.abs(x.valor - v) < 0.01)) return erro('Já lançado');
         itens.push({ em: 'aportes', o: { data: d, conta: ct, valor: v, ts, origem: 'manual' } });
@@ -1229,13 +1250,13 @@ function abrirLancar(ini) {
         if (tp === 'venda' && q > tem + 1e-9) return erro(`Só há ${fQ.format(tem)} nesta conta`);
         if (D.lancamentos.some(x => x.ticker === t && x.conta === ct && x.data === d && x.tipo === tp && x.qtd === q)) return erro('Já lançado');
         const tot = q * p * cb + tx;
-        if (tp === 'compra') { if (pago === 'caixa' && tot > cx0 + 0.005) return erro('Caixa insuficiente: use Aporte novo'); if (pago === 'aporte') apNovo(tot); }
+        if (tp === 'compra') { if (pago === 'caixa' && (usd ? q * p > saldoUSD() + 0.005 : tot > cx0 + 0.005)) return erro('Caixa insuficiente: use Aporte novo'); if (pago === 'aporte') apNovo(tot, usd ? q * p : 0, cb); }
         if (!D.ativos[t]) D.ativos[t] = { classe: usd ? 'exterior' : tipo === 'fii' ? 'fii' : tipo === 'acao' ? 'acao' : /11$/.test(t) ? 'fii' : 'acao', setor: '' };
         const pe = usd ? p : (q * p + tx) / q;
         itens.push({ em: 'lancamentos', o: usd ? { data: d, conta: ct, ticker: t, tipo: tp, qtd: q, precoUSD: p, cambio: cb, classe: 'exterior', cx: true, ts, origem: 'manual' } : { data: d, conta: ct, ticker: t, tipo: tp, qtd: q, preco: pe, classe: D.ativos[t].classe, ...(tx ? { precoPago: p, taxas: tx } : {}), cx: true, ts, origem: 'manual' } });
         if (usd) { if (!D.cotacoes.usd[t]) D.cotacoes.usd[t] = cotDe(t) || p; } else if (!D.cotacoes.brl[t]) D.cotacoes.brl[t] = cotDe(t) || p;
         fe = tp === 'compra' ? ['Compra lançada', `${t} · ${CONTAS[ct]}`, [['Quantidade', tem, tem + q, 'Q'], ['Preço médio', tem ? cst / tem : 0, (cst + tot) / (tem + q), 'R'], ['Total investido no ativo', cst, cst + tot, 'R']]]
-          : ['Venda lançada', `${t} · ${CONTAS[ct]}`, [['Quantidade', tem, tem - q, 'Q'], ['Resultado', 0, q * p * cb - (cst / tem) * q, 'R'], ['Caixa da conta', cx0, cx0 + q * p * cb, 'R']]];
+          : ['Venda lançada', `${t} · ${CONTAS[ct]}`, [['Quantidade', tem, tem - q, 'Q'], ['Resultado', 0, q * p * cb - (cst / tem) * q, 'R'], usd ? ['Caixa em dólar', saldoUSD(), saldoUSD() + q * p, 'U'] : ['Caixa da conta', cx0, cx0 + q * p * cb, 'R']]];
       }
       for (const { em, o } of itens) D[em].push(o);
       MAN.set([...MAN.get(), ...itens]);
@@ -1260,7 +1281,7 @@ function editar(it) {
   dlg.querySelector('#cx').onclick = fechar;
   dlg.querySelector('#fE').onsubmit = e => {
     e.preventDefault(); const f = new FormData(e.target); const v = n(f.get('v')); if (!(v >= 0)) { dlg.querySelector('#msg').textContent = 'Valor inválido'; return; }
-    const novo = rf ? { tipo: String(f.get('nome')).trim(), valorLiquido: v, valorBruto: n(f.get('vb')) || v, ref: HOJE } : { nome: String(f.get('nome')).trim(), valor: v, conta: f.get('ct'), ...(o.tipo === 'saldo' ? { cxTs: Date.now() } : {}) };
+    const novo = rf ? { tipo: String(f.get('nome')).trim(), valorLiquido: v, valorBruto: n(f.get('vb')) || v, ref: HOJE } : { nome: String(f.get('nome')).trim(), valor: v, conta: f.get('ct'), ...(o.tipo === 'saldo' ? { cxTs: Date.now(), ...(o.valorUSD != null ? { valorUSD: v / (D.cotacoes.usdbrl || 5.5) } : {}) } : {}) };
     const antes = {}; for (const k in novo) antes[k] = o[k];
     const grava = x => { Object.assign(o, x); if (rf) { o._b = o.valorBruto; o._l = o.valorLiquido; } const m = EDI.get(); m[it.id] = { ...(m[it.id] || {}), ...x }; EDI.set(m); };
     grava(novo); fechar(); mostrar(); toast('Salvo', () => { grava(antes); mostrar(); });
