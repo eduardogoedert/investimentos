@@ -348,3 +348,20 @@ dialog.sai::backdrop{animation:bgOut .18s ease-in forwards}
 .cotbox .hbv{margin-left:0;font-size:14px}
 .cotbox .q{flex-basis:100%;margin-left:0;color:#8fa6c2}
 .heroi .cotbox{background:#0a1423}
+
+/* linha de ativo: quantidade, cotação e valor hoje em destaque */
+.lista li.hb{padding:10px 4px;gap:6px 10px;align-items:baseline}
+.lista li.hb .n{font-size:16px;font-weight:800}
+.lista li.hb .n small{margin-left:6px;font-size:11px;font-weight:500;color:var(--ink3)}
+.lista li.hb .p{font-size:12px}
+.lista .painel{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,.75fr) minmax(0,1fr) minmax(0,1.25fr);gap:0 10px;padding:8px 12px;border-radius:10px;background:#0f1c2e;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lista .painel>span{display:flex;flex-direction:column;min-width:0}
+.lista .painel>span:nth-child(2){align-items:center;text-align:center}
+.lista .painel>span:nth-child(3){align-items:flex-end;text-align:right}
+.lista .painel small{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#8fa6c2}
+.lista .painel b{font-size:16px;font-weight:800;color:#fff;line-height:1.35}
+.lista .painel>span:nth-child(3)>b{color:#ffe08a}
+.lista .painel i{font-style:normal;font-size:11.5px;color:#8fa6c2}
+.lista .painel .hbv{margin:2px 0 0;font-size:11.5px}
+.lista .painel .hbv b{font-size:11.5px;line-height:1.4;margin-left:2px;padding:0 5px}
+@media(max-width:379px){.lista .painel{padding:8px 9px;gap:0 6px}.lista .painel b{font-size:14.5px}}
