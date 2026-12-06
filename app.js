@@ -510,6 +510,12 @@ const ESC_RENDA = [
   [400000 / 12, 'Presidente dos EUA', 'salário do presidente americano, US$ 400 mil por ano', 'usd'],
   [500000, 'Meio milhão por mês', 'R$ 500 mil por mês'],
   [1e6, 'Milionário todo mês', 'R$ 1 milhão por mês'],
+  // profissões no Brasil: salário médio com carteira (Novo CAGED, via Portal Salário, dez/2026) e pisos nacionais
+  ...[[2375, 'Auxiliar de enfermagem', 'piso nacional'], [3325, 'Técnico de enfermagem', 'piso nacional'], [4750, 'Enfermeiro', 'piso nacional da enfermagem'], [5130.63, 'Professor', 'piso nacional do magistério em 2026'],
+    [9902, 'Engenheiro civil'], [11311, 'Engenheiro eletricista'], [11580, 'Engenheiro de produção'], [11954, 'Engenheiro mecânico'], [12072, 'Engenheiro químico'], [12177, 'Geólogo'], [12591, 'Engenheiro de automação'], [13142, 'Médico do trabalho'], [13239, 'Médico generalista'], [14237, 'Engenheiro de minas'], [14968, 'Arquiteto de soluções de TI'], [15783, 'Gerente de produção de TI'], [16048, 'Médico de família'], [16553, 'Gerente de pesquisa'], [18150, 'Médico do posto de saúde'], [19831, 'Gerente de sistemas'], [27119, 'Diretor de marketing'], [34174, 'Diretor comercial'], [40234, 'Diretor de TI']].map(([v, n, p]) => [v, n, p ? `${p}, R$ ${Math.round(v).toLocaleString('pt-BR')} por mês` : `salário médio com carteira no Brasil (CAGED, dez/2026)`]),
+  [46366.19 * 0.75, 'Deputado estadual', 'limite de 75% do subsídio de deputado federal'],
+  // profissões nos EUA: salário médio anual (BLS, maio/2025), convertido pelo câmbio do dia
+  ...[[32150, 'Atendente de fast-food nos EUA'], [33180, 'Caixa de loja nos EUA'], [37310, 'Vendedor de loja nos EUA'], [39540, 'Repositor nos EUA'], [42260, 'Carregador nos EUA'], [46420, 'Auxiliar de escritório nos EUA'], [69770, 'Trabalhador médio americano'], [72650, 'Professor primário nos EUA'], [101420, 'Enfermeiro nos EUA'], [134940, 'Gerente nos EUA'], [140920, 'Farmacêutico nos EUA'], [148100, 'Programador nos EUA'], [185840, 'Advogado nos EUA'], [202280, 'Dentista nos EUA'], [269630, 'Executivo-chefe nos EUA'], [277260, 'Médico nos EUA'], [360570, 'Anestesista nos EUA'], [364360, 'Cirurgião nos EUA']].map(([a, n]) => [a / 12, n, `salário médio de US$ ${a.toLocaleString('pt-BR')} por ano (BLS, maio/2025)`, 'usd']),
   [17.1e6 / 12, 'CEO do S&P 500', 'remuneração mediana de CEO das 500 maiores dos EUA, cerca de US$ 17 milhões por ano (estimativa)', 'usd'],
 ];
 const ESC_PATR = [
@@ -518,18 +524,8 @@ const ESC_PATR = [
   [10000, 'Remediado', 'os primeiros R$ 10 mil'],
   [10000, 'Fora da base', 'acima de US$ 10 mil; 69% dos adultos brasileiros estão abaixo (UBS 2026)', 'usd'],
   [100000, 'Seis dígitos', 'R$ 100 mil'],
-  [250000, 'Quarto de milhão', 'R$ 250 mil'],
   [100000, 'Classe média do mundo', 'faixa de US$ 100 mil a US$ 1 milhão do relatório do UBS', 'usd'],
-  [1e6, 'Milionário em real', 'R$ 1 milhão'],
-  [2e6, 'Bimilionário', 'R$ 2 milhões'],
-  [3e6, 'Trimilionário', 'R$ 3 milhões'],
-  [4e6, 'Quatro milhões', 'R$ 4 milhões'],
-  [5e6, 'Cinco milhões', 'R$ 5 milhões'],
   [1e6, 'Milionário em dólar', 'US$ 1 milhão; são cerca de 386 mil brasileiros (UBS 2026)', 'usd'],
-  [7.5e6, 'Sete e meio', 'R$ 7,5 milhões'],
-  [10e6, 'Decamilionário', 'R$ 10 milhões'],
-  [15e6, 'Quinze milhões', 'R$ 15 milhões'],
-  [20e6, 'Vinte milhões', 'R$ 20 milhões'],
   [5e6, 'Muito rico', 'US$ 5 milhões, a faixa "very high net worth" dos bancos', 'usd'],
   [5.8e6, '1% dos EUA', 'patrimônio para entrar no 1% mais rico dos EUA (Knight Frank 2024)', 'usd'],
   [50e6, 'Cinquenta milhões', 'R$ 50 milhões'],
@@ -545,6 +541,13 @@ const ESC_PATR = [
   [377e9, 'Jeff Bezos', '2º mais rico do mundo, US$ 377 bilhões (Forbes, dez/2026)', 'usd'],
   [890e9, 'Elon Musk', 'o mais rico do mundo, US$ 890 bilhões (Forbes, dez/2026)', 'usd'],
 ];
+// degraus intermediários do patrimônio, no estilo de patente: Trimilionário, Trimilionário II, III...
+{ const ROM = ['', ' II', ' III', ' IV', ' V', ' VI', ' VII', ' VIII', ' IX', ' X', ' XI', ' XII', ' XIII', ' XIV', ' XV', ' XVI', ' XVII', ' XVIII', ' XIX', ' XX'];
+  const faixa = (ini, fim, passo, nome) => { let k = 0; for (let v = ini; v < fim - 1; v += passo) ESC_PATR.push([v, nome + ROM[k++], 'R$ ' + N(v / 1e6) + (v < 2e6 ? ' milhão' : ' milhões')]); };
+  [[25e3, 'Primeiros passos'], [50e3, 'Cinquentinha'], [150e3, 'Seis dígitos II'], [200e3, 'Seis dígitos III'], [250e3, 'Quarto de milhão'], [300e3, 'Quarto de milhão II'], [400e3, 'Quarto de milhão III'], [500e3, 'Meio milhão'], [600e3, 'Meio milhão II'], [700e3, 'Meio milhão III'], [800e3, 'Meio milhão IV'], [900e3, 'Meio milhão V']].forEach(([v, n]) => ESC_PATR.push([v, n, 'R$ ' + v.toLocaleString('pt-BR')]));
+  faixa(1e6, 2e6, 1e5, 'Milionário em real'); faixa(2e6, 3e6, 1e5, 'Bimilionário'); faixa(3e6, 4e6, 1e5, 'Trimilionário'); faixa(4e6, 5e6, 1e5, 'Tetramilionário'); faixa(5e6, 6e6, 1e5, 'Pentamilionário');
+  faixa(6e6, 7e6, 25e4, 'Hexamilionário'); faixa(7e6, 8e6, 25e4, 'Heptamilionário'); faixa(8e6, 9e6, 25e4, 'Octomilionário'); faixa(9e6, 10e6, 25e4, 'Eneamilionário');
+  faixa(10e6, 20e6, 5e5, 'Decamilionário'); faixa(20e6, 30e6, 1e6, 'Vinte milhões'); faixa(30e6, 50e6, 25e5, 'Trinta milhões'); faixa(60e6, 100e6, 1e7, 'Sessenta milhões'); faixa(200e6, 500e6, 1e8, 'Duzentos milhões'); }
 const fGr = v => v >= 1e12 ? 'R$ ' + N(v / 1e12) + ' tri' : v >= 1e9 ? 'R$ ' + N(v / 1e9) + ' bi' : v >= 1e6 ? 'R$ ' + N(v / 1e6) + ' mi' : 'R$ ' + fI.format(Math.round(v));
 function escada(lista, atual) {
   const d = lista.map(([v, nome, par, usd]) => ({ v: usd ? v * (D.cotacoes.usdbrl || 5.5) : v, nome, par })).sort((a, b) => a.v - b.v);
@@ -558,12 +561,12 @@ function cardEscada(T) {
   const ini = escTudo ? 0 : Math.max(0, E.i - 2), fim = escTudo ? E.d.length : Math.min(E.d.length, E.i + 5);
   return `<section class="card" id="escada"><h2>Escada <span>${E.i + 1} de ${E.d.length}</span></h2>
     <div class="abas" id="escAba"><button data-k="patr" class="${escAba === 'patr' ? 'on' : ''}">Patrimônio</button><button data-k="renda" class="${escAba === 'renda' ? 'on' : ''}">Renda passiva</button></div>
-    <div class="l2" style="margin-top:10px"><span><b>${esc(E.eu.nome)}</b></span><span class="mut num">${E.prox ? 'próximo: ' + esc(E.prox.nome) : 'topo'}</span></div>
+    <div class="l2" style="margin-top:10px;flex-wrap:wrap;gap:2px 10px;white-space:normal"><span><b>${esc(E.eu.nome)}</b></span><span class="mut num">${E.prox ? 'próximo: ' + esc(E.prox.nome) : 'topo'}</span></div>
     <div class="trilho ouro" style="margin:6px 0"><i data-w="${w}"></i></div>
     <div class="l2"><span class="num">${fGr(E.atual)}${escAba === 'renda' ? ' por mês' : ''}</span><span class="mut num">${E.prox ? 'faltam ' + fGr(E.prox.v - E.atual) : ''}</span></div>
-    <ul class="lista esc" style="margin-top:10px">${E.d.slice(ini, fim).map((x, k) => { const n = ini + k, st = n < E.i ? 'feito' : n === E.i ? 'aqui' : 'falta'; return `<li class="fixo ${st}"><span class="n">${st === 'feito' ? '✓' : st === 'aqui' ? '●' : '○'} ${esc(x.nome)}</span><span class="v num">${fGr(x.v)}</span>${/^R\$ [\d.,]+ (mil|milhão|milhões)$/.test(x.par) ? '' : `<span class="d par">${esc(x.par)}</span>`}</li>`; }).join('')}</ul>
+    <ul class="lista esc" style="margin-top:10px">${E.d.slice(ini, fim).map((x, k) => { const n = ini + k, st = n < E.i ? 'feito' : n === E.i ? 'aqui' : 'falta'; return `<li class="fixo ${st}"><span class="n">${st === 'feito' ? '✓' : st === 'aqui' ? '●' : '○'} ${esc(x.nome)}</span><span class="v num">${fGr(x.v)}</span>${/^R\$ [\d.,]+( (mil|milhão|milhões))?$/.test(x.par) ? '' : `<span class="d par">${esc(x.par)}</span>`}</li>`; }).join('')}</ul>
     <button class="mini" id="escMais" style="margin-top:8px">${escTudo ? 'Mostrar só os próximos' : 'Ver a escada inteira'}</button>
-    <p class="vazio" style="margin-top:8px;font-size:11.5px">Fontes: IBGE, UBS, Knight Frank, Census e Forbes. Degraus em dólar seguem o câmbio do dia.</p></section>`;
+    <p class="vazio" style="margin-top:8px;font-size:11.5px">Fontes: IBGE, CAGED, BLS, Census, UBS, Knight Frank e Forbes. Degraus em dólar seguem o câmbio do dia.</p></section>`;
 }
 const PATENTES = [[1, 'Aprendiz'], [5, 'Poupador'], [10, 'Investidor'], [15, 'Acumulador'], [20, 'Sócio'], [25, 'Rentista'], [30, 'Patrimonialista'], [40, 'Magnata'], [50, 'Lenda']];
 const FXD = { b: 10000, p: 25000, o: 50000, yb: 120000, yp: 300000, yo: 500000 };
