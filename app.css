@@ -392,3 +392,12 @@ dialog.sai::backdrop{animation:bgOut .18s ease-in forwards}
 .rosca .rg path{stroke-linecap:round}
 @media(max-width:599px){.rosca-g.rot .rosca-c b{font-size:13.5px}}
 @media(max-width:599px){.rosca-l{gap:1px 8px}.rosca-l li{font-size:12px;gap:5px;padding:3px 2px}.rosca-l i{width:9px;height:9px}}
+
+/* cartão recolhível */
+details.rec>summary{list-style:none;cursor:pointer}
+details.rec>summary::-webkit-details-marker{display:none}
+details.rec>summary h2{margin:0;display:flex;align-items:baseline;gap:6px}
+details.rec>summary h2 b{margin-left:auto}
+details.rec>summary h2::after{content:'▸';font-size:13px;color:var(--ink3);transition:transform .2s;display:inline-block}
+details.rec[open]>summary h2::after{transform:rotate(90deg)}
+details.rec[open]>summary{margin-bottom:10px}
