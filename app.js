@@ -641,8 +641,9 @@ V.mae = () => {
 };
 
 // ---------- IR (apoio à declaração) ----------
-let titularIR = 'Eduardo', anoIR = String(+MES_ATUAL.slice(0, 4) - (+MES_ATUAL.slice(5) < 12 ? 1 : 0));
+let titularIR = null, anoIR = String(+MES_ATUAL.slice(0, 4) - (+MES_ATUAL.slice(5) < 12 ? 1 : 0));
 V.ir = () => {
+  titularIR ||= (D.contas.find(c => c.id === 'eduardo') || D.contas[0]).titular;
   const contasT = D.contas.filter(c => c.titular === titularIR).map(c => c.id);
   const fim = `${anoIR}-12-31`, fimAnt = `${+anoIR - 1}-12-31`;
   const pos = posicoes(fim).filter(p => contasT.includes(p.conta));
@@ -674,7 +675,7 @@ V.ir = () => {
   const anos = [...new Set(D.lancamentos.map(l => l.data.slice(0, 4)))].filter(a => a >= '2019' && a <= MES_ATUAL.slice(0, 4)).sort().reverse();
   tela.innerHTML = `
   <section class="card">
-    <div class="seg" id="tit">${['Eduardo', 'Juniara'].map(t => `<button data-t="${t}" class="${t === titularIR ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <div class="seg" id="tit">${[...new Set(D.contas.map(c => c.titular))].map(t => `<button data-t="${t}" class="${t === titularIR ? 'on' : ''}">${t}</button>`).join('')}</div>
     <div class="abas" id="anoIR" style="margin:10px 0 0">${anos.slice(0, 5).map(a => `<button data-a="${a}" class="${a === anoIR ? 'on' : ''}">${a}</button>`).join('')}</div>
   </section>
   <div class="colunas"><div>
