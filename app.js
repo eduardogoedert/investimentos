@@ -168,9 +168,9 @@ document.addEventListener('pointerdown', e => { if (!e.target.closest('.bar')) d
 const curto = v => v >= 1e6 ? (v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mi' : v >= 1e3 ? (v / 1e3).toLocaleString('pt-BR', { maximumFractionDigits: 0 }) + ' mil' : String(v);
 const CALHA = 58;
 function teto(max) { const bruto = max / 4, pot = Math.pow(10, Math.floor(Math.log10(bruto || 1))); const passo = [1, 2, 2.5, 5, 10].map(m => m * pot).find(p => p >= bruto) || pot; return Math.ceil((max * 1.02) / passo) * passo; }
-function grade(min, max, y, W) {
+function grade(min, max, y, W, moe = 'R$') {
   const bruto = (max - min) / 4, pot = Math.pow(10, Math.floor(Math.log10(bruto || 1))); const passo = [1, 2, 2.5, 5, 10].map(m => m * pot).find(p => p >= bruto) || pot;
-  let l = '', t = ''; for (let v = Math.ceil(min / passo) * passo; v <= max * 1.001; v += passo) { l += `<line x1="${CALHA}" x2="${W}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--linha);stroke-width:1"/>`; t += `<text x="${CALHA - 6}" y="${y(v) + 3.5}" text-anchor="end" font-size="10" style="fill:var(--mut);stroke:none">${v ? 'R$ ' + curto(v) : 'R$ 0'}</text>`; }
+  let l = '', t = ''; for (let v = Math.ceil(min / passo) * passo; v <= max * 1.001; v += passo) { l += `<line x1="${CALHA}" x2="${W}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--linha);stroke-width:1"/>`; t += `<text x="${CALHA - 6}" y="${y(v) + 3.5}" text-anchor="end" font-size="10" style="fill:var(--mut);stroke:none">${v ? moe + ' ' + curto(v) : moe + ' 0'}</text>`; }
   return { l, t };
 }
 function barras(el, dados, series, resumo) {
@@ -184,7 +184,7 @@ function barras(el, dados, series, resumo) {
     const max = teto(Math.max(1, ...dados.map(d => series.reduce((s, k) => s + d[k], 0))));
     const bw = (W - pad.l - pad.r) / dados.length;
     const y = v => (H - pad.b) - (v / max) * (H - pad.t - pad.b);
-    const gr = grade(0, max, y, W); let s = gr.l;
+    const gr = grade(0, max, y, W, resumo.usd ? 'US$' : 'R$'); let s = gr.l;
     const passoRot = Math.ceil(dados.length / Math.max(4, Math.floor((W - CALHA) / 40)));
     let ultRot = -99;
     const fino = bw < 9, vao = fino ? 0 : 1.5;
@@ -219,7 +219,7 @@ function linha(el, dados, resumo) {
     const y = v => (H - pad.b) - ((v - min) / (max - min || 1)) * (H - pad.t - pad.b);
     const pts = dados.map((d, i) => `${x(i).toFixed(1)},${y(d.valor).toFixed(1)}`);
     let s = `<defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2d5784" stop-opacity=".3"/><stop offset="1" stop-color="#2d5784" stop-opacity="0"/></linearGradient></defs>`;
-    const gr = grade(min, max, y, W); s += gr.l;
+    const gr = grade(min, max, y, W, resumo.usd ? 'US$' : 'R$'); s += gr.l;
     s += `<path d="M${pts.join('L')}L${x(dados.length - 1)},${H - pad.b}L${x(0)},${H - pad.b}Z" fill="url(#ga)" style="stroke:none"/>`;
     s += `<path class="ln" d="M${pts.join('L')}" stroke="var(--navy2)" stroke-width="2.2" fill="none" pathLength="1" stroke-dasharray="1"/>`;
     dados.forEach((d, i) => { if (d.mes.endsWith('-01') && (W > 520 || dados.length < 40 || +d.mes.slice(0, 4) % 2 === 0)) s += `<text x="${x(i)}" y="${H - 5}" text-anchor="start" font-size="10" fill="currentColor" style="stroke:none;opacity:.6">${esc(d.rot)}</text>`; });
@@ -239,7 +239,7 @@ const resRenda = d => [[mBR(d.mes), R(d.total)], ['Ações', N(d.acoes)], ['FIIs
 // gráficos em dólar (só com o seletor em Exterior): cada mês convertido pelo dólar daquele mês
 const fxMes = m => { const hoje = D.cotacoes.usdbrl || 5.5; if (m >= MES_ATUAL) return hoje; const o = D.mercado?.indices?.usd?.[m]; if (o > 1) return o; const r = D.rendaMensal.find(x => x.mes === m && x.usaUSD > 0 && x.usaBRL > 0); if (r) return r.usaBRL / r.usaUSD; const l = D.lancamentos.filter(x => x.cambio > 1 && x.data.slice(0, 7) <= m).pop(); return l ? l.cambio : hoje; };
 const cvUSD = rows => rows.map(x => { const q = fxMes(x.mes), o = { ...x }; for (const k of ['acoes', 'fiis', 'eua', 'total', 'receber', 'valor', 'aporte']) if (typeof o[k] === 'number') o[k] /= q; return o; });
-const comUSD = f => (...a) => { USDF = true; try { return f(...a); } finally { USDF = false; } };
+const comUSD = f => Object.assign((...a) => { USDF = true; try { return f(...a); } finally { USDF = false; } }, { usd: true });
 const btUSD = on => (on ? `<button class="mini" data-usd type="button">${emUSD ? 'Ver em R$' : 'Ver em US$'}</button>` : '');
 document.addEventListener('click', e => { if (!e.target.closest?.('[data-usd]')) return; e.preventDefault(); emUSD = !emUSD; const y = scrollY; mostrar(); scrollTo(0, y); });
 const resEvo = (d, a) => { if (d.hoje && a) { const g = d.valor - a.valor; return [['Hoje', R(d.valor)], ['Desde ' + mBR(a.mes), `<span class="${sinal(g)}">${g > 0 ? '+' : g < 0 ? '−' : ''}${N(Math.abs(g))}</span>`], ['Variação', `<span class="${sinal(g)}">${Ps(g / a.valor)}</span>`]]; } const g = a ? d.valor - a.valor - d.aporte : null; return [[mBR(d.mes), R(d.valor)], [d.aporte < 0 ? 'Resgate' : 'Aporte', N(Math.abs(d.aporte))], ['Resultado', g == null ? '—' : `<span class="${sinal(g)}">${g > 0 ? '+' : g < 0 ? '−' : ''}${N(Math.abs(g))}</span>`]]; };
