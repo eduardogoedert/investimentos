@@ -365,3 +365,13 @@ dialog.sai::backdrop{animation:bgOut .18s ease-in forwards}
 .lista .painel .hbv{margin:2px 0 0;font-size:11.5px}
 .lista .painel .hbv b{font-size:11.5px;line-height:1.4;margin-left:2px;padding:0 5px}
 @media(max-width:379px){.lista .painel{padding:8px 9px;gap:0 6px}.lista .painel b{font-size:14.5px}}
+
+/* painéis de cotação no estilo claro do app (sem fundo escuro) */
+.lista .painel,.lista .cq,.cotbox,.heroi .cotbox{background:light-dark(#eef2f6,#1a2533)}
+.lista .painel small,.lista .cq small,.cotbox .rot,.heroi .cotbox .rot{color:var(--ink3)}
+.lista .painel b,.lista .cq b,.cotbox>b,.heroi .cotbox b{color:var(--ink)}
+.lista .painel>span:nth-child(3)>b{color:var(--navy2)}
+.lista .painel i,.cotbox .q,.heroi .cotbox .q{color:var(--ink3)}
+.hbv.pos{color:light-dark(#157a41,#4fd08a)}.hbv.pos b{background:light-dark(#d9f2e2,#143524);color:light-dark(#0f7a3d,#6fdc9a)}
+.hbv.neg{color:light-dark(#b3261e,#ff8177)}.hbv.neg b{background:light-dark(#fbe0dd,#3d1a18);color:light-dark(#b3261e,#ff9a92)}
+.hbv.mut{color:var(--ink3)}
