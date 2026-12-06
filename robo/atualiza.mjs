@@ -118,6 +118,43 @@ await tenta('cvmFiis', async () => {
   return `ok ${n} fundos (${ano})`;
 });
 
+// CVM: balanços anuais (DFP) dos últimos 5 anos, para o ROE médio de cada empresa. Pesado: roda uma vez por semana.
+{
+  const ant = existsSync('mercado.json') ? JSON.parse(readFileSync('mercado.json', 'utf8')) : {};
+  const idade = ant.histEm ? (Date.now() - new Date(ant.histEm).getTime()) / 864e5 : 99;
+  if (ant.hist && idade < 7 && !process.env.HIST) { saida.hist = ant.hist; saida.histEm = ant.histEm; status.cvmBalancos = 'da semana'; }
+  else await tenta('cvmBalancos', async () => {
+    const { execSync } = await import('node:child_process');
+    const baixa = async (url, arq) => { const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(180000) }); if (!r.ok) throw new Error(url + ' HTTP ' + r.status); writeFileSync(arq, Buffer.from(await r.arrayBuffer())); };
+    const csv = (zip, nome) => { const t = new TextDecoder('iso-8859-1').decode(execSync(`unzip -p ${zip} '${nome}'`, { maxBuffer: 1e9 })); const ls = t.split(/\r?\n/); const cab = ls[0].split(';'); return { cab, ls, col: re => cab.findIndex(c => re.test(c)) }; };
+    const anoAtual = new Date().getUTCFullYear();
+    // 1) código de negociação de cada CNPJ (formulário cadastral)
+    const tk = new Map();
+    for (const a of [anoAtual, anoAtual - 1]) { try { await baixa(`https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/FCA/DADOS/fca_cia_aberta_${a}.zip`, '/tmp/fca.zip'); const f = csv('/tmp/fca.zip', `fca_cia_aberta_valor_mobiliario_${a}.csv`); const iC = f.col(/^CNPJ/i), iT = f.col(/Codigo_Negociacao/i); if (iC < 0 || iT < 0) throw new Error('colunas FCA: ' + f.cab.join(',')); for (let i = 1; i < f.ls.length; i++) { const c = f.ls[i].split(';'); const t = (c[iT] || '').trim().toUpperCase(); if (/^[A-Z]{4}\d{1,2}$/.test(t)) { if (!tk.has(c[iC])) tk.set(c[iC], new Set()); tk.get(c[iC]).add(t); } } } catch (e) { if (!tk.size && a === anoAtual - 1) throw e; } }
+    if (!tk.size) throw new Error('sem códigos de negociação');
+    // 2) lucro e patrimônio de cada ano
+    const porCnpj = new Map(); let anos = 0;
+    for (let a = anoAtual - 1; a >= anoAtual - 6 && anos < 5; a--) {
+      try { await baixa(`https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/DFP/DADOS/dfp_cia_aberta_${a}.zip`, '/tmp/dfp.zip'); } catch (_) { continue; }
+      const le = (parte, pega) => { for (const tipo of ['ind', 'con']) { let f; try { f = csv('/tmp/dfp.zip', `dfp_cia_aberta_${parte}_${tipo}_${a}.csv`); } catch (_) { continue; } const iC = f.col(/^CNPJ_CIA/), iO = f.col(/ORDEM_EXERC/), iD = f.col(/DS_CONTA/), iK = f.col(/CD_CONTA/), iV = f.col(/VL_CONTA/), iE = f.col(/ESCALA/); for (let i = 1; i < f.ls.length; i++) { const c = f.ls[i].split(';'); if (c.length < f.cab.length || !/LTIMO/.test(c[iO])) continue; pega(c[iC], tipo, c[iK], c[iD], parseFloat(c[iV]) * (/MIL/i.test(c[iE]) ? 1000 : 1)); } } };
+      const reg = (cnpj) => { if (!porCnpj.has(cnpj)) porCnpj.set(cnpj, {}); const o = porCnpj.get(cnpj); return (o[a] = o[a] || {}); };
+      // o consolidado é lido por último e substitui o individual quando existe
+      le('DRE', (cnpj, tipo, k, d, v) => { const o = reg(cnpj); if (/^Lucro.*Per[ií]odo$/i.test(d) && k.split('.').length === 2) o.ll = v; if (/Atribu[ií]do a S[oó]cios da Empresa Controladora/i.test(d)) o.llc = v; });
+      le('BPP', (cnpj, tipo, k, d, v) => { const o = reg(cnpj); if (/^Patrim[oô]nio L[ií]quido( Consolidado)?$/i.test(d) && k.split('.').length === 2) { o.pl = v; o.nc = 0; } if (/N[aã]o Controladores/i.test(d) && /^2\.\d\d\.\d\d$/.test(k)) o.nc = v; });
+      anos++;
+    }
+    if (!anos) throw new Error('nenhum DFP baixado');
+    saida.hist = {}; let n = 0;
+    for (const [cnpj, porAno] of porCnpj) { const ts = tk.get(cnpj); if (!ts) continue; const roe = {}; const lucro = {};
+      for (const a in porAno) { const o = porAno[a]; const l = o.llc ?? o.ll, pl = (o.pl || 0) - (o.nc || 0); if (l == null || !(pl > 0)) continue; roe[a] = +(l / pl).toFixed(4); lucro[a] = Math.round(l / 1e6); }
+      const vs = Object.values(roe); if (!vs.length) continue; const h = { roe, lucro, roeMedio: +(vs.reduce((x, y) => x + y, 0) / vs.length).toFixed(4) };
+      for (const t of ts) { saida.hist[t] = h; n++; } }
+    if (!n) throw new Error('nenhuma empresa casada');
+    saida.histEm = saida.geradoEm;
+    return `ok ${n} papéis, ${anos} anos`;
+  });
+}
+
 // mantém o último dado bom de cada bloco se a fonte falhar hoje
 if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.json', 'utf8'));
   // fechamento do pregão anterior, para o app calcular a variação do dia
@@ -126,6 +163,7 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
   else if (ant.anterior) saida.anterior = ant.anterior;
   for (const k of ['acoes', 'fiis', 'exterior']) if (!Object.keys(saida[k]).length && ant[k]) { saida[k] = ant[k]; status[k] += ' (mantido o anterior)'; } if (!saida.usdbrl) saida.usdbrl = ant.usdbrl;
   if (!Object.keys(saida.indices).length && ant.indices) saida.indices = ant.indices; if (!saida.tesouro.length && ant.tesouro) saida.tesouro = ant.tesouro;
+  if (!saida.hist && ant.hist) { saida.hist = ant.hist; saida.histEm = ant.histEm; }
   if (!saida.agenda.length && ant.agenda) { saida.agenda = ant.agenda; saida.agendaEm = ant.agendaEm; } }
 writeFileSync('mercado.json', JSON.stringify(saida));
 console.log(JSON.stringify(status, null, 1));
