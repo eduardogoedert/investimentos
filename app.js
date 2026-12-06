@@ -30,7 +30,8 @@ const RG = v => { const t = R(v), i = t.lastIndexOf(','); return i < 0 ? t : `${
 const fCam = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 4, maximumFractionDigits: 4 });
 const P = v => (isFinite(v) ? fP.format(v) : '—');
 const Ps = v => (isFinite(v) ? (v > 0 ? '+' : v < 0 ? '−' : '') + fP.format(Math.abs(v)) : '—');
-const DCOT = () => dBR(D.cotacoes.data || D.geradoEm).slice(0, 5);
+const DCOT = () => { const d = D.cotacoes.data; if (d && d.length > 10) { const x = new Date(d); return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')} às ${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`; } return dBR(d || D.geradoEm).slice(0, 5); };
+const varDia = t => { const v = D.cotacoes.var?.[t]; return v == null || !isFinite(v) ? '' : ` <span class="${sinal(v)}">${Ps(v)}</span>`; };
 const sinal = v => (v > 0.0000001 ? 'pos' : v < -0.0000001 ? 'neg' : 'mut');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const dBR = iso => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
@@ -310,7 +311,7 @@ V.carteira = () => {
       const det = k === 'exterior' ? `${fQ.format(it.qtd)} · ${fUSD.format(it.valorUSD)}` : it.qtd != null ? `${fQ.format(it.qtd)} · PM ${R(it.custo / it.qtd)}` : it.desc;
       const multi = conta === 'tudo' && Object.keys(it.contas).length > 1 ? ' · 2 contas' : '';
       const cot = it.qtd == null ? '' : k === 'exterior' ? fUSD.format(D.cotacoes.usd[it.id] || 0) : R(precoBRL(it.id));
-      return `<li data-id="${esc(it.id)}"><span class="n">${esc(it.nome)}${cot ? ` <span class="cot num">${cot}</span>` : ''}</span><span class="v num">${R(it.valor)}</span><span class="d">${esc(det)}${multi}</span><span class="p num ${v == null ? 'mut' : sinal(v)}">${v == null ? '' : Ps(v)}</span></li>`; }).join('')}</ul></section>`; }).join('') + `<p class="nota">Cotações de ${DCOT()}${D.cotacoes.aoVivo ? '' : ' · planilha'}</p>`;
+      return `<li data-id="${esc(it.id)}"><span class="n">${esc(it.nome)}${cot ? ` <span class="cot num">${cot}${varDia(it.id)}</span>` : ''}</span><span class="v num">${R(it.valor)}</span><span class="d">${esc(det)}${multi}</span><span class="p num ${v == null ? 'mut' : sinal(v)}">${v == null ? '' : Ps(v)}</span></li>`; }).join('')}</ul></section>`; }).join('') + `<p class="nota">Cotações de ${DCOT()}${D.cotacoes.aoVivo ? '' : ' · planilha'}</p>`;
   tela.querySelectorAll('.dobra').forEach(g => g.addEventListener('click', () => { const k = g.dataset.k; abertas.has(k) ? abertas.delete(k) : abertas.add(k); const sec = g.parentNode; sec.classList.toggle('fechado', !abertas.has(k)); g.setAttribute('aria-expanded', abertas.has(k)); }));
   tela.querySelectorAll('#chips button').forEach(b => b.addEventListener('click', () => { catSel = b.dataset.g; V.carteira(); }));
   tela.querySelectorAll('li[data-id]').forEach(li => li.addEventListener('click', () => (location.hash = 'ativo-' + li.dataset.id)));
@@ -332,7 +333,7 @@ V.ativo = id => {
     <h2>${esc(it.nome)} <span>${esc(it.desc)}</span></h2>
     <div class="total num" data-v="${it.valor.toFixed(2)}">${RG(it.valor)}</div>
     <div class="sub num"><span class="${sinal(v)}">${R(v)} · ${Ps(it.custo ? v / it.custo : 0)}</span>${it.cat === 'exterior' ? `<b>${fUSD.format(it.valorUSD)}</b>` : ''}</div>
-    ${it.qtd != null ? `<div class="sub num"><span class="mut">Cotação <b>${it.cat === 'exterior' ? fUSD.format(D.cotacoes.usd[it.id] || 0) : R(precoBRL(it.id))}</b> · ${DCOT()}</span></div>` : ''}
+    ${it.qtd != null ? `<div class="sub num"><span class="mut">Cotação <b>${it.cat === 'exterior' ? fUSD.format(D.cotacoes.usd[it.id] || 0) : R(precoBRL(it.id))}</b>${varDia(it.id)} · ${DCOT()}</span></div>` : ''}
   </section>
   ${it.cat === 'exterior' ? `<section class="card"><h2>Em dólar <span>Dólar ${fCam.format(D.cotacoes.usdbrl)}${D.cotacoes.usdAuto ? ' · agora' : ''}</span></h2><div class="kv">
     <div>Cotação<b class="num">${fUSD.format(D.cotacoes.usd[it.id] || 0)}</b></div><div>Preço médio<b class="num">${fUSD.format(it.qtd ? it.custoUSD / it.qtd : 0)}</b></div><div>Câmbio médio<b class="num">${fCam.format(it.custoUSD ? it.custo / it.custoUSD : 0)}</b></div>
@@ -535,12 +536,15 @@ V.metas = id => {
 function indic(t) {
   const x = D.indicadores[t]; if (!x) return null;
   const preco = precoBRL(t) || x.preco || 0;
-  const lpa = x.lucroM && x.acoes ? (x.lucroM * 1e6 / x.acoes) * (x.unit || 1) : null;
+  const m = D.mercado?.acoes?.[t];
+  const lpaPlan = x.lucroM && x.acoes ? (x.lucroM * 1e6 / x.acoes) * (x.unit || 1) : null;
+  const lpa = m?.lpa > 0 && x.criterio !== 'LLA' ? m.lpa : lpaPlan;
   const teto = lpa ? lpa / x.exigencia : null;
   const divs = Object.values(x.divAnos || {}); const divMed = divs.length ? divs.slice(-3).reduce((a, b) => a + b, 0) / Math.min(3, divs.length) : null;
   const mcap = x.acoes && preco ? (x.acoes / (x.unit || 1)) * preco : null;
   return { ...x, t, preco, lpa, teto, margem: teto && preco ? teto / preco - 1 : null, lpaP: lpa && preco ? lpa / preco : null,
-    pl: lpa && preco ? preco / lpa : null, pvp: mcap && x.plM ? mcap / (x.plM * 1e6) : null,
+    auto: !!m, roe: m?.roe ?? x.roe, dividaEbit: x.dividaEbit ?? (m?.dlEbit || null), lpaPlan, dyAtual: m?.dy ?? null,
+    pl: lpa && preco ? preco / lpa : null, pvp: m?.pvp ?? (mcap && x.plM ? mcap / (x.plM * 1e6) : null),
     dyProj: lpa && x.payout != null && preco ? (lpa * x.payout) / preco : null, bazin: divMed ? divMed / 0.06 : null, divMed };
 }
 let abaAnalise = 'carteira';
@@ -575,15 +579,15 @@ V.indicador = t => {
     <div><div class="mut" style="font-size:12px;font-weight:600;margin-bottom:5px">Retorno exigido (LPA/P)</div>
     <div class="seg" id="ex">${[0.15, 0.12, 0.10].map(e => `<button data-e="${e}" class="${Math.abs(x.exigencia - e) < 1e-6 ? 'on' : ''}">${P(e).replace(',00', '')}</button>`).join('')}${[0.15, 0.12, 0.10].some(e => Math.abs(x.exigencia - e) < 1e-6) ? '' : `<button class="on" data-e="${x.exigencia}">${P(x.exigencia)}</button>`}</div></div>
   </section>
-  <section class="card"><h2>Indicadores <span>planilha · ${DCOT()}</span></h2><div class="ind">
+  <section class="card"><h2>Indicadores <span>${x.auto ? 'automático · ' + DCOT() : 'planilha'}</span></h2><div class="ind">
     ${linha('LPA', r2(x.lpa))}${linha('LPA/P', pct(x.lpaP), ok(x.lpaP, 0.15, 0.08))}
     ${linha('P/L', n2(x.pl))}${linha('P/L médio', n2(x.plMedio))}
     ${linha('P/VP', n2(x.pvp))}${linha('P/VP médio', n2(x.pvpMedio))}
     ${linha('DY projetado', pct(x.dyProj), ok(x.dyProj, 0.06, 0.05 - 1e-9))}${linha('Payout', pct(x.payout))}
-    ${linha('Teto Bazin', r2(x.bazin))}${linha('Dividendo médio 3a', r2(x.divMed))}
+    ${linha('Teto Bazin', r2(x.bazin))}${linha('Div. médio 3a', r2(x.divMed))}
     ${linha('Dív/Ebit', n2(x.dividaEbit), ok(x.dividaEbit, 2, 3, true))}${linha('Dív. líquida', x.dlM == null ? '—' : big(x.dlM * 1e6))}
     ${linha('ROE', pct(x.roe))}${linha('CAGR lucro 5a', pct(x.cagrLucro))}
-    ${linha('Lucro', x.lucroM == null ? '—' : big(x.lucroM * 1e6))}${linha('Preço previsto', r2(x.precoPrevisto))}
+    ${linha('LPA planilha', r2(x.lpaPlan))}${linha('Preço previsto', r2(x.precoPrevisto))}
   </div></section>
   <section class="card"><h2>Dividendos por ação</h2><div class="ind">${Object.entries(x.divAnos || {}).sort().reverse().map(([a, v]) => linha(a, r2(v))).join('')}</div></section>`;
   tela.querySelector('#volta').addEventListener('click', () => (location.hash = 'analise'));
@@ -766,6 +770,17 @@ function editar(it) {
   dlg.showModal();
 }
 
+// ---------- mercado automático (arquivo gravado pelo robô) ----------
+async function mercado() {
+  try { const r = await fetch('mercado.json', { cache: 'no-store' }); if (!r.ok) return; const M = await r.json(); if (!M.acoes) return;
+    const C = D.cotacoes; C.var = {}; D.mercado = M;
+    for (const k of ['acoes', 'fiis']) for (const t in M[k]) { if (!(t in D.ativos) && !(t in D.indicadores)) continue; const p = M[k][t].preco; if (!(p > 0)) continue; C.brl[t] = p; const a = M.anterior?.precos?.[t]; if (a > 0) C.var[t] = p / a - 1; }
+    for (const t in M.exterior) { if (!(t in C.usd)) continue; const x = M.exterior[t]; if (x.preco > 0) { C.usd[t] = x.preco; if (x.anterior > 0) C.var[t] = x.preco / x.anterior - 1; } }
+    if (M.usdbrl > 1) { C.usdbrl = M.usdbrl; C.usdAuto = true; }
+    C.data = M.geradoEm; C.aoVivo = true; const y = scrollY; mostrar(); scrollTo(0, y);
+  } catch (_) {}
+}
+
 // ---------- dólar automático ----------
 async function dolar() {
   const fontes = [['https://economia.awesomeapi.com.br/json/last/USD-BRL', j => +j.USDBRL.bid], ['https://open.er-api.com/v6/latest/USD', j => +j.rates.BRL], ['https://api.frankfurter.dev/v1/latest?base=USD&symbols=BRL', j => +j.rates.BRL]];
@@ -826,5 +841,5 @@ document.fonts?.ready.then(marca);
 
 try { const c = localStorage.getItem('conta'); if (c && (c === 'tudo' || CONTAS[c])) { conta = c; seletor.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.c === c)); } } catch (_) {}
 marca();
-fetch('dados.json').then(r => r.json()).then(j => { D = j; try { const m = JSON.parse(localStorage.getItem('exig') || '{}'); for (const k in m) if (D.indicadores[k]) D.indicadores[k].exigencia = m[k]; } catch (_) {} try { const a = JSON.parse(localStorage.getItem('alvo') || 'null'); if (a) D.alocacaoAlvo = { ...D.alocacaoAlvo, ...a }; } catch (_) {} aplicaEdits(); aplicaManuais(); mostrar(); dolar(); }).catch(() => { tela.innerHTML = '<section class="card">Não foi possível carregar os dados.</section>'; });
+fetch('dados.json').then(r => r.json()).then(j => { D = j; try { const m = JSON.parse(localStorage.getItem('exig') || '{}'); for (const k in m) if (D.indicadores[k]) D.indicadores[k].exigencia = m[k]; } catch (_) {} try { const a = JSON.parse(localStorage.getItem('alvo') || 'null'); if (a) D.alocacaoAlvo = { ...D.alocacaoAlvo, ...a }; } catch (_) {} aplicaEdits(); aplicaManuais(); mostrar(); mercado().then(() => { if (!D.cotacoes.usdAuto) dolar(); }); }).catch(() => { tela.innerHTML = '<section class="card">Não foi possível carregar os dados.</section>'; });
 }
