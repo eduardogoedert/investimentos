@@ -338,12 +338,12 @@ V.carteira = () => {
     const geral = catSel === 'geral', fechado = geral && !abertas.has(k);
     return `<section class="card${fechado ? ' fechado' : ''}"><div class="grupo${geral ? ' dobra' : ''}" data-k="${k}"${geral ? ` role="button" aria-expanded="${!fechado}"` : ''}><span class="t"><span>${CAT[k].emoji}</span>${CAT[k].nome}</span><span class="num"><b>${R(x.valor)}</b>${['poupanca', 'emprestimos'].includes(k) ? '' : ` <span class="mut">${P(x.valor / (c.investido || 1))}</span>`}${geral ? '<i class="seta">▾</i>' : ''}</span></div>
     ${k === 'exterior' ? `<div class="l2" style="margin:0 0 6px"><span class="num"><b>${fUSD.format(x.itens.reduce((t, i) => t + i.valorUSD, 0))}</b></span><span class="mut num">Dólar ${fCam.format(D.cotacoes.usdbrl)}${D.cotacoes.usdAuto ? ' · agora' : ''}</span></div>` : ''}
-    ${{ acoes: 1, fiis: 1, exterior: 1, rf: 1 }[k] ? `<div class="colh"><span>${k === 'rf' ? 'Taxa · vencimento' : k === 'exterior' ? 'Cotação · qtd · valor US$' : 'Cotação · qtd · PM'}</span><span>Valor · valorização</span></div>` : ''}
+    ${{ acoes: 1, fiis: 1, exterior: 1, rf: 1 }[k] ? `<div class="colh"><span>${k === 'rf' ? 'Taxa · vencimento' : k === 'exterior' ? 'Qtd · valor US$' : 'Qtd · preço médio'}</span><span>Valor · valorização</span></div>` : ''}
     <ul class="lista">${x.itens.map(it => { const v = ['caixa', 'poupanca', 'emprestimos'].includes(k) ? null : it.valor / it.custo - 1;
       const det = k === 'exterior' ? `${fQ.format(it.qtd)} · ${fUSD.format(it.valorUSD)}` : it.qtd != null ? `${fQ.format(it.qtd)} · PM ${R(it.custo / it.qtd)}` : it.desc;
       const multi = conta === 'tudo' && Object.keys(it.contas).length > 1 ? ' · 2 contas' : '';
       const cot = it.qtd == null ? '' : k === 'exterior' ? fUSD.format(D.cotacoes.usd[it.id] || 0) : R(precoBRL(it.id));
-      return `<li data-id="${esc(it.id)}"><span class="n">${esc(it.nome)}${cot ? ` <span class="cot num">${cot}${varDia(it.id)}</span>` : ''}</span><span class="v num">${R(it.valor)}</span><span class="d">${esc(det)}${multi}</span><span class="p num ${v == null ? 'mut' : sinal(v)}">${v == null ? '' : Ps(v)}</span></li>`; }).join('')}</ul></section>`; }).join('') + `<p class="nota">Cotações de ${DCOT()}${D.cotacoes.aoVivo ? '' : ' · planilha'}</p></div></div>`;
+      return `<li data-id="${esc(it.id)}"><span class="n">${esc(it.nome)}</span><span class="v num">${R(it.valor)}</span><span class="d">${esc(det)}${multi}</span><span class="p num ${v == null ? 'mut' : sinal(v)}">${v == null ? '' : Ps(v)}</span>${cot ? `<span class="cq num"><small>Cotação</small><b>${cot}</b>${varDia(it.id)}</span>` : ''}</li>`; }).join('')}</ul></section>`; }).join('') + `<p class="nota">Cotações de ${DCOT()}${D.cotacoes.aoVivo ? '' : ' · planilha'}</p></div></div>`;
   rosca(tela.querySelector('.rosca'), compItens);
   tela.querySelectorAll('#modoC button').forEach(b => b.addEventListener('click', () => { modoComp = b.dataset.m; const y = scrollY; V.carteira(); scrollTo(0, y); }));
   tela.querySelectorAll('.dobra').forEach(g => g.addEventListener('click', () => { const k = g.dataset.k; abertas.has(k) ? abertas.delete(k) : abertas.add(k); const sec = g.parentNode; sec.classList.toggle('fechado', !abertas.has(k)); g.setAttribute('aria-expanded', abertas.has(k)); }));
@@ -374,7 +374,7 @@ V.ativo = id => {
     <div>Custo<b class="num">${fUSD.format(it.custoUSD)}</b></div><div>Resultado<b class="num ${sinal(it.valorUSD - it.custoUSD)}">${fUSD.format(it.valorUSD - it.custoUSD)}</b></div><div>Retorno<b class="num ${sinal(it.valorUSD - it.custoUSD)}">${P(it.custoUSD ? it.valorUSD / it.custoUSD - 1 : 0)}</b></div>
   </div></section>` : ''}
   <section class="card">${it.cat === 'exterior' ? '<h2>Em real</h2>' : ''}<div class="kv">
-    ${it.qtd != null ? `<div>Quantidade<b class="num">${fQ.format(it.qtd)}</b></div><div>Preço médio<b class="num">${R(it.custo / it.qtd)}</b></div><div>Cotação<b class="num">${R(precoBRL(it.id))}</b></div>` : ''}
+    ${it.qtd != null ? `<div>Quantidade<b class="num">${fQ.format(it.qtd)}</b></div><div>Preço médio<b class="num">${R(it.custo / it.qtd)}</b></div>` : ''}
     <div>Custo<b class="num">${R(it.custo)}</b></div>
     ${it.fiscal && Math.abs(it.fiscal - it.custo) > 1 ? `<div>PM fiscal<b class="num">${R(it.fiscal / it.qtd)}</b></div>` : ''}
     ${it.qtd != null ? `<div>Proventos 12m<b class="num">${R(p12)}</b></div><div>Yield on cost<b class="num">${P(it.custo ? p12 / it.custo : 0)}</b></div><div>Proventos recebidos<b class="num">${R(ptot)}</b></div><div>Retorno total<b class="num ${sinal(v + ptot)}">${Ps(it.custo ? (v + ptot) / it.custo : 0)}</b></div>` : ''}

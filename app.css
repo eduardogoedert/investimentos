@@ -324,3 +324,14 @@ dialog.sai::backdrop{animation:bgOut .18s ease-in forwards}
 .aloc+.leg{flex-wrap:wrap;gap:6px 12px}
 .aloc+.leg u{display:inline-block;width:2px;height:12px;background:var(--ink);margin-right:6px;vertical-align:-2px;border-radius:2px}
 .aloc .trilho em{z-index:1;background:color-mix(in srgb,var(--ink) 22%,transparent)}.aloc .trilho u{z-index:2}
+
+/* cotação atual: bloco próprio, sempre no mesmo lugar */
+.lista .cq{grid-column:1/-1;display:flex;align-items:center;gap:8px;margin-top:5px;padding:5px 10px;border-radius:9px;background:light-dark(#e6eef7,#18283a);border-left:3px solid var(--navy2);white-space:nowrap}
+.lista .cq small{font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--navy2)}
+.lista .cq b{font-size:15.5px;font-weight:800;color:var(--navy2)}
+.lista .cq .pil{margin-left:auto;font-size:12.5px;padding:2px 8px}
+.cotbox{width:100%;box-sizing:border-box;padding:10px 14px;background:light-dark(#e6eef7,#18283a);border-left:4px solid var(--navy2)}
+.cotbox .rot{font-weight:700;color:var(--navy2)}
+.cotbox b{font-size:22px;font-weight:800;color:var(--navy2)}
+.cotbox .pil{font-size:14px}
+.cotbox .q{margin-left:auto}
