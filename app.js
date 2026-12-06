@@ -376,7 +376,8 @@ V.ativo = id => {
     <div>Custo<b class="num">${R(it.custo)}</b></div>
     ${it.fiscal && Math.abs(it.fiscal - it.custo) > 1 ? `<div>PM fiscal<b class="num">${R(it.fiscal / it.qtd)}</b></div>` : ''}
     ${it.qtd != null ? `<div>Proventos 12m<b class="num">${R(p12)}</b></div><div>Yield on cost<b class="num">${P(it.custo ? p12 / it.custo : 0)}</b></div><div>Proventos recebidos<b class="num">${R(ptot)}</b></div><div>Retorno total<b class="num ${sinal(v + ptot)}">${Ps(it.custo ? (v + ptot) / it.custo : 0)}</b></div>` : ''}
-    ${it.rf ? `<div>Aplicação<b>${dBR(it.rf.dataAplic)}</b></div><div>Vencimento<b>${dBR(it.rf.vencimento)}</b></div><div>Valor bruto<b class="num">${R(it.rf.valorBruto)}</b></div><div>IR<b>${P(it.rf.ir)}</b></div>` : ''}
+    ${it.rf ? `<div>Aplicação<b>${dBR(it.rf.dataAplic)}</b></div><div>Vencimento<b>${dBR(it.rf.vencimento)}</b></div><div>Valor bruto<b class="num">${R(it.rf.valorBruto)}</b></div><div>IR<b>${P(it.rf.ir)}</b></div>${it.rf.autoDesde ? `<div>Critério<b>Na curva</b></div>` : ''}${it.rf.mtm ? `<div>Taxa hoje<b class="num">${it.rf.indexador === 'IPCA' ? 'IPCA + ' : it.rf.indexador === 'SELIC' ? 'Selic + ' : ''}${fP.format(it.rf.mtm.taxa)}</b></div><div>A mercado<b class="num">${R(it.rf.mtm.liquido)}</b></div>` : ''}` : ''}
+    ${it.cat === 'fii' && D.mercado?.fiis?.[it.id] ? (f => `${f.segmento ? `<div>Segmento<b>${esc(f.segmento)}</b></div>` : ''}${f.pvp ? `<div>P/VP<b class="num">${N(f.pvp)}</b></div>` : ''}${f.dy ? `<div>DY 12 meses<b class="num">${P(f.dy)}</b></div>` : ''}${f.vpCota ? `<div>Valor patrimonial<b class="num">${R(f.vpCota)}</b></div>` : ''}${f.vacancia != null ? `<div>Vacância<b class="num">${P(f.vacancia)}</b></div>` : ''}${f.cotistas ? `<div>Cotistas<b class="num">${fQ.format(f.cotistas)}</b></div>` : ''}`)(D.mercado.fiis[it.id]) : ''}
   </div></section>
   ${contas.length > 1 ? `<section class="card contas"><h2>Por conta</h2>${contas.map(([k, x]) => `<div class="l"><span>${CONTAS[k]}${x.qtd != null ? ' · ' + fQ.format(x.qtd) : ''}</span><span class="num">${R(x.valor)}</span></div><div class="trilho"><i data-w="${(x.valor / it.valor) * 100}"></i></div>`).join('')}</section>` : ''}
   ${movs.length ? `<section class="card"><h2>Movimentos <span>${movs.length}</span></h2><ul class="lista">${movs.map(m => `<li class="fixo"><span class="n">${NOMEMOV[m.tipo] || m.tipo}${m.tipo === 'conversao' ? ' → ' + esc(m.para) : m.tipo === 'entrada' ? ' de ' + esc(m.de) : ''}</span><span class="v num">${m.tipo === 'conversao' ? fQ.format(m.qtd) + ' → ' + fQ.format(m.qtdPara) : m.tipo === 'entrada' ? '+' + fQ.format(m.qtdPara) : m.qtdApos ? '→ ' + fQ.format(m.qtdApos) : m.fator ? '×' + m.fator : (m.tipo === 'venda' ? '−' : '+') + fQ.format(m.qtd)}</span><span class="d">${dBR(m.data)} · ${CONTAS[m.conta]}</span><span class="p num mut">${m.precoUSD != null ? fUSD.format(m.precoUSD) : m.preco ? R(m.preco) : ''}</span></li>`).join('')}</ul></section>` : ''}
@@ -445,7 +446,7 @@ V.evolucao = () => {
 };
 
 // ---------- metas ----------
-const IPCA = { 2020: 0.0452, 2021: 0.1006, 2022: 0.0579, 2023: 0.0462, 2024: 0.0483, 2025: 0.0426 };
+let IPCA = { 2020: 0.0452, 2021: 0.1006, 2022: 0.0579, 2023: 0.0462, 2024: 0.0483, 2025: 0.0426 };
 const NIV = {
   patr: [1e5, 2.5e5, 5e5, 1e6, 1.5e6, 2e6, 3e6, 4e6, 5e6, 6e6, 7.5e6, 1e7, 1.25e7, 1.5e7, 2e7, 2.5e7, 3e7, 4e7, 5e7],
   renda: [500, 1000, 2500, 5000, 7500, 10000, 15000, 20000, 25000, 30000, 40000, 50000, 60000, 75000, 100000, 125000, 150000, 200000, 250000],
@@ -831,15 +832,47 @@ function editar(it) {
   dlg.querySelector('#cx').onclick = fechar;
   dlg.querySelector('#fE').onsubmit = e => {
     e.preventDefault(); const f = new FormData(e.target); const v = n(f.get('v')); if (!(v >= 0)) { dlg.querySelector('#msg').textContent = 'Valor inválido'; return; }
-    const novo = rf ? { tipo: String(f.get('nome')).trim(), valorLiquido: v, valorBruto: n(f.get('vb')) || v } : { nome: String(f.get('nome')).trim(), valor: v, conta: f.get('ct') };
+    const novo = rf ? { tipo: String(f.get('nome')).trim(), valorLiquido: v, valorBruto: n(f.get('vb')) || v, ref: HOJE } : { nome: String(f.get('nome')).trim(), valor: v, conta: f.get('ct') };
     const antes = {}; for (const k in novo) antes[k] = o[k];
-    const grava = x => { Object.assign(o, x); const m = EDI.get(); m[it.id] = { ...(m[it.id] || {}), ...x }; EDI.set(m); };
+    const grava = x => { Object.assign(o, x); if (rf) { o._b = o.valorBruto; o._l = o.valorLiquido; } const m = EDI.get(); m[it.id] = { ...(m[it.id] || {}), ...x }; EDI.set(m); };
     grava(novo); fechar(); mostrar(); toast('Salvo', () => { grava(antes); mostrar(); });
   };
   dlg.showModal();
 }
 
 // ---------- mercado automático (arquivo gravado pelo robô) ----------
+// renda fixa: valor "na curva" (levando ao vencimento) atualizado sozinho pelos índices do Banco Central
+function fatorIdx(tab, a, b, padrao, mult = 1) {
+  let f = 1, [y, mo] = a.slice(0, 7).split('-').map(Number); const fim = b.slice(0, 7);
+  for (let i = 0; i < 600; i++) { const k = `${y}-${String(mo).padStart(2, '0')}`, n = new Date(y, mo, 0).getDate(); const ini = k === a.slice(0, 7) ? +a.slice(8) : 1, ate = k === fim ? +b.slice(8) : n + 1; f *= Math.pow(1 + (tab[k] ?? padrao) * mult, Math.max(0, ate - ini) / n); if (k === fim) break; if (++mo > 12) { mo = 1; y++; } }
+  return f;
+}
+function autoRF(M) {
+  const I = M.indices; if (!I || !I.ipca || !I.cdi) return;
+  for (const a of new Set(Object.keys(I.ipca).map(k => k.slice(0, 4)))) { const ms = Object.keys(I.ipca).filter(k => k.startsWith(a)); if (ms.length === 12) IPCA[a] = ms.reduce((f, k) => f * (1 + I.ipca[k]), 1) - 1; }
+  const ult = Object.keys(I.ipca).sort().slice(-3).map(k => I.ipca[k]); const ipcaPad = ult.reduce((x, y) => x + y, 0) / (ult.length || 1), cdiPad = Math.pow(1 + (I.selic || 0.1), 1 / 12) - 1;
+  const base0 = D.rfRef || '2026-09-25'; // data em que os valores da planilha foram atualizados pela última vez (estimada pela própria curva)
+  for (const r of D.rendaFixa) {
+    if (r._b == null) { r._b = r.valorBruto; r._l = r.valorLiquido; }
+    // títulos sem cupom e com taxa conhecida: curva desde a compra; os demais: último valor informado, corrigido dali em diante
+    const doInicio = !r.ref && r.dataAplic && (r.origem === 'manual' || (r.taxa != null && r.indexador !== 'SELIC' && r.indexador !== 'CDI' && !/deb/i.test(r.tipo + ' ' + r.nome)));
+    const a = r.ref || (doInicio ? r.dataAplic : base0); const b = r.vencimento && r.vencimento < HOJE ? r.vencimento : HOJE;
+    if (a && a < b) {
+      const anos = (new Date(b) - new Date(a)) / 864e5 / 365.25, tx = r.taxa || 0;
+      const f = r.indexador === 'IPCA' ? fatorIdx(I.ipca, a, b, ipcaPad) * Math.pow(1 + tx, anos) : r.indexador === 'SELIC' ? fatorIdx(I.cdi, a, b, cdiPad) : r.indexador === 'CDI' ? (tx > 0.3 ? fatorIdx(I.cdi, a, b, cdiPad, tx) : fatorIdx(I.cdi, a, b, cdiPad) * Math.pow(1 + tx, anos)) : Math.pow(1 + tx, anos);
+      if (doInicio) { const dd = (new Date(b) - new Date(r.dataAplic)) / 864e5; if (r.ir > 0) r.ir = dd <= 180 ? 0.225 : dd <= 360 ? 0.2 : dd <= 720 ? 0.175 : 0.15; r.valorBruto = r.aporte * f; r.valorLiquido = r.valorBruto - Math.max(0, r.valorBruto - r.aporte) * (r.ir || 0); }
+      else { r.valorBruto = r._b * f; r.valorLiquido = r._l + (r.valorBruto - r._b) * (1 - (r.ir || 0)); }
+      r.autoDesde = a;
+    }
+    // Tesouro: taxa de mercado do dia e valor se vendesse hoje (informação secundária)
+    if (/tesouro/i.test(r.nome + ' ' + r.tipo) && Array.isArray(M.tesouro) && r.vencimento) {
+      const fam = r.indexador === 'IPCA' ? /IPCA|Renda|Educa/i : r.indexador === 'SELIC' ? /Selic/i : /Prefixado/i;
+      const cands = M.tesouro.filter(t => fam.test(t.titulo) && (t.venc === r.vencimento || (r.indexador === 'SELIC' && t.venc.slice(0, 4) === r.vencimento.slice(0, 4))));
+      const t = cands.find(x => /juros/i.test(r.tipo) ? /Juros/i.test(x.titulo) : !/Juros|Renda|Educa/i.test(x.titulo)) || cands[0];
+      if (t) { const T = Math.max(0, (new Date(t.venc) - new Date(HOJE)) / 864e5 / 365.25); const bruto = r.indexador === 'SELIC' || r.taxa == null ? r.valorBruto : r.valorBruto * Math.pow((1 + r.taxa) / (1 + t.taxa), T); r.mtm = { titulo: t.titulo, taxa: t.taxa, data: t.data, bruto, liquido: bruto - Math.max(0, bruto - r.aporte) * (r.ir || 0) }; }
+    }
+  }
+}
 async function mercado() {
   try { const r = await fetch('mercado.json', { cache: 'no-store' }); if (!r.ok) return; const M = await r.json(); if (!M.acoes) return;
     const C = D.cotacoes; C.var = {}; D.mercado = M;
@@ -847,6 +880,7 @@ async function mercado() {
     for (const t in M.exterior) { if (!(t in C.usd)) continue; const x = M.exterior[t]; if (x.preco > 0) { C.usd[t] = x.preco; if (x.anterior > 0) C.var[t] = x.preco / x.anterior - 1; } }
     if (M.usdbrl > 1) { C.usdbrl = M.usdbrl; C.usdAuto = true; }
     try { autoProventos(M); } catch (_) {}
+    try { autoRF(M); } catch (_) {}
     C.data = M.geradoEm; C.aoVivo = true; const y = scrollY; mostrar(); scrollTo(0, y);
   } catch (_) {}
 }
