@@ -1,6 +1,13 @@
 {
 'use strict';
 // ---------- estado ----------
+// armazenamento: no app hospedado, as chaves de SYNC também vão para a nuvem
+const SYNC = ['manuais', 'edits', 'exig', 'alvo', 'meus', 'faixas', 'proj', 'despesa'];
+const LS = {
+  getItem: k => localStorage.getItem(k),
+  setItem: (k, v) => { v = String(v); localStorage.setItem(k, v); if (LS.sobe && SYNC.includes(k)) LS.sobe(k, v); },
+  sobe: null,
+};
 let D = null;                 // dados importados
 let conta = 'tudo';
 const HOJE = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
@@ -247,7 +254,7 @@ function rosca(el, itens) {
 
 // ---------- telas ----------
 const V = {};
-let modoRenda = 'mes'; try { modoRenda = localStorage.getItem('modoRenda') === 'media' ? 'media' : 'mes'; } catch (_) {}
+let modoRenda = 'mes'; try { modoRenda = LS.getItem('modoRenda') === 'media' ? 'media' : 'mes'; } catch (_) {}
 V.inicio = () => {
   const c = carteira(); const r = rendaMensal(); const ult = addMes(MES_ATUAL, -1);
   const med = media12(r, ult); const medAnt = media12(r, addMes(ult, -12));
@@ -294,7 +301,7 @@ V.inicio = () => {
   { const se = serieEvo(c); if (se.length > 1) linha(tela.querySelector('#gEvo'), se, resEvo); else tela.querySelector('#gEvo').closest('section').remove(); }
   if (modoRenda === 'media') { barras(tela.querySelector('#gRenda'), serieMedia12(r, ult).map(x => ({ ...x, rot: x.mes.endsWith('-01') ? x.rot : '', forca: true })), ['valor'], resMedia); tela.querySelector('#gRenda').parentNode.querySelector('.leg')?.remove(); }
   else barras(tela.querySelector('#gRenda'), ult12, ['acoes', 'fiis', 'eua'], resRenda);
-  tela.querySelectorAll('#modoR button').forEach(b => b.addEventListener('click', () => { modoRenda = b.dataset.m; try { localStorage.setItem('modoRenda', modoRenda); } catch (_) {} const y = scrollY; V.inicio(); scrollTo(0, y); }));
+  tela.querySelectorAll('#modoR button').forEach(b => b.addEventListener('click', () => { modoRenda = b.dataset.m; try { LS.setItem('modoRenda', modoRenda); } catch (_) {} const y = scrollY; V.inicio(); scrollTo(0, y); }));
   tela.querySelector('#edAl').addEventListener('click', () => {
     const A = D.alocacaoAlvo, pc = v => String(Math.round(v * 1000) / 10).replace('.', ',');
     dlg.innerHTML = `<form class="form" id="fA" method="dialog"><h3>Faixas de alocação</h3>
@@ -303,7 +310,7 @@ V.inicio = () => {
       <div class="erro" id="msg"></div><div class="acoes"><button type="button" class="no" id="cx">Cancelar</button><button class="ok">Salvar</button></div></form>`;
     dlg.querySelector('#cx').onclick = fechar;
     dlg.querySelector('#fA').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target), o = {}; for (const [, a] of al) { o[a] = [0, 1, 2].map(i => parseFloat(String(f.get(a + i)).replace(',', '.')) / 100); if (!(o[a][0] >= 0 && o[a][1] >= o[a][0] && o[a][2] >= o[a][1] && o[a][2] <= 1)) { dlg.querySelector('#msg').textContent = 'Use mínimo, ideal e máximo em ordem crescente'; return; } }
-      const ant = D.alocacaoAlvo; const grava = x => { D.alocacaoAlvo = x; try { localStorage.setItem('alvo', JSON.stringify(x)); } catch (_) {} };
+      const ant = D.alocacaoAlvo; const grava = x => { D.alocacaoAlvo = x; try { LS.setItem('alvo', JSON.stringify(x)); } catch (_) {} };
       grava({ ...ant, ...o }); fechar(); mostrar(); toast('Salvo', () => { grava(ant); mostrar(); }); };
     dlg.showModal();
   });
@@ -447,13 +454,13 @@ const NIV = {
 };
 const PATENTES = [[1, 'Aprendiz'], [5, 'Poupador'], [10, 'Investidor'], [15, 'Acumulador'], [20, 'Sócio'], [25, 'Rentista'], [30, 'Patrimonialista'], [40, 'Magnata'], [50, 'Lenda']];
 const FXD = { b: 10000, p: 25000, o: 50000, yb: 120000, yp: 300000, yo: 500000 };
-const faixas = () => { try { return { ...FXD, ...JSON.parse(localStorage.getItem('faixas') || '{}') }; } catch (_) { return FXD; } };
+const faixas = () => { try { return { ...FXD, ...JSON.parse(LS.getItem('faixas') || '{}') }; } catch (_) { return FXD; } };
 const tierDe = (v, b, p, o) => (v >= o ? 'ouro' : v >= p ? 'prata' : v >= b ? 'bronze' : null);
 const PT_M = { bronze: 10, prata: 25, ouro: 50 }, PT_A = { bronze: 100, prata: 250, ouro: 500 }, NT = { bronze: 'Bronze', prata: 'Prata', ouro: 'Ouro' };
 const Rc = v => (v >= 1e5 ? 'R$ ' + curto(v) : R(v).replace(',00', ''));
 const P0 = v => Math.round(v * 100) + '%';
 const fI = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
-const despesa = () => { try { return +localStorage.getItem('despesa') || 0; } catch (_) { return 0; } };
+const despesa = () => { try { return +LS.getItem('despesa') || 0; } catch (_) { return 0; } };
 function trilhas() {
   const r = rendaMensal(), ev = evolucao(), c = carteira(), F = faixas();
   const hist = []; let m = r.length ? r[0].mes : MES_ATUAL; while (m < MES_ATUAL) { hist.push({ mes: m, v: media12(r, m) }); m = addMes(m, 1); }
@@ -486,7 +493,7 @@ function trilhas() {
 const COR_T = { ouro: 'url(#ouro)', prata: 'url(#prata)', bronze: 'url(#bronze)' };
 const medalha = (txt, tier) => { const t = tier === true ? 'ouro' : tier; return `<svg viewBox="0 0 48 48"><path d="M16 2h6l4 12h-6zM32 2h-6l-4 12h6z" fill="${t ? '#2d5784' : '#9aa59d'}"/><circle cx="24" cy="30" r="15" fill="${t ? COR_T[t] : '#b9c2bb'}"/><circle cx="24" cy="30" r="11.5" fill="none" style="stroke:rgb(255 255 255 / .55);stroke-width:1.5"/><text x="24" y="34.5" text-anchor="middle" font-size="${String(txt).length > 2 ? 9.5 : 12}" font-weight="800" fill="${t ? '#12233a' : '#fff'}">${txt}</text></svg>`; };
 let proj = { aporte: 25000, retorno: 6 };
-try { proj = { ...proj, ...JSON.parse(localStorage.getItem('proj') || '{}') }; } catch (_) {}
+try { proj = { ...proj, ...JSON.parse(LS.getItem('proj') || '{}') }; } catch (_) {}
 function projecao(T) {
   const y = T.patr ? (T.renda * 12) / T.patr : 0; let pt = T.patr; const out = []; let m = MES_ATUAL;
   const al = [...NIV.patr.filter(n => n > pt).map(n => ({ t: 'p', n })), ...T.lista[1].niveis.filter(x => !x.q).map(x => ({ t: 'r', n: x.n }))];
@@ -514,7 +521,7 @@ V.metas = id => {
     </section></div></div>`;
     const lst = () => { tela.querySelector('#pL').innerHTML = projecao(T).map(a => `<li class="fixo"><span class="n">${a.t === 'p' ? '🏛️ Investimentos' : '💰 Proventos'}</span><span class="v num">${mBR(a.mes)}</span><span class="d num">${a.t === 'p' ? R(a.n) : R(a.n) + ' por mês'}</span><span class="p mut">${(() => { const k = (+a.mes.slice(0, 4) - +MES_ATUAL.slice(0, 4)) * 12 + (+a.mes.slice(5) - +MES_ATUAL.slice(5)); return k < 12 ? k + (k === 1 ? ' mês' : ' meses') : (k / 12).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' anos' + (idadeEm(a.mes) != null ? ' · ' + idadeEm(a.mes) + ' de idade' : ''); })()}</span></li>`).join('') || '<li class="fixo"><span class="n mut">Sem níveis em 50 anos</span></li>'; };
     lst();
-    ['pA', 'pR'].forEach(i => tela.querySelector('#' + i).addEventListener('input', () => { const a = num(tela.querySelector('#pA').value), r = num(tela.querySelector('#pR').value); if (isFinite(a) && isFinite(r) && r > -50 && r < 100) { proj = { aporte: a, retorno: r }; try { localStorage.setItem('proj', JSON.stringify(proj)); } catch (_) {} lst(); } }));
+    ['pA', 'pR'].forEach(i => tela.querySelector('#' + i).addEventListener('input', () => { const a = num(tela.querySelector('#pA').value), r = num(tela.querySelector('#pR').value); if (isFinite(a) && isFinite(r) && r > -50 && r < 100) { proj = { aporte: a, retorno: r }; try { LS.setItem('proj', JSON.stringify(proj)); } catch (_) {} lst(); } }));
     tela.querySelectorAll('.trl').forEach(c => c.addEventListener('click', () => (location.hash = 'metas-' + c.dataset.t)));
   } else {
     const f = feitos(t), px = t.semProx || t.aberta ? null : t.niveis.find(n => !n.q); const ult = t.niveis.filter(n => n.q).pop(); const F = T.F;
@@ -543,13 +550,13 @@ V.metas = id => {
     tela.querySelector('#volta').addEventListener('click', () => (location.hash = 'metas'));
     tela.querySelectorAll('li[data-id]').forEach(li => li.addEventListener('click', () => (location.hash = 'ativo-' + li.dataset.id)));
     tela.querySelectorAll('#anosAp .med').forEach(d => d.addEventListener('click', () => { anoAp = d.dataset.a; const y = scrollY; V.metas('aporte'); scrollTo(0, y); }));
-    const dM = tela.querySelector('#dM'); if (dM) dM.addEventListener('change', () => { const v = num(dM.value); try { localStorage.setItem('despesa', v > 0 ? v : ''); } catch (_) {} V.metas('livre'); });
+    const dM = tela.querySelector('#dM'); if (dM) dM.addEventListener('change', () => { const v = num(dM.value); try { LS.setItem('despesa', v > 0 ? v : ''); } catch (_) {} V.metas('livre'); });
     tela.querySelector('#fxB')?.addEventListener('click', () => {
       dlg.innerHTML = `<form class="form" id="fF" method="dialog"><h3>Faixas de aporte</h3>
         ${[['Bronze', 'b', 'yb'], ['Prata', 'p', 'yp'], ['Ouro', 'o', 'yo']].map(([n, a, b]) => `<div class="g2"><label>${n} no mês<input name="${a}" inputmode="decimal" value="${N(F[a])}"></label><label>${n} no ano<input name="${b}" inputmode="decimal" value="${N(F[b])}"></label></div>`).join('')}
         <div class="erro" id="msg"></div><div class="acoes"><button type="button" class="no" id="cx">Cancelar</button><button class="ok">Salvar</button></div></form>`;
       dlg.querySelector('#cx').onclick = fechar;
-      dlg.querySelector('#fF').onsubmit = e => { e.preventDefault(); const fd = new FormData(e.target), o = {}; for (const k of ['b', 'p', 'o', 'yb', 'yp', 'yo']) o[k] = num(fd.get(k)); if (!(o.b > 0 && o.p > o.b && o.o > o.p && o.yb > 0 && o.yp > o.yb && o.yo > o.yp)) { dlg.querySelector('#msg').textContent = 'Use valores crescentes'; return; } try { localStorage.setItem('faixas', JSON.stringify(o)); } catch (_) {} fechar(); V.metas('aporte'); };
+      dlg.querySelector('#fF').onsubmit = e => { e.preventDefault(); const fd = new FormData(e.target), o = {}; for (const k of ['b', 'p', 'o', 'yb', 'yp', 'yo']) o[k] = num(fd.get(k)); if (!(o.b > 0 && o.p > o.b && o.o > o.p && o.yb > 0 && o.yp > o.yb && o.yo > o.yp)) { dlg.querySelector('#msg').textContent = 'Use valores crescentes'; return; } try { LS.setItem('faixas', JSON.stringify(o)); } catch (_) {} fechar(); V.metas('aporte'); };
       dlg.showModal();
     });
   }
@@ -558,7 +565,7 @@ V.metas = id => {
 
 
 // ---------- análise (indicadores e preço teto) ----------
-const MEUS = { get: () => { try { return JSON.parse(localStorage.getItem('meus') || '{}'); } catch (_) { return {}; } }, set: v => { try { localStorage.setItem('meus', JSON.stringify(v)); } catch (_) {} } };
+const MEUS = { get: () => { try { return JSON.parse(LS.getItem('meus') || '{}'); } catch (_) { return {}; } }, set: v => { try { LS.setItem('meus', JSON.stringify(v)); } catch (_) {} } };
 function indic(t) {
   const meu = MEUS.get()[t] || {};
   const x = D.indicadores[t]; if (!x) return null;
@@ -630,7 +637,7 @@ V.indicador = t => {
   tela.querySelector('#meuV')?.addEventListener('change', e => { const v = parseFloat(e.target.value.replace(/\./g, '').replace(',', '.')); gravaMeu(v > 0 ? { [modoB]: v } : null); V.indicador(t); });
   tela.querySelectorAll('#ex button').forEach(b => b.addEventListener('click', () => {
     D.indicadores[t].exigencia = +b.dataset.e;
-    try { const m = JSON.parse(localStorage.getItem('exig') || '{}'); m[t] = +b.dataset.e; localStorage.setItem('exig', JSON.stringify(m)); } catch (_) {}
+    try { const m = JSON.parse(LS.getItem('exig') || '{}'); m[t] = +b.dataset.e; LS.setItem('exig', JSON.stringify(m)); } catch (_) {}
     V.indicador(t);
   }));
 };
@@ -708,7 +715,7 @@ V.ir = () => {
 
 // ---------- lançamento rápido ----------
 const dlg = document.getElementById('dlg');
-const MAN = { get: () => { try { return JSON.parse(localStorage.getItem('manuais') || '[]'); } catch (_) { return []; } }, set: v => { try { localStorage.setItem('manuais', JSON.stringify(v)); } catch (_) {} } };
+const MAN = { get: () => { try { return JSON.parse(LS.getItem('manuais') || '[]'); } catch (_) { return []; } }, set: v => { try { LS.setItem('manuais', JSON.stringify(v)); } catch (_) {} } };
 function aplicaManuais() { for (const m of MAN.get()) if (D[m.em]) D[m.em].push(m.o); }
 function abrirLancar() {
   let tipo = 'compra', sub = 'bonificacao', ct = conta === 'tudo' ? 'eduardo' : conta;
@@ -788,7 +795,7 @@ function abrirLancar() {
 }
 
 // ---------- edição de saldos ----------
-const EDI = { get: () => { try { return JSON.parse(localStorage.getItem('edits') || '{}'); } catch (_) { return {}; } }, set: v => { try { localStorage.setItem('edits', JSON.stringify(v)); } catch (_) {} } };
+const EDI = { get: () => { try { return JSON.parse(LS.getItem('edits') || '{}'); } catch (_) { return {}; } }, set: v => { try { LS.setItem('edits', JSON.stringify(v)); } catch (_) {} } };
 function aplicaEdits() { for (const [id, e] of Object.entries(EDI.get())) { const o = id.startsWith('rf') ? D.rendaFixa[+id.slice(2)] : D.outros[+id.slice(2)]; if (o) Object.assign(o, e); } }
 function editar(it) {
   const o = it.outro || it.rf, rf = !!it.rf; const n = x => parseFloat(String(x ?? '').replace(/\./g, '').replace(',', '.'));
@@ -860,16 +867,16 @@ function mostrar() {
 seletor.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   conta = b.dataset.c; seletor.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
-  try { localStorage.setItem('conta', conta); } catch (_) {}
+  try { LS.setItem('conta', conta); } catch (_) {}
   if (D) mostrar(); else marca();
 });
 btnMais.addEventListener('click', () => {
   dlg.innerHTML = `<div class="form mais">${[...menu.querySelectorAll('a.so-pc')].map(a => `<a href="${a.getAttribute('href')}">${a.querySelector('svg').outerHTML}<span>${a.textContent}</span></a>`).join('')}<button type="button" id="navPos"><svg viewBox="0 0 24 24"><path d="M12 4v16M6 ${navEmbaixo ? '10l6-6 6 6' : '14l6 6 6-6'}"/></svg><span>${navEmbaixo ? 'Barra em cima' : 'Barra embaixo'}</span></button></div>`;
-  dlg.querySelector('#navPos').addEventListener('click', () => { navEmbaixo = !navEmbaixo; try { localStorage.setItem('navPos', navEmbaixo ? 'baixo' : 'cima'); } catch (_) {} document.body.classList.toggle('nav-cima', !navEmbaixo); fechar(); marca(); });
+  dlg.querySelector('#navPos').addEventListener('click', () => { navEmbaixo = !navEmbaixo; try { LS.setItem('navPos', navEmbaixo ? 'baixo' : 'cima'); } catch (_) {} document.body.classList.toggle('nav-cima', !navEmbaixo); fechar(); marca(); });
   dlg.querySelectorAll('a').forEach(a => a.addEventListener('click', fechar));
   dlg.showModal();
 });
-let navEmbaixo = false; try { navEmbaixo = localStorage.getItem('navPos') === 'baixo'; } catch (_) {}
+let navEmbaixo = false; try { navEmbaixo = LS.getItem('navPos') === 'baixo'; } catch (_) {}
 document.body.classList.toggle('nav-cima', !navEmbaixo);
 const btnL = document.getElementById('btnLancar');
 btnL.addEventListener('click', () => { btnL.classList.remove('tap'); void btnL.offsetWidth; btnL.classList.add('tap'); if (D) abrirLancar(); });
@@ -877,7 +884,84 @@ addEventListener('hashchange', () => D && mostrar());
 addEventListener('resize', marca);
 document.fonts?.ready.then(marca);
 
-try { const c = localStorage.getItem('conta'); if (c && (c === 'tudo' || CONTAS[c])) { conta = c; seletor.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.c === c)); } } catch (_) {}
+try { const c = LS.getItem('conta'); if (c && (c === 'tudo' || CONTAS[c])) { conta = c; seletor.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.c === c)); } } catch (_) {}
 marca();
-fetch('dados.json').then(r => r.json()).then(j => { D = j; try { const m = JSON.parse(localStorage.getItem('exig') || '{}'); for (const k in m) if (D.indicadores[k]) D.indicadores[k].exigencia = m[k]; } catch (_) {} try { const a = JSON.parse(localStorage.getItem('alvo') || 'null'); if (a) D.alocacaoAlvo = { ...D.alocacaoAlvo, ...a }; } catch (_) {} aplicaEdits(); aplicaManuais(); mostrar(); mercado().then(() => { if (!D.cotacoes.usdAuto) dolar(); }); }).catch(() => { tela.innerHTML = '<section class="card">Não foi possível carregar os dados.</section>'; });
+function iniciar(j) { D = j; try { const m = JSON.parse(LS.getItem('exig') || '{}'); for (const k in m) if (D.indicadores[k]) D.indicadores[k].exigencia = m[k]; } catch (_) {} try { const a = JSON.parse(LS.getItem('alvo') || 'null'); if (a) D.alocacaoAlvo = { ...D.alocacaoAlvo, ...a }; } catch (_) {} aplicaEdits(); aplicaManuais(); mostrar(); mercado().then(() => { if (!D.cotacoes.usdAuto) dolar(); }); }
+
+// ---------- nuvem (app hospedado): entrada com Google e dados no Firestore ----------
+const FB = { apiKey: 'AIzaSyBR5zdFtM-5U-LkO1mpkplRzsrhMvTtzi8', authDomain: 'investimentos-og.firebaseapp.com', projectId: 'investimentos-og', storageBucket: 'investimentos-og.firebasestorage.app', messagingSenderId: '643349323114', appId: '1:643349323114:web:78fc735a627b7395551913' };
+const CACHE = 'dadosCache';
+const porta = html => { document.body.classList.add('porta'); tela.innerHTML = `<section class="card entrada">${html}</section>`; };
+const limpaLocal = () => { try { localStorage.removeItem(CACHE); SYNC.forEach(k => localStorage.removeItem(k)); } catch (_) {} };
+async function nuvem() {
+  let cache = null; try { cache = localStorage.getItem(CACHE); } catch (_) {}
+  if (cache) { try { iniciar(JSON.parse(cache)); } catch (_) { cache = null; D = null; } }
+  if (!cache) porta('<h2>Investimentos</h2><p class="vazio">Carregando…</p>');
+  const fila = {}; LS.sobe = (k, v) => { fila[k] = v; };
+  let A, U, F;
+  try {
+    const u = 'https://www.gstatic.com/firebasejs/10.14.1/firebase-';
+    [A, U, F] = await Promise.all([import(u + 'app.js'), import(u + 'auth.js'), import(u + 'firestore.js')]);
+  } catch (_) {
+    if (cache) toast('Sem conexão: mostrando os últimos dados salvos'); else porta('<h2>Investimentos</h2><p class="vazio">Sem conexão. Tente de novo quando houver internet.</p>');
+    return;
+  }
+  const app = A.initializeApp(FB), auth = U.getAuth(app);
+  let db; try { db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) }); } catch (_) { db = F.getFirestore(app); }
+  const rDados = F.doc(db, 'carteira', 'dados'), rAj = F.doc(db, 'carteira', 'ajustes');
+  const sair = async () => { limpaLocal(); try { await U.signOut(auth); } catch (_) {} location.reload(); };
+  const telaEntrar = () => {
+    porta('<h2>Investimentos</h2><p class="vazio">Entre com a sua conta Google para ver a carteira.</p><button class="botao" id="entrar">Entrar com Google</button>');
+    tela.querySelector('#entrar').onclick = () => U.signInWithPopup(auth, new U.GoogleAuthProvider()).catch(e => toast(e && e.code === 'auth/popup-blocked' ? 'O navegador bloqueou a janela de entrada. Permita pop-ups e tente de novo.' : 'Não foi possível entrar. Tente de novo.'));
+  };
+  const telaImportar = (user, msg) => {
+    porta(`<h2>Trazer os dados</h2><p class="vazio">${msg || 'A carteira ainda está vazia na nuvem. Escolha o arquivo dados.json para carregá-la. Só é preciso fazer isso uma vez.'}</p><label class="botao">Escolher arquivo<input type="file" id="arq" accept=".json,application/json" hidden></label><p class="vazio">${esc(user.email || '')} · <a href="#" id="sairL">Sair</a></p>`);
+    tela.querySelector('#sairL').onclick = e => { e.preventDefault(); sair(); };
+    tela.querySelector('#arq').onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      try {
+        const txt = await f.text(); const j = JSON.parse(txt);
+        if (!j.contas || !j.ativos || !j.lancamentos) throw new Error('formato');
+        if (txt.length > 900000) throw new Error('tamanho');
+        await F.setDoc(rDados, { json: txt, em: F.serverTimestamp() });
+        localStorage.setItem(CACHE, txt); location.reload();
+      } catch (er) { toast(er && er.code === 'permission-denied' ? 'Esta conta não tem permissão para gravar.' : 'Não foi possível usar esse arquivo.'); }
+    };
+  };
+  // aplica no aparelho o que veio da nuvem; devolve true se algo mudou
+  const baixa = rem => { let mudou = false; for (const k of SYNC) { if (k in fila) continue; const v = rem[k]; if (typeof v === 'string' && localStorage.getItem(k) !== v) { localStorage.setItem(k, v); mudou = true; } } return mudou; };
+  let ouvindo = false;
+  U.onAuthStateChanged(auth, async user => {
+    if (!user) { if (cache) { limpaLocal(); location.reload(); } else telaEntrar(); return; }
+    let sA, sD;
+    try { [sA, sD] = await Promise.all([F.getDoc(rAj), F.getDoc(rDados)]); }
+    catch (e) {
+      if (e && e.code === 'permission-denied') { limpaLocal(); D = null; porta(`<h2>Sem acesso</h2><p class="vazio">A conta ${esc(user.email || '')} não está autorizada a ver esta carteira.</p><button class="botao" id="sairB">Entrar com outra conta</button>`); tela.querySelector('#sairB').onclick = sair; }
+      else if (!cache) porta('<h2>Investimentos</h2><p class="vazio">Não foi possível carregar os dados. Verifique a internet e abra de novo.</p>');
+      return;
+    }
+    if (!sD.exists()) { telaImportar(user); return; }
+    const rem = sA.exists() ? sA.data() : {};
+    let mudou = baixa(rem);
+    // o que só existe neste aparelho sobe para a nuvem
+    const sobe = { ...fila }; for (const k of SYNC) { const v = localStorage.getItem(k); if (v !== null && typeof rem[k] !== 'string' && !(k in sobe)) sobe[k] = v; }
+    for (const k in fila) delete fila[k];
+    LS.sobe = (k, v) => { F.setDoc(rAj, { [k]: v }, { merge: true }).catch(() => toast('Não foi possível salvar na nuvem.')); };
+    if (Object.keys(sobe).length) F.setDoc(rAj, sobe, { merge: true }).catch(() => {});
+    const txt = sD.data().json;
+    if (txt !== cache) { localStorage.setItem(CACHE, txt); mudou = true; }
+    if (mudou) { location.reload(); return; }
+    if (!D) iniciar(JSON.parse(txt));
+    document.body.classList.remove('porta');
+    if (!document.getElementById('rodape')) {
+      const r = document.createElement('footer'); r.id = 'rodape'; r.className = 'rodape';
+      r.innerHTML = `<span>${esc(user.email || '')}</span><a href="#" id="rdBase">Trocar base</a><a href="#" id="rdSair">Sair</a>`;
+      tela.after(r);
+      r.querySelector('#rdSair').onclick = e => { e.preventDefault(); sair(); };
+      r.querySelector('#rdBase').onclick = e => { e.preventDefault(); r.remove(); telaImportar(user, 'Escolha o novo arquivo dados.json. Ele substitui a base importada da planilha; os lançamentos feitos no app continuam.'); };
+    }
+    if (!ouvindo) { ouvindo = true; F.onSnapshot(rAj, s => { if (s.metadata.hasPendingWrites || !s.exists()) return; if (baixa(s.data())) location.reload(); }, () => {}); }
+  });
+}
+fetch('dados.json').then(r => { if (!r.ok) throw 0; return r.json(); }).then(iniciar, nuvem);
 }
