@@ -419,7 +419,7 @@ V.proventos = () => {
   </section>
   <section class="card"><h2>Por ano</h2><ul class="lista">${[...anual.entries()].reverse().map(([a, v], i, arr) => { const ant = arr[i + 1]?.[1]; return `<li class="fixo"><span class="n">${a}</span><span class="v num">${R(v)}</span><span class="d">${R(v / (a === ano ? +MES_ATUAL.slice(5) : 12))} por mês</span><span class="p num ${ant ? sinal(v - ant) : 'mut'}">${ant && a !== ano ? Ps(v / ant - 1) : ''}</span></li>`; }).join('')}</ul></section>
   </div><div>
-  <section class="card"><h2>A receber <b class="num">${R(receber.reduce((s, p) => s + p.liquido, 0))}</b></h2>${receber.length ? `<ul class="lista">${receber.map(p => `<li data-id="${esc(p.ticker)}"><span class="n">${esc(p.ticker)}</span><span class="v num">${R(p.liquido)}</span><span class="d">${dBR(p.dataPgto)} · ${CONTAS[p.conta]}</span><span class="p mut">${{ dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' }[p.tipo]}</span></li>`).join('')}</ul>` : '<p class="vazio">Nada anunciado</p>'}</section>
+  <section class="card"><h2>A receber <b class="num">${R(receber.reduce((s, p) => s + p.liquido, 0))}</b></h2>${receber.length ? `<ul class="lista">${receber.map(p => `<li data-id="${esc(p.ticker)}"><span class="n">${esc(p.ticker)}</span><span class="v num">${R(p.liquido)}</span><span class="d">${dBR(p.dataPgto)} · ${CONTAS[p.conta]}</span><span class="p mut">${{ dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' }[p.tipo]}${p.auto ? ' · auto' : ''}</span></li>`).join('')}</ul>` : '<p class="vazio">Nada anunciado</p>'}</section>
   <section class="card"><h2>Por ação <span>12 meses</span></h2><ul class="lista">${rank.map(([t, v]) => `<li data-id="${esc(t)}"><span class="n">📈 ${esc(t)}</span><span class="v num">${R(v)}</span></li>`).join('')}</ul></section>
   </div></div>`;
   barras(tela.querySelector('#gR'), serie, ['acoes', 'fiis', 'eua'], resRenda);
@@ -716,7 +716,31 @@ V.ir = () => {
 // ---------- lançamento rápido ----------
 const dlg = document.getElementById('dlg');
 const MAN = { get: () => { try { return JSON.parse(LS.getItem('manuais') || '[]'); } catch (_) { return []; } }, set: v => { try { LS.setItem('manuais', JSON.stringify(v)); } catch (_) {} } };
-function aplicaManuais() { for (const m of MAN.get()) if (D[m.em]) D[m.em].push(m.o); }
+const temMesFII = (mes, conta) => D.rendimentosFII.some(f => f.mes === mes && f.conta === conta && !f.auto);
+function aplicaManuais() { const vistos = new Set(); for (const m of MAN.get()) { if (!D[m.em]) continue; const k = m.o && m.o.auto; if (k) { if (vistos.has(k)) continue; vistos.add(k); if (D.ativos[m.o.ticker]?.classe === 'fii' && temMesFII((m.o.dataPgto || '').slice(0, 7), m.o.conta)) continue; } D[m.em].push(m.o); } }
+// proventos anunciados que o robô trouxe: entram sozinhos para os ativos que estavam na carteira na data-com
+function autoProventos(M) {
+  if (!Array.isArray(M.agenda) || !M.agenda.length) return;
+  const TIPO = { 'DIVIDENDO': 'dividendo', 'JRS CAP PROPRIO': 'jcp', 'RENDIMENTO': 'rendimento' };
+  const cache = new Map(); const pos = d => { if (!cache.has(d)) cache.set(d, posicoes(d)); return cache.get(d); };
+  const dias = (a, b) => Math.abs(new Date(a) - new Date(b)) / 864e5;
+  const guardar = []; const man = MAN.get(); const jaMan = new Set(man.map(m => m.o && m.o.auto).filter(Boolean));
+  for (const e of M.agenda) {
+    const at = D.ativos[e.t], tipo = TIPO[e.tipo]; if (!at || !tipo || !e.com || !(e.valor > 0)) continue;
+    const fii = at.classe === 'fii';
+    for (const c of Object.keys(CONTAS)) {
+      const q = pos(e.com).get(c + '|' + e.t)?.qtd || 0; if (!(q > 0)) continue;
+      const key = [e.t, c, e.tipo, e.com, e.pag, e.valor].join('|');
+      if (fii) { if (!e.pag || temMesFII(e.pag.slice(0, 7), c)) continue; }
+      if (D.proventos.some(p => p.ticker === e.t && p.conta === c && (p.auto === key || (p.tipo === tipo && (p.dataCom === e.com || (Math.abs(p.valorUnit - e.valor) / e.valor < 0.02 && (!p.dataPgto || !e.pag || dias(p.dataPgto, e.pag) <= 45))))))) continue;
+      const bruto = q * e.valor;
+      const o = { dataCom: e.com, dataPgto: e.pag, conta: c, ticker: e.t, tipo, valorUnit: e.valor, qtdBase: q, bruto, liquido: tipo === 'jcp' ? bruto * 0.85 : bruto, origem: 'Automático', auto: key };
+      D.proventos.push(o);
+      if (e.pag && e.pag <= HOJE && !jaMan.has(key)) guardar.push({ em: 'proventos', o });
+    }
+  }
+  if (guardar.length) MAN.set([...man, ...guardar]);
+}
 function abrirLancar() {
   let tipo = 'compra', sub = 'bonificacao', ct = conta === 'tudo' ? 'eduardo' : conta;
   const tickers = Object.keys(D.ativos).sort();
@@ -822,6 +846,7 @@ async function mercado() {
     for (const k of ['acoes', 'fiis']) for (const t in M[k]) { if (!(t in D.ativos) && !(t in D.indicadores)) continue; const p = M[k][t].preco; if (!(p > 0)) continue; C.brl[t] = p; const a = M.anterior?.precos?.[t]; if (a > 0) C.var[t] = p / a - 1; }
     for (const t in M.exterior) { if (!(t in C.usd)) continue; const x = M.exterior[t]; if (x.preco > 0) { C.usd[t] = x.preco; if (x.anterior > 0) C.var[t] = x.preco / x.anterior - 1; } }
     if (M.usdbrl > 1) { C.usdbrl = M.usdbrl; C.usdAuto = true; }
+    try { autoProventos(M); } catch (_) {}
     C.data = M.geradoEm; C.aoVivo = true; const y = scrollY; mostrar(); scrollTo(0, y);
   } catch (_) {}
 }
