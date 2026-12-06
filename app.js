@@ -541,16 +541,23 @@ const ESC_PATR = [
   [377e9, 'Jeff Bezos', '2º mais rico do mundo, US$ 377 bilhões (Forbes, dez/2026)', 'usd'],
   [890e9, 'Elon Musk', 'o mais rico do mundo, US$ 890 bilhões (Forbes, dez/2026)', 'usd'],
 ];
-// degraus intermediários do patrimônio, no estilo de patente: Trimilionário, Trimilionário II, III...
-{ const ROM = ['', ' II', ' III', ' IV', ' V', ' VI', ' VII', ' VIII', ' IX', ' X', ' XI', ' XII', ' XIII', ' XIV', ' XV', ' XVI', ' XVII', ' XVIII', ' XIX', ' XX'];
-  const faixa = (ini, fim, passo, nome) => { let k = 0; for (let v = ini; v < fim - 1; v += passo) ESC_PATR.push([v, nome + ROM[k++], 'R$ ' + N(v / 1e6) + (v < 2e6 ? ' milhão' : ' milhões')]); };
-  [[25e3, 'Primeiros passos'], [50e3, 'Cinquentinha'], [150e3, 'Seis dígitos II'], [200e3, 'Seis dígitos III'], [250e3, 'Quarto de milhão'], [300e3, 'Quarto de milhão II'], [400e3, 'Quarto de milhão III'], [500e3, 'Meio milhão'], [600e3, 'Meio milhão II'], [700e3, 'Meio milhão III'], [800e3, 'Meio milhão IV'], [900e3, 'Meio milhão V']].forEach(([v, n]) => ESC_PATR.push([v, n, 'R$ ' + v.toLocaleString('pt-BR')]));
-  faixa(1e6, 2e6, 1e5, 'Milionário em real'); faixa(2e6, 3e6, 1e5, 'Bimilionário'); faixa(3e6, 4e6, 1e5, 'Trimilionário'); faixa(4e6, 5e6, 1e5, 'Tetramilionário'); faixa(5e6, 6e6, 1e5, 'Pentamilionário');
-  faixa(6e6, 7e6, 25e4, 'Hexamilionário'); faixa(7e6, 8e6, 25e4, 'Heptamilionário'); faixa(8e6, 9e6, 25e4, 'Octomilionário'); faixa(9e6, 10e6, 25e4, 'Eneamilionário');
-  faixa(10e6, 20e6, 5e5, 'Decamilionário'); faixa(20e6, 30e6, 1e6, 'Vinte milhões'); faixa(30e6, 50e6, 25e5, 'Trinta milhões'); faixa(60e6, 100e6, 1e7, 'Sessenta milhões'); faixa(200e6, 500e6, 1e8, 'Duzentos milhões'); }
+// degraus intermediários do patrimônio: o que aquele valor compra, com referência real
+{ const add = (v, nome, par, usd) => ESC_PATR.push([v, nome, par, usd, 1]);
+  // marcos redondos, sempre presentes
+  [[25e3, 'Primeiros passos'], [50e3, 'Cinquentinha'], [250e3, 'Quarto de milhão'], [500e3, 'Meio milhão'], [750e3, 'Três quartos de milhão'], [1e6, 'Milionário em real'], [2e6, 'Bimilionário'], [3e6, 'Trimilionário'], [4e6, 'Tetramilionário'], [5e6, 'Pentamilionário'], [6e6, 'Hexamilionário'], [7e6, 'Heptamilionário'], [8e6, 'Octomilionário'], [9e6, 'Eneamilionário'], [10e6, 'Decamilionário'], [15e6, 'Quinze milhões'], [20e6, 'Vinte milhões']].forEach(([v, n]) => ESC_PATR.push([v, n, 'R$ ' + (v >= 1e6 ? N(v / 1e6) + (v < 2e6 ? ' milhão' : ' milhões') : v.toLocaleString('pt-BR'))]));
+  // imóveis no Brasil: área × preço médio do m² na cidade (FipeZap, out/2026)
+  const M2 = [['Pelotas', 4739, 'em'], ['padrão Brasil', 10065, ''], ['Rio de Janeiro', 11372, 'no'], ['Curitiba', 11716, 'em'], ['São Paulo', 12254, 'em'], ['Florianópolis', 13690, 'em'], ['Itapema', 15232, 'em'], ['Balneário Camboriú', 15325, 'em'], ['Vitória', 15938, 'em']];
+  const TIPO = [[70, 'Apê de dois quartos'], [100, 'Apê de três quartos'], [150, 'Apê de família grande'], [200, 'Cobertura'], [250, 'Casarão'], [300, 'Casa de novela'], [350, 'Casa com quintal'], [400, 'Mansão'], [450, 'Mansão de esquina'], [500, 'Mansão com piscina'], [600, 'Mansão de cinema'], [750, 'Palacete'], [1000, 'Palácio'], [1500, 'Castelo'], [2000, 'Resort particular']];
+  for (const [area, tipo] of TIPO) for (const [cid, m2, prep] of M2) add(area * m2, `${tipo} ${prep ? prep + ' ' : ''}${cid}`, `${area} m² pelo preço médio do m² ${prep ? prep + ' ' + cid : 'nas 56 cidades do índice'}, R$ ${m2.toLocaleString('pt-BR')} (FipeZap, out/2026)`);
+  // casas nos EUA: preço mediano de venda (NAR, 3º tri 2026), pelo câmbio do dia
+  [[432900, 'Casa típica americana', 'nos EUA'], [874200, 'Casa em Connecticut', 'na região de Stamford'], [940000, 'Casa em Ventura', 'em Ventura, Califórnia'], [958500, 'Casa em Los Angeles', 'em Los Angeles'], [1075000, 'Casa em San Diego', 'em San Diego'], [1199700, 'Casa no Havaí', 'em Honolulu'], [1350900, 'Casa em San Francisco', 'em San Francisco'], [1470000, 'Casa em Orange County', 'em Anaheim e Irvine'], [1920000, 'Casa no Vale do Silício', 'em San Jose']].forEach(([v, n, onde]) => add(v, n, `preço mediano de uma casa ${onde}, US$ ${v.toLocaleString('pt-BR')} (NAR, 3º tri 2026)`, 'usd'));
+  add(12e6, 'Jato Phenom 300E', 'preço de lista do jato leve da Embraer, a partir de US$ 12 milhões (2026)', 'usd'); }
 const fGr = v => v >= 1e12 ? 'R$ ' + N(v / 1e12) + ' tri' : v >= 1e9 ? 'R$ ' + N(v / 1e9) + ' bi' : v >= 1e6 ? 'R$ ' + N(v / 1e6) + ' mi' : 'R$ ' + fI.format(Math.round(v));
 function escada(lista, atual) {
-  const d = lista.map(([v, nome, par, usd]) => ({ v: usd ? v * (D.cotacoes.usdbrl || 5.5) : v, nome, par })).sort((a, b) => a.v - b.v);
+  const tudo = lista.map(([v, nome, par, usd, extra]) => ({ v: usd ? v * (D.cotacoes.usdbrl || 5.5) : v, nome, par, extra })).sort((a, b) => a.v - b.v);
+  const fixos = tudo.filter(x => !x.extra), d = [...fixos]; // intermediário só entra se estiver a mais de 1,5% de qualquer degrau já aceito
+  for (const x of tudo) if (x.extra && !d.some(y => Math.abs(y.v - x.v) <= Math.max(y.v, x.v) * 0.015)) d.push(x);
+  d.sort((a, b) => a.v - b.v);
   let i = 0; d.forEach((x, k) => { if (atual >= x.v) i = k; });
   return { d, i, eu: d[i], prox: d[i + 1] || null, atual };
 }
@@ -566,7 +573,7 @@ function cardEscada(T) {
     <div class="l2"><span class="num">${fGr(E.atual)}${escAba === 'renda' ? ' por mês' : ''}</span><span class="mut num">${E.prox ? 'faltam ' + fGr(E.prox.v - E.atual) : ''}</span></div>
     <ul class="lista esc" style="margin-top:10px">${E.d.slice(ini, fim).map((x, k) => { const n = ini + k, st = n < E.i ? 'feito' : n === E.i ? 'aqui' : 'falta'; return `<li class="fixo ${st}"><span class="n">${st === 'feito' ? '✓' : st === 'aqui' ? '●' : '○'} ${esc(x.nome)}</span><span class="v num">${fGr(x.v)}</span>${/^R\$ [\d.,]+( (mil|milhão|milhões))?$/.test(x.par) ? '' : `<span class="d par">${esc(x.par)}</span>`}</li>`; }).join('')}</ul>
     <button class="mini" id="escMais" style="margin-top:8px">${escTudo ? 'Mostrar só os próximos' : 'Ver a escada inteira'}</button>
-    <p class="vazio" style="margin-top:8px;font-size:11.5px">Fontes: IBGE, CAGED, BLS, Census, UBS, Knight Frank e Forbes. Degraus em dólar seguem o câmbio do dia.</p></section>`;
+    <p class="vazio" style="margin-top:8px;font-size:11.5px">Fontes: IBGE, CAGED, BLS, Census, FipeZap, NAR, UBS, Knight Frank e Forbes. Degraus em dólar seguem o câmbio do dia.</p></section>`;
 }
 const PATENTES = [[1, 'Aprendiz'], [5, 'Poupador'], [10, 'Investidor'], [15, 'Acumulador'], [20, 'Sócio'], [25, 'Rentista'], [30, 'Patrimonialista'], [40, 'Magnata'], [50, 'Lenda']];
 const FXD = { b: 10000, p: 25000, o: 50000, yb: 120000, yp: 300000, yo: 500000 };
