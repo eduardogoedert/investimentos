@@ -375,3 +375,19 @@ dialog.sai::backdrop{animation:bgOut .18s ease-in forwards}
 .hbv.pos{color:light-dark(#157a41,#4fd08a)}.hbv.pos b{background:light-dark(#d9f2e2,#143524);color:light-dark(#0f7a3d,#6fdc9a)}
 .hbv.neg{color:light-dark(#b3261e,#ff8177)}.hbv.neg b{background:light-dark(#fbe0dd,#3d1a18);color:light-dark(#b3261e,#ff9a92)}
 .hbv.mut{color:var(--ink3)}
+
+/* rosca com rótulos ao lado das fatias */
+.rosca{grid-template-columns:1fr}
+.rosca-g.rot{aspect-ratio:92/50;width:100%;max-width:520px;margin:0 auto}
+.rosca-g.rot .rosca-c{inset:auto;left:50%;top:50%;transform:translate(-50%,-50%);width:26%;aspect-ratio:1}
+.rosca .rg path{stroke-width:.45;opacity:.9}
+.rosca .rg text{fill:var(--ink);font-family:inherit;cursor:pointer}
+.rosca .rg .rn{font-size:3.3px;font-weight:600}
+.rosca .rg .rp{font-size:3.3px;font-weight:800;font-variant-numeric:tabular-nums}
+.rosca .rg{transition:opacity .2s}.rosca .rg.apaga{opacity:.3}
+.rosca .anim .rg{animation:none}
+.rosca-l{grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 12px;margin-top:6px}
+@media(max-width:599px){.rosca-c b{font-size:15px}.rosca-g.rot .rosca-c small,.rosca-g.rot .rosca-c span{font-size:9.5px}}
+.rosca .rg text{stroke:none!important;stroke-width:0!important;text-transform:none;letter-spacing:0;paint-order:normal}
+.rosca .rg path{stroke-linecap:round}
+@media(max-width:599px){.rosca-g.rot .rosca-c b{font-size:13.5px}}
