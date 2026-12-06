@@ -123,7 +123,7 @@ await tenta('cvmFiis', async () => {
 {
   const ant = existsSync('mercado.json') ? JSON.parse(readFileSync('mercado.json', 'utf8')) : {};
   const idade = ant.histEm ? (Date.now() - new Date(ant.histEm).getTime()) / 864e5 : 99;
-  if (ant.hist && ant.histV === 2 && idade < 7 && !process.env.HIST) { saida.hist = ant.hist; saida.histEm = ant.histEm; saida.histV = 2; status.cvmBalancos = 'da semana'; }
+  if (ant.hist && ant.histV === 3 && idade < 7 && !process.env.HIST) { saida.hist = ant.hist; saida.histEm = ant.histEm; saida.histV = 3; status.cvmBalancos = 'da semana'; }
   else await tenta('cvmBalancos', async () => {
     const { execSync } = await import('node:child_process');
     const baixa = async (url, arq) => { const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(180000) }); if (!r.ok) throw new Error(url + ' HTTP ' + r.status); writeFileSync(arq, Buffer.from(await r.arrayBuffer())); };
@@ -158,11 +158,14 @@ await tenta('cvmFiis', async () => {
       { const raiz = [...ts][0].slice(0, 4), pl = {};
         for (const a in porAno) { const o = porAno[a], l = o.llc ?? o.ll, P = precoAno[a]; if (!(l > 0) || !P || !(o.on + o.pn > 0)) continue;
           const pOn = P.get(raiz + '3'), pPn = P.get(raiz + '4') ?? P.get(raiz + '5') ?? P.get(raiz + '6'); if (!(pOn > 0) && !(pPn > 0)) continue;
-          const v = ((o.on || 0) * (pOn || pPn) + (o.pn || 0) * (pPn || pOn)) / l; if (v > 0 && v < 80) pl[a] = +v.toFixed(2); }
-        const ps = Object.values(pl).sort((x, y) => x - y); if (ps.length >= 3) { h.pl = pl; h.plMedio = +(ps.length % 2 ? ps[(ps.length - 1) / 2] : (ps[ps.length / 2 - 1] + ps[ps.length / 2]) / 2).toFixed(2); nPl++; } }
+          let v = ((o.on || 0) * (pOn || pPn) + (o.pn || 0) * (pPn || pOn)) / l; if (v > 0 && v < 0.2) { v *= 1000; o.mil = 1; } /* algumas empresas informam as ações em milhares */ if (v > 0.5 && v < 80) pl[a] = +v.toFixed(2); }
+        const ps = Object.values(pl).sort((x, y) => x - y); if (ps.length >= 3) { h.pl = pl; h.plMedio = +(ps.length % 2 ? ps[(ps.length - 1) / 2] : (ps[ps.length / 2 - 1] + ps[ps.length / 2]) / 2).toFixed(2); nPl++;
+          // P/L de hoje pelo mesmo método: ações do último balanço × preço de agora ÷ lucro do último ano
+          const ua = Object.keys(porAno).sort().pop(), o = porAno[ua], l = o.llc ?? o.ll, pOn = saida.acoes[raiz + '3']?.preco, pPn = (saida.acoes[raiz + '4'] ?? saida.acoes[raiz + '5'] ?? saida.acoes[raiz + '6'])?.preco;
+          if (l > 0 && o.on + o.pn > 0 && (pOn > 0 || pPn > 0)) { const v = (((o.on || 0) * (pOn || pPn) + (o.pn || 0) * (pPn || pOn)) / l) * (o.mil ? 1000 : 1); if (v > 0.5 && v < 80) { h.plAtual = +v.toFixed(2); h.plAtualAno = ua; } } } }
       for (const t of ts) { saida.hist[t] = h; n++; } }
     if (!n) throw new Error('nenhuma empresa casada');
-    saida.histEm = saida.geradoEm; saida.histV = 2;
+    saida.histEm = saida.geradoEm; saida.histV = 3;
     return `ok ${n} papéis, ${anos} anos, P/L médio de ${nPl} empresas${plErro ? ' (' + plErro + ')' : ''}`;
   });
 }
