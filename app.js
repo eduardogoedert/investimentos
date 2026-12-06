@@ -277,6 +277,7 @@ V.inicio = () => {
     <section class="card heroi">
       <div class="rot">Investimentos</div>
       <div class="total num" data-v="${c.investido.toFixed(2)}">${RG(c.investido)}</div>
+      ${conta === 'avenue' && D.cotacoes.usdbrl > 0 ? `<div class="emusd num"><small>Em dólar</small><b>${fUSD.format(c.investido / D.cotacoes.usdbrl)}</b><span>dólar a ${fCam.format(D.cotacoes.usdbrl)}${D.cotacoes.usdAuto ? ' · agora' : ''}</span></div>` : ''}
       <div class="sub"><span class="mut">Patrimônio total <b class="num">${R(c.total)}</b></span></div>
     </section>
     <section class="card"><h2>Evolução <span>até hoje</span></h2><div class="fig baixa" id="gEvo"></div></section>
