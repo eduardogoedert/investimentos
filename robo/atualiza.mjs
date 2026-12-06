@@ -75,6 +75,49 @@ saida.agenda = [];
   });
 }
 
+// ---------- fontes oficiais ----------
+// Banco Central (SGS): IPCA mensal, CDI mensal e meta da Selic
+saida.indices = {};
+await tenta('bcb', async () => {
+  const br = d => `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${d.getUTCFullYear()}`;
+  const serie = async cod => { const j = JSON.parse(await texto(`https://api.bcb.gov.br/dados/serie/bcdata.sgs.${cod}/dados?formato=json&dataInicial=01/01/2018&dataFinal=${br(new Date())}`)); const o = {}; for (const x of j) { const [, m, a] = x.data.split('/'); o[`${a}-${m}`] = +(parseFloat(x.valor) / 100).toFixed(6); } return o; };
+  saida.indices.ipca = await serie(433); saida.indices.cdi = await serie(4391);
+  const u = JSON.parse(await texto('https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados/ultimos/1?formato=json')); saida.indices.selic = parseFloat(u[0].valor) / 100;
+  const k = Object.keys(saida.indices.ipca); if (k.length < 60) throw new Error('série curta');
+  return `ok IPCA até ${k[k.length - 1]}, CDI até ${Object.keys(saida.indices.cdi).pop()}, Selic ${saida.indices.selic}`;
+});
+// Tesouro Direto (Tesouro Transparente): preço e taxa do dia de cada título
+saida.tesouro = [];
+await tenta('tesouro', async () => {
+  const csv = await texto('https://www.tesourotransparente.gov.br/ckan/dataset/df56aa42-484a-4a59-8184-7676580c81e3/resource/796d2059-14e9-44e3-80c9-2d9e30b405c1/download/PrecoTaxaTesouroDireto.csv', 'iso-8859-1');
+  const ls = csv.split(/\r?\n/); const cab = ls[0].split(';'); const iso = t => { const [d, m, a] = t.split('/'); return `${a}-${m}-${d}`; }; const n = t => parseFloat(String(t).replace(/\./g, '').replace(',', '.'));
+  const ix = re => cab.findIndex(c => re.test(c)); const iT = ix(/tipo/i), iV = ix(/vencimento/i), iB = ix(/data base/i), iTx = ix(/taxa venda/i), iTc = ix(/taxa compra/i), iPv = ix(/pu venda/i), iPc = ix(/pu compra/i);
+  if ([iT, iV, iB, iTx, iPv].some(i => i < 0)) throw new Error('colunas: ' + ls[0]);
+  let max = ''; const linhas = []; for (let i = 1; i < ls.length; i++) { const c = ls[i].split(';'); if (c.length < cab.length) continue; const b = iso(c[iB]); if (b > max) max = b; linhas.push([b, c]); }
+  for (const [b, c] of linhas) if (b === max) saida.tesouro.push({ titulo: c[iT], venc: iso(c[iV]), data: b, taxa: +(n(c[iTx]) / 100).toFixed(6), taxaCompra: +(n(c[iTc]) / 100).toFixed(6), pu: n(c[iPv]), puCompra: n(c[iPc]) });
+  if (!saida.tesouro.length) throw new Error('vazio');
+  return `ok ${saida.tesouro.length} títulos em ${max}`;
+});
+// CVM: informe mensal dos FIIs (valor patrimonial da cota, patrimônio, cotistas)
+await tenta('cvmFiis', async () => {
+  const { execSync } = await import('node:child_process');
+  let ano = new Date().getUTCFullYear(), zip;
+  for (const a of [ano, ano - 1]) { const r = await fetch(`https://dados.cvm.gov.br/dados/FII/DOC/INF_MENSAL/DADOS/inf_mensal_fii_${a}.zip`, { headers: UA, signal: AbortSignal.timeout(120000) }); if (r.ok) { zip = Buffer.from(await r.arrayBuffer()); ano = a; break; } }
+  if (!zip) throw new Error('arquivo não encontrado');
+  writeFileSync('/tmp/fii.zip', zip);
+  const ler = parte => { const t = new TextDecoder('iso-8859-1').decode(execSync(`unzip -p /tmp/fii.zip 'inf_mensal_fii_${parte}_${ano}.csv'`, { maxBuffer: 3e8 })); const ls = t.split(/\r?\n/); return { cab: ls[0].split(';'), ls: ls.slice(1).map(l => l.split(';')) }; };
+  const g = ler('geral'), c = ler('complemento');
+  const col = (t, re) => t.cab.findIndex(x => re.test(x));
+  const gC = col(g, /^CNPJ/i), gI = col(g, /ISIN/i), gD = col(g, /Data_Referencia/i);
+  const cC = col(c, /^CNPJ/i), cD = col(c, /Data_Referencia/i), cV = col(c, /Valor_Patrimonial_Cotas/i), cP = col(c, /^Patrimonio_Liquido/i), cN = col(c, /Total_Numero_Cotistas/i), cQ = col(c, /Cotas_Emitidas/i);
+  if ([gC, gI, cC, cD, cV].some(i => i < 0)) throw new Error('colunas geral: ' + g.cab.slice(0, 12).join(',') + ' | compl: ' + c.cab.slice(0, 14).join(','));
+  const tk = new Map(); for (const l of g.ls) { const m = /^BR([A-Z0-9]{4})CTF/.exec(l[gI] || ''); if (m) tk.set(l[gC], m[1] + '11'); }
+  const ult = new Map(); for (const l of c.ls) { const t = tk.get(l[cC]); if (!t) continue; const a = ult.get(t); if (!a || l[cD] >= a[cD]) ult.set(t, l); }
+  let n = 0; for (const [t, l] of ult) { const f = saida.fiis[t]; const vp = parseFloat(l[cV]); if (!f || !(vp > 0)) continue; f.vpCota = +vp.toFixed(4); f.vpData = l[cD]; if (cP >= 0) f.patrimonio = parseFloat(l[cP]) || null; if (cN >= 0) f.cotistas = parseInt(l[cN]) || null; if (cQ >= 0) f.cotas = parseFloat(l[cQ]) || null; n++; }
+  if (!n) throw new Error('nenhum fundo casado; isin exemplo: ' + (g.ls[0] || [])[gI]);
+  return `ok ${n} fundos (${ano})`;
+});
+
 // mantém o último dado bom de cada bloco se a fonte falhar hoje
 if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.json', 'utf8'));
   // fechamento do pregão anterior, para o app calcular a variação do dia
@@ -82,6 +125,7 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
   if (ant.geradoEm && dia(ant.geradoEm) !== dia(saida.geradoEm)) { saida.anterior = { data: dia(ant.geradoEm), precos: {} }; for (const k of ['acoes', 'fiis']) for (const t in ant[k] || {}) saida.anterior.precos[t] = ant[k][t].preco; }
   else if (ant.anterior) saida.anterior = ant.anterior;
   for (const k of ['acoes', 'fiis', 'exterior']) if (!Object.keys(saida[k]).length && ant[k]) { saida[k] = ant[k]; status[k] += ' (mantido o anterior)'; } if (!saida.usdbrl) saida.usdbrl = ant.usdbrl;
+  if (!Object.keys(saida.indices).length && ant.indices) saida.indices = ant.indices; if (!saida.tesouro.length && ant.tesouro) saida.tesouro = ant.tesouro;
   if (!saida.agenda.length && ant.agenda) { saida.agenda = ant.agenda; saida.agendaEm = ant.agendaEm; } }
 writeFileSync('mercado.json', JSON.stringify(saida));
 console.log(JSON.stringify(status, null, 1));
