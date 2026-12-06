@@ -894,6 +894,7 @@ const CACHE = 'dadosCache';
 const porta = html => { document.body.classList.add('porta'); tela.innerHTML = `<section class="card entrada">${html}</section>`; };
 const limpaLocal = () => { try { localStorage.removeItem(CACHE); SYNC.forEach(k => localStorage.removeItem(k)); } catch (_) {} };
 async function nuvem() {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   let cache = null; try { cache = localStorage.getItem(CACHE); } catch (_) {}
   if (cache) { try { iniciar(JSON.parse(cache)); } catch (_) { cache = null; D = null; } }
   if (!cache) porta('<h2>Investimentos</h2><p class="vazio">Carregando…</p>');
