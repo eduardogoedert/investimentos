@@ -166,5 +166,25 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
   if (!Object.keys(saida.indices).length && ant.indices) saida.indices = ant.indices; if (!saida.tesouro.length && ant.tesouro) saida.tesouro = ant.tesouro;
   if (!saida.hist && ant.hist) { saida.hist = ant.hist; saida.histEm = ant.histEm; }
   if (!saida.agenda.length && ant.agenda) { saida.agenda = ant.agenda; saida.agendaEm = ant.agendaEm; } }
+// P/L médio de cada empresa: preço de fim de ano (ajustado por desdobramentos) × nº de ações de hoje ÷ lucro do ano (CVM). Uma vez por semana.
+{ const ant = existsSync('mercado.json') ? JSON.parse(readFileSync('mercado.json', 'utf8')) : {};
+  const idade = ant.plEm ? (Date.now() - new Date(ant.plEm).getTime()) / 864e5 : 99;
+  if (ant.plHist && idade < 7 && !process.env.HIST) { saida.plHist = ant.plHist; saida.plEm = ant.plEm; status.plHist = 'da semana'; }
+  else if (saida.hist) await tenta('plHist', async () => {
+    const ts = Object.keys(saida.hist).filter(t => saida.acoes[t]?.vpa > 0 && saida.acoes[t]?.patrimonio > 0);
+    const out = {}; let ok = 0, falha = 0, i = 0;
+    const um = async t => { try {
+      const r = await fetch(`https://query2.finance.yahoo.com/v8/finance/chart/${t}.SA?range=7y&interval=1mo`, { headers: UA, signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error('HTTP ' + r.status);
+      const res = (await r.json()).chart.result[0], tt = res.timestamp || [], cl = res.indicators.quote[0].close || [];
+      const fim = {}; tt.forEach((x, k) => { if (cl[k] > 0) fim[new Date(x * 1000).getUTCFullYear()] = cl[k]; });
+      const f = saida.acoes[t], acoes = f.patrimonio / f.vpa, h = saida.hist[t], pl = {};
+      for (const a in h.lucro) { const l = h.lucro[a] * 1e6; if (l > 0 && fim[a] > 0) { const v = (fim[a] * acoes) / l; if (v > 0 && v < 80) pl[a] = +v.toFixed(2); } }
+      const vs = Object.values(pl).sort((x, y) => x - y); if (vs.length >= 3) { out[t] = { pl, medio: +(vs.length % 2 ? vs[(vs.length - 1) / 2] : (vs[vs.length / 2 - 1] + vs[vs.length / 2]) / 2).toFixed(2) }; ok++; }
+    } catch (_) { falha++; } };
+    await Promise.all(Array.from({ length: 5 }, async () => { while (i < ts.length) await um(ts[i++]); }));
+    if (ok < 50) throw new Error(`só ${ok} papéis (${falha} falhas de ${ts.length})`);
+    saida.plHist = out; saida.plEm = saida.geradoEm; return `ok ${ok} de ${ts.length}, ${falha} falhas`;
+  });
+  if (!saida.plHist && ant.plHist) { saida.plHist = ant.plHist; saida.plEm = ant.plEm; } }
 writeFileSync('mercado.json', JSON.stringify(saida));
 console.log(JSON.stringify(status, null, 1));
