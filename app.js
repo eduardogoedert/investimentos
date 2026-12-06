@@ -401,12 +401,19 @@ V.ativo = id => {
 };
 
 let periodoRenda = 24;
+let catProv = 'tudo';
 V.proventos = () => {
-  const r = rendaMensal(); const ult = addMes(MES_ATUAL, -1);
+  const KP = { acoes: 'acoes', fiis: 'fiis', exterior: 'eua' }, kp = KP[catProv], CLP = { acoes: 'acao', fiis: 'fii' }[catProv];
+  const daCat = t => catProv === 'tudo' || (CLP ? (D.ativos[t]?.classe === 'fii' ? 'fii' : 'acao') === CLP : false);
+  let r = rendaMensal(); const ult = addMes(MES_ATUAL, -1);
+  if (kp) { r = r.map(x => ({ mes: x.mes, acoes: 0, fiis: 0, eua: 0, receber: 0, [kp]: x[kp], total: x[kp] })); const i0 = r.findIndex(x => x.total > 0); r = i0 < 0 ? [] : r.slice(i0); }
+  // FIIs: esperado por mês = último rendimento por cota × cotas de hoje (estimativa)
+  const esp = catProv === 'tudo' || catProv === 'fiis' ? carteira().itens.filter(i => i.cat === 'fiis' && i.qtd > 0).map(i => { const evs = (D.mercado?.agenda || []).filter(e => e.t === i.id && e.tipo === 'RENDIMENTO' && e.valor > 0).sort((a, b) => (a.com < b.com ? 1 : -1)); const f = D.mercado?.fiis?.[i.id]; const u = evs[0] ? evs[0].valor : f?.dy > 0 ? (f.dy * precoBRL(i.id)) / 12 : 0; return { t: i.id, q: i.qtd, u, v: u * i.qtd, ref: evs[0] ? 'data-com ' + dBR(evs[0].com).slice(0, 5) : 'pela média de 12 meses' }; }).filter(x => x.v > 0).sort((a, b) => b.v - a.v) : [];
+  const espTot = esp.reduce((t, x) => t + x.v, 0);
   const ano = MES_ATUAL.slice(0, 4);
   const noAno = r.filter(x => x.mes.startsWith(ano)).reduce((s, x) => s + x.total, 0);
   const anoAnt = r.filter(x => x.mes.startsWith(String(+ano - 1)) && x.mes.slice(5) <= MES_ATUAL.slice(5)).reduce((s, x) => s + x.total, 0);
-  const receber = D.proventos.filter(p => filtro(p.conta) && p.dataPgto > HOJE).sort((a, b) => (a.dataPgto < b.dataPgto ? -1 : 1));
+  const receber = D.proventos.filter(p => filtro(p.conta) && p.dataPgto > HOJE && daCat(p.ticker)).sort((a, b) => (a.dataPgto < b.dataPgto ? -1 : 1));
   const ini = periodoRenda ? addMes(MES_ATUAL, -periodoRenda + 1) : '0';
   const longo = !periodoRenda || periodoRenda > 24;
   const h12 = serieMedia12(r, ult);
@@ -414,10 +421,11 @@ V.proventos = () => {
   const serie = r.filter(x => x.mes >= ini && x.mes <= MES_ATUAL).map(x => ({ ...x, rot: longo ? (x.mes.endsWith('-01') ? x.mes.slice(0, 4) : '') : mBR(x.mes).slice(0, 3), forca: longo }));
   // ranking por ativo (12m)
   const rk = new Map(); const lim = addMes(MES_ATUAL, -12) + '-31';
-  for (const p of D.proventos) if (filtro(p.conta) && p.dataPgto > lim && p.dataPgto <= HOJE) rk.set(p.ticker, (rk.get(p.ticker) || 0) + p.liquido);
+  for (const p of D.proventos) if (filtro(p.conta) && p.dataPgto > lim && p.dataPgto <= HOJE && daCat(p.ticker)) rk.set(p.ticker, (rk.get(p.ticker) || 0) + p.liquido);
   const rank = [...rk.entries()].sort((a, b) => b[1] - a[1]);
   const anual = new Map(); for (const x of r) { if (x.mes > MES_ATUAL) continue; const a = x.mes.slice(0, 4); anual.set(a, (anual.get(a) || 0) + x.total); }
   tela.innerHTML = `
+  <div class="abas" id="catP" style="margin-bottom:12px">${[['tudo', 'Tudo'], ['acoes', 'Ações'], ['fiis', 'FIIs'], ['exterior', 'Exterior']].map(([k, n]) => `<button data-k="${k}" class="${k === catProv ? 'on' : ''}">${n}</button>`).join('')}</div>
   <div class="duo">
     <div class="destaque"><div class="rot">Em ${ano}</div><div class="v num">${RG(noAno)}</div><div class="s num ${sinal(noAno - anoAnt)}">${anoAnt ? Ps(noAno / anoAnt - 1) + ' sobre ' + (+ano - 1) : '—'}</div></div>
     <div class="destaque"><div class="rot">Média 12 meses</div><div class="v num">${RG(u12 ? u12.valor : 0)}</div><div class="s num ${u12?.a12 ? sinal(u12.valor - u12.a12) : 'mut'}">${u12?.a12 ? Ps(u12.valor / u12.a12 - 1) + ' em 1 ano' : '—'}</div></div>
@@ -428,14 +436,16 @@ V.proventos = () => {
     <h2>Mês a mês</h2>
     <div class="abas" id="per">${[12, 24, 60, 0].map(n => `<button data-n="${n}" class="${n === periodoRenda ? 'on' : ''}">${n === 0 ? 'Tudo' : n === 60 ? '5 anos' : n + ' meses'}</button>`).join('')}</div>
     <div class="fig" id="gR"></div>
-    <div class="leg"><span><i style="background:${COR_RENDA.acoes}"></i>Ações</span><span><i style="background:${COR_RENDA.fiis}"></i>FIIs</span><span><i style="background:${COR_RENDA.eua}"></i>Exterior</span></div>
+    ${kp ? '' : `<div class="leg"><span><i style="background:${COR_RENDA.acoes}"></i>Ações</span><span><i style="background:${COR_RENDA.fiis}"></i>FIIs</span><span><i style="background:${COR_RENDA.eua}"></i>Exterior</span></div>`}
   </section>
   <section class="card"><h2>Por ano</h2><ul class="lista">${[...anual.entries()].reverse().map(([a, v], i, arr) => { const ant = arr[i + 1]?.[1]; return `<li class="fixo"><span class="n">${a}</span><span class="v num">${R(v)}</span><span class="d">${R(v / (a === ano ? +MES_ATUAL.slice(5) : 12))} por mês</span><span class="p num ${ant ? sinal(v - ant) : 'mut'}">${ant && a !== ano ? Ps(v / ant - 1) : ''}</span></li>`; }).join('')}</ul></section>
   </div><div>
-  <section class="card"><h2>A receber <b class="num">${R(receber.reduce((s, p) => s + p.liquido, 0))}</b></h2>${receber.length ? `<ul class="lista">${receber.map(p => `<li data-id="${esc(p.ticker)}"><span class="n">${esc(p.ticker)}</span><span class="v num">${R(p.liquido)}</span><span class="d">${dBR(p.dataPgto)} · ${CONTAS[p.conta]}</span><span class="p mut">${{ dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' }[p.tipo]}${p.auto ? ' · auto' : ''}</span></li>`).join('')}</ul>` : '<p class="vazio">Nada anunciado</p>'}</section>
-  <section class="card"><h2>Por ação <span>12 meses</span></h2><ul class="lista">${rank.map(([t, v]) => `<li data-id="${esc(t)}"><span class="n">📈 ${esc(t)}</span><span class="v num">${R(v)}</span></li>`).join('')}</ul></section>
+  ${esp.length ? `<section class="card"><h2>FIIs esperados por mês <b class="num">${R(espTot)}</b></h2><div class="colh"><span>Último rendimento × cotas</span><span>Estimativa</span></div><ul class="lista">${esp.map(x => `<li data-id="${esc(x.t)}"><span class="n">🏢 ${esc(x.t)}</span><span class="v num">${R(x.v)}</span><span class="d">${fQ.format(x.q)} cotas × ${R(x.u)}</span><span class="p mut">${x.ref}</span></li>`).join('')}</ul></section>` : ''}
+  ${catProv === 'exterior' ? '' : `<section class="card"><h2>A receber <b class="num">${R(receber.reduce((s, p) => s + p.liquido, 0))}</b></h2>${receber.length ? `<ul class="lista">${receber.map(p => `<li data-id="${esc(p.ticker)}"><span class="n">${esc(p.ticker)}</span><span class="v num">${R(p.liquido)}</span><span class="d">${dBR(p.dataPgto)} · ${CONTAS[p.conta]}</span><span class="p mut">${{ dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' }[p.tipo]}${p.auto ? ' · auto' : ''}</span></li>`).join('')}</ul>` : '<p class="vazio">Nada anunciado</p>'}</section>`}
+  ${rank.length ? `<section class="card"><h2>Por ativo <span>12 meses</span></h2><ul class="lista">${rank.map(([t, v]) => `<li data-id="${esc(t)}"><span class="n">${D.ativos[t]?.classe === 'fii' ? '🏢' : '📈'} ${esc(t)}</span><span class="v num">${R(v)}</span></li>`).join('')}</ul></section>` : ''}
   </div></div>`;
-  barras(tela.querySelector('#gR'), serie, ['acoes', 'fiis', 'eua'], resRenda);
+  barras(tela.querySelector('#gR'), serie, kp ? [kp] : ['acoes', 'fiis', 'eua'], kp ? d => [[mBR(d.mes), R(d.total)]] : resRenda);
+  tela.querySelectorAll('#catP button').forEach(b => b.addEventListener('click', () => { catProv = b.dataset.k; V.proventos(); }));
   barras(tela.querySelector('#gP12'), h12.map(x => ({ ...x, rot: x.mes.endsWith('-01') ? x.rot : '', forca: true })), ['valor'], resMedia);
   tela.querySelectorAll('#per button').forEach(b => b.addEventListener('click', () => { periodoRenda = +b.dataset.n; V.proventos(); }));
   tela.querySelectorAll('li[data-id]').forEach(li => li.addEventListener('click', () => (location.hash = 'ativo-' + li.dataset.id)));
