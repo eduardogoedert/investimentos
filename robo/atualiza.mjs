@@ -155,7 +155,7 @@ await tenta('cvmFiis', async () => {
     for (const [cnpj, porAno] of porCnpj) { const ts = tk.get(cnpj); if (!ts) continue; const roe = {}; const lucro = {};
       for (const a in porAno) { const o = porAno[a]; const l = o.llc ?? o.ll, pl = (o.pl || 0) - (o.nc || 0); if (l == null || !(pl > 0)) continue; roe[a] = +(l / pl).toFixed(4); lucro[a] = Math.round(l / 1e6); }
       const vs = Object.values(roe); if (!vs.length) continue; const h = { roe, lucro, roeMedio: +(vs.reduce((x, y) => x + y, 0) / vs.length).toFixed(4) };
-      { const raiz = ts[0].slice(0, 4), pl = {};
+      { const raiz = [...ts][0].slice(0, 4), pl = {};
         for (const a in porAno) { const o = porAno[a], l = o.llc ?? o.ll, P = precoAno[a]; if (!(l > 0) || !P || !(o.on + o.pn > 0)) continue;
           const pOn = P.get(raiz + '3'), pPn = P.get(raiz + '4') ?? P.get(raiz + '5') ?? P.get(raiz + '6'); if (!(pOn > 0) && !(pPn > 0)) continue;
           const v = ((o.on || 0) * (pOn || pPn) + (o.pn || 0) * (pPn || pOn)) / l; if (v > 0 && v < 80) pl[a] = +v.toFixed(2); }
