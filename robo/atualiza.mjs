@@ -42,12 +42,31 @@ await tenta('exterior', async () => { let ok = 0; const erros = new Set();
   }
   if (!ok) throw new Error([...erros].slice(0, 3).join(' | ')); return 'ok ' + ok + (erros.size ? ' (' + [...erros][0] + ')' : ''); });
 
+// proventos anunciados (agenda geral do mercado, não só de uma carteira)
+saida.agenda = [];
+const dbr = s => { const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(String(s ?? '')); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
+const agenda = async (tipo) => {
+  const d = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const j = JSON.parse(await texto(`https://statusinvest.com.br/${tipo}/getearnings?IndiceCode=&Filter=&Start=${d(-45)}&End=${d(120)}`));
+  const vistos = new Set(); let n = 0;
+  for (const lista of [j.dateCom, j.datePayment, j.provisioned]) for (const e of lista || []) {
+    const o = { t: String(e.code || '').toUpperCase(), tipo: e.earningType || e.earningTypeName || '', com: dbr(e.dateCom), pag: dbr(e.paymentDividend), valor: num(e.resultAbsoluteValue) };
+    const ch = [o.t, o.tipo, o.com, o.pag, o.valor].join('|'); if (!o.t || o.valor == null || vistos.has(ch)) continue;
+    vistos.add(ch); saida.agenda.push(o); n++;
+  }
+  if (!n) throw new Error('vazio; chaves: ' + Object.keys(j).join(',') + ' ' + JSON.stringify(j).slice(0, 300));
+  return 'ok ' + n;
+};
+await tenta('agendaAcoes', () => agenda('acao'));
+await tenta('agendaFiis', () => agenda('fii'));
+
 // mantém o último dado bom de cada bloco se a fonte falhar hoje
 if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.json', 'utf8'));
   // fechamento do pregão anterior, para o app calcular a variação do dia
   const dia = iso => new Date(new Date(iso).getTime() - 3 * 3600e3).toISOString().slice(0, 10);
   if (ant.geradoEm && dia(ant.geradoEm) !== dia(saida.geradoEm)) { saida.anterior = { data: dia(ant.geradoEm), precos: {} }; for (const k of ['acoes', 'fiis']) for (const t in ant[k] || {}) saida.anterior.precos[t] = ant[k][t].preco; }
   else if (ant.anterior) saida.anterior = ant.anterior;
-  for (const k of ['acoes', 'fiis', 'exterior']) if (!Object.keys(saida[k]).length && ant[k]) { saida[k] = ant[k]; status[k] += ' (mantido o anterior)'; } if (!saida.usdbrl) saida.usdbrl = ant.usdbrl; }
+  for (const k of ['acoes', 'fiis', 'exterior']) if (!Object.keys(saida[k]).length && ant[k]) { saida[k] = ant[k]; status[k] += ' (mantido o anterior)'; } if (!saida.usdbrl) saida.usdbrl = ant.usdbrl;
+  if (!saida.agenda.length && ant.agenda) saida.agenda = ant.agenda; }
 writeFileSync('mercado.json', JSON.stringify(saida));
 console.log(JSON.stringify(status, null, 1));
