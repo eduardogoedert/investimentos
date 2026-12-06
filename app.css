@@ -311,3 +311,16 @@ dialog.sai::backdrop{animation:bgOut .18s ease-in forwards}
 .heroi .cotbox b{color:#fff}
 .heroi .cotbox .rot,.heroi .cotbox .q{color:rgba(255,255,255,.72)}
 .heroi .pil.pos{background:#d9f5e3;color:#0b6b34}.heroi .pil.neg{background:#fde0dd;color:#a3231c}
+
+/* alocação: cor da barra diz a situação; faixa alvo sombreada e traço no ideal */
+.aloc .trilho{height:11px}
+.aloc .trilho em{top:0;bottom:0;border:0;border-radius:3px;background:color-mix(in srgb,var(--ink) 16%,transparent)}
+.aloc .trilho i{opacity:.92}
+.aloc .trilho i.ok,.aloc+.leg i.ok{background:light-dark(#1f9d55,#4fd08a)}
+.aloc .trilho i.baixo,.aloc+.leg i.baixo{background:light-dark(#e0a100,#f2c14e)}
+.aloc .trilho i.alto,.aloc+.leg i.alto{background:light-dark(#d23b30,#ff8177)}
+.aloc .trilho u{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--ink);border-radius:2px}
+.aloc .l b.ok{color:light-dark(#157a41,#4fd08a)}.aloc .l b.baixo{color:light-dark(#9a6f00,#f2c14e)}.aloc .l b.alto{color:light-dark(#b3261e,#ff8177)}
+.aloc+.leg{flex-wrap:wrap;gap:6px 12px}
+.aloc+.leg u{display:inline-block;width:2px;height:12px;background:var(--ink);margin-right:6px;vertical-align:-2px;border-radius:2px}
+.aloc .trilho em{z-index:1;background:color-mix(in srgb,var(--ink) 22%,transparent)}.aloc .trilho u{z-index:2}

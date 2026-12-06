@@ -285,8 +285,10 @@ V.inicio = () => {
   </div><div>
     <section class="card">
       <h2>Alocação <button class="mini" id="edAl">Editar faixas</button></h2>
-      <div class="aloc">${al.map(([k, a]) => { const v = c.cats[k]?.valor || 0, f = v / base, [mi, , ma] = alvo[a]; const fora = f < mi - 1e-9 || f > ma + 1e-9;
-        return `<div><div class="l"><span>${CAT[k].emoji} ${CAT[k].nome}</span><span class="num">${fora ? `<span class="chip">${f < mi ? 'abaixo' : 'acima'}</span> ` : ''}<b>${P(f)}</b> <span class="mut">alvo ${P0(mi)} a ${P0(ma)}</span></span></div><div class="trilho"><em style="left:${mi * 100}%;width:${Math.max(0.6, (ma - mi) * 100)}%"></em><i data-w="${Math.min(100, f * 100)}"></i></div></div>`; }).join('')}</div>
+      <div class="aloc">${(() => { const esc0 = Math.min(1, 1.12 * Math.max(...al.map(([k, a]) => Math.max(alvo[a][2], (c.cats[k]?.valor || 0) / base)))) || 1; const pc = x => Math.min(100, x / esc0 * 100);
+        return al.map(([k, a]) => { const v = c.cats[k]?.valor || 0, f = v / base, [mi, id, ma] = alvo[a]; const st = f < mi - 1e-9 ? 'baixo' : f > ma + 1e-9 ? 'alto' : 'ok';
+        return `<div><div class="l"><span>${CAT[k].emoji} ${CAT[k].nome}</span><span class="num"><b class="${st}">${P(f)}</b> <span class="mut">alvo ${P0(mi)} a ${P0(ma)}</span></span></div><div class="trilho"><em style="left:${pc(mi)}%;width:${Math.max(0.6, pc(ma) - pc(mi))}%"></em><i class="${st}" data-w="${pc(f)}"></i><u style="left:${pc(id)}%"></u></div></div>`; }).join(''); })()}</div>
+      <div class="leg"><span><i class="ok"></i>Na faixa</span><span><i class="baixo"></i>Abaixo</span><span><i class="alto"></i>Acima</span><span><u></u>Ideal</span></div>
     </section>
     <section class="card">
       <h2>Por categoria</h2>
