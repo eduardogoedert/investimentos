@@ -228,6 +228,23 @@ function linha(el, dados, resumo) {
 const resRenda = d => [[mBR(d.mes), R(d.total)], ['Ações', N(d.acoes)], ['FIIs', N(d.fiis)], d.receber ? ['A receber', N(d.receber)] : ['Exterior', N(d.eua)]];
 const resEvo = (d, a) => { if (d.hoje && a) { const g = d.valor - a.valor; return [['Hoje', R(d.valor)], ['Desde ' + mBR(a.mes), `<span class="${sinal(g)}">${g > 0 ? '+' : g < 0 ? '−' : ''}${N(Math.abs(g))}</span>`], ['Variação', `<span class="${sinal(g)}">${Ps(g / a.valor)}</span>`]]; } const g = a ? d.valor - a.valor - d.aporte : null; return [[mBR(d.mes), R(d.valor)], [d.aporte < 0 ? 'Resgate' : 'Aporte', N(Math.abs(d.aporte))], ['Resultado', g == null ? '—' : `<span class="${sinal(g)}">${g > 0 ? '+' : g < 0 ? '−' : ''}${N(Math.abs(g))}</span>`]]; };
 
+const PALETA = ['#2f7de1', '#00b89c', '#b146c2', '#e0a100', '#e5484d', '#7cb518', '#9a6b3f', '#3bb0c9', '#f2777a', '#8f5bd6', '#5b6b8c', '#9aa59d'];
+function rosca(el, itens) {
+  let its = itens.filter(i => i.valor > 0).sort((a, b) => b.valor - a.valor);
+  const nItens = its.length;
+  if (its.length > 11) { const resto = its.slice(10); its = [...its.slice(0, 10), { nome: `Demais (${resto.length})`, valor: resto.reduce((t, i) => t + i.valor, 0) }]; }
+  const total = its.reduce((t, i) => t + i.valor, 0) || 1; let ac = 0, sel = -1;
+  const arcos = its.map((i, k) => { const p = (i.valor / total) * 100, o = ac; ac += p; return `<circle class="fatia" data-k="${k}" cx="21" cy="21" r="15.915" fill="none" style="stroke:${PALETA[k % PALETA.length]};stroke-width:6.5;stroke-linecap:butt" stroke-dasharray="${Math.max(0, p - 0.6)} ${100 - Math.max(0, p - 0.6)}" stroke-dashoffset="${25 - o}"/>`; }).join('');
+  el.innerHTML = `<div class="rosca-g"><svg viewBox="0 0 42 42" role="img" class="${jaAnimou.has(el.id) ? '' : 'anim'}">${arcos}</svg><div class="rosca-c"><small></small><b class="num"></b><span class="num"></span></div></div>
+    <ul class="rosca-l">${its.map((i, k) => `<li data-k="${k}"><i style="background:${PALETA[k % PALETA.length]}"></i><span>${esc(i.nome)}</span><b class="num">${P(i.valor / total)}</b></li>`).join('')}</ul>`;
+  jaAnimou.add(el.id);
+  const c = el.querySelector('.rosca-c');
+  const mostra = () => { const i = its[sel]; c.children[0].textContent = i ? i.nome : 'Total'; c.children[1].textContent = i ? P(i.valor / total) : 'R$ ' + curto(Math.round(total)); c.children[2].textContent = i ? R(i.valor) : nItens + (nItens === 1 ? ' item' : ' itens');
+    el.querySelectorAll('[data-k]').forEach(x => x.classList.toggle('apaga', sel >= 0 && +x.dataset.k !== sel)); };
+  el.querySelectorAll('[data-k]').forEach(x => x.addEventListener('click', () => { sel = sel === +x.dataset.k ? -1 : +x.dataset.k; mostra(); }));
+  mostra();
+}
+
 // ---------- telas ----------
 const V = {};
 let modoRenda = 'mes'; try { modoRenda = localStorage.getItem('modoRenda') === 'media' ? 'media' : 'mes'; } catch (_) {}
@@ -295,13 +312,19 @@ V.inicio = () => {
 
 let catSel = 'geral';
 const abertas = new Set();
+let modoComp = 'ativos';
 const GRUPOS = [['acoes', 'Ações', '📈', ['acoes']], ['fiis', 'FIIs', '🏢', ['fiis']], ['rf', 'Renda fixa', '🏦', ['rf']], ['exterior', 'Exterior', '🌎', ['exterior']], ['outros', 'Outros', '🗂️', ['caixa', 'poupanca', 'emprestimos']]];
 V.carteira = () => {
   const c = carteira();
   const gs = GRUPOS.map(([id, nome, e, ks]) => ({ id, nome, e, ks: ks.filter(k => c.cats[k]), valor: ks.reduce((t, k) => t + (c.cats[k]?.valor || 0), 0) })).filter(g => g.ks.length);
   if (catSel !== 'geral' && !gs.some(g => g.id === catSel)) catSel = 'geral';
   const mostra = catSel === 'geral' ? ORDEM : gs.find(g => g.id === catSel).ks;
-  tela.innerHTML = `<div class="chips" id="chips"><button data-g="geral" class="${catSel === 'geral' ? 'on' : ''}"><small>Resumo</small><b>Geral</b></button>${gs.map(g => `<button data-g="${g.id}" class="${g.id === catSel ? 'on' : ''}"><small>${g.e} ${g.nome}</small><b class="num">${curto(g.valor)}</b></button>`).join('')}</div>` +
+  const grupoSel = gs.find(g => g.id === catSel); const temSeg = ['acoes', 'fiis', 'rf', 'exterior'].includes(catSel);
+  const compItens = (() => { if (!grupoSel) return ['acoes', 'fiis', 'rf', 'exterior', 'caixa'].filter(k => c.cats[k]).map(k => ({ nome: CAT[k].nome, valor: c.cats[k].valor }));
+    const its = grupoSel.ks.flatMap(k => c.cats[k].itens); if (!temSeg || modoComp === 'ativos') return its.map(i => ({ nome: i.nome, valor: i.valor }));
+    const m = new Map(); for (const i of its) { const s = (i.rf ? (i.rf.indexador === 'SELIC' ? 'Selic' : i.rf.indexador === 'PRE' ? 'Prefixado' : i.rf.indexador + ' +') : i.desc) || 'Sem segmento'; m.set(s, (m.get(s) || 0) + i.valor); } return [...m].map(([nome, valor]) => ({ nome, valor })); })();
+  const comp = `<section class="card"><h2>Composição</h2>${temSeg ? `<div class="abas" id="modoC"><button data-m="ativos" class="${modoComp === 'ativos' ? 'on' : ''}">${catSel === 'rf' ? 'Títulos' : 'Ativos'}</button><button data-m="seg" class="${modoComp === 'seg' ? 'on' : ''}">${catSel === 'rf' ? 'Indexador' : 'Segmento'}</button></div>` : ''}<div class="rosca" id="gComp-${catSel}-${modoComp}"></div></section>`;
+  tela.innerHTML = `<div class="chips" id="chips"><button data-g="geral" class="${catSel === 'geral' ? 'on' : ''}"><small>Resumo</small><b>Geral</b></button>${gs.map(g => `<button data-g="${g.id}" class="${g.id === catSel ? 'on' : ''}"><small>${g.e} ${g.nome}</small><b class="num">${curto(g.valor)}</b></button>`).join('')}</div>` + `<div class="colunas"><div>${comp}</div><div>` +
   mostra.filter(k => c.cats[k]).map(k => { const x = c.cats[k];
     const geral = catSel === 'geral', fechado = geral && !abertas.has(k);
     return `<section class="card${fechado ? ' fechado' : ''}"><div class="grupo${geral ? ' dobra' : ''}" data-k="${k}"${geral ? ` role="button" aria-expanded="${!fechado}"` : ''}><span class="t"><span>${CAT[k].emoji}</span>${CAT[k].nome}</span><span class="num"><b>${R(x.valor)}</b>${['poupanca', 'emprestimos'].includes(k) ? '' : ` <span class="mut">${P(x.valor / (c.investido || 1))}</span>`}${geral ? '<i class="seta">▾</i>' : ''}</span></div>
@@ -311,7 +334,9 @@ V.carteira = () => {
       const det = k === 'exterior' ? `${fQ.format(it.qtd)} · ${fUSD.format(it.valorUSD)}` : it.qtd != null ? `${fQ.format(it.qtd)} · PM ${R(it.custo / it.qtd)}` : it.desc;
       const multi = conta === 'tudo' && Object.keys(it.contas).length > 1 ? ' · 2 contas' : '';
       const cot = it.qtd == null ? '' : k === 'exterior' ? fUSD.format(D.cotacoes.usd[it.id] || 0) : R(precoBRL(it.id));
-      return `<li data-id="${esc(it.id)}"><span class="n">${esc(it.nome)}${cot ? ` <span class="cot num">${cot}${varDia(it.id)}</span>` : ''}</span><span class="v num">${R(it.valor)}</span><span class="d">${esc(det)}${multi}</span><span class="p num ${v == null ? 'mut' : sinal(v)}">${v == null ? '' : Ps(v)}</span></li>`; }).join('')}</ul></section>`; }).join('') + `<p class="nota">Cotações de ${DCOT()}${D.cotacoes.aoVivo ? '' : ' · planilha'}</p>`;
+      return `<li data-id="${esc(it.id)}"><span class="n">${esc(it.nome)}${cot ? ` <span class="cot num">${cot}${varDia(it.id)}</span>` : ''}</span><span class="v num">${R(it.valor)}</span><span class="d">${esc(det)}${multi}</span><span class="p num ${v == null ? 'mut' : sinal(v)}">${v == null ? '' : Ps(v)}</span></li>`; }).join('')}</ul></section>`; }).join('') + `<p class="nota">Cotações de ${DCOT()}${D.cotacoes.aoVivo ? '' : ' · planilha'}</p></div></div>`;
+  rosca(tela.querySelector('.rosca'), compItens);
+  tela.querySelectorAll('#modoC button').forEach(b => b.addEventListener('click', () => { modoComp = b.dataset.m; const y = scrollY; V.carteira(); scrollTo(0, y); }));
   tela.querySelectorAll('.dobra').forEach(g => g.addEventListener('click', () => { const k = g.dataset.k; abertas.has(k) ? abertas.delete(k) : abertas.add(k); const sec = g.parentNode; sec.classList.toggle('fechado', !abertas.has(k)); g.setAttribute('aria-expanded', abertas.has(k)); }));
   tela.querySelectorAll('#chips button').forEach(b => b.addEventListener('click', () => { catSel = b.dataset.g; V.carteira(); }));
   tela.querySelectorAll('li[data-id]').forEach(li => li.addEventListener('click', () => (location.hash = 'ativo-' + li.dataset.id)));
