@@ -336,7 +336,7 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
 // histórico de cotações (cothist.json), uma vez por dia: fechamento diário dos últimos 13 meses e de fim de mês dos últimos 5 anos,
 // para a lista geral de papéis negociados (B3 COTAHIST mensal) e a lista genérica do exterior (Nasdaq). Desdobramentos e grupamentos são detectados pelo salto redondo de um dia para o outro.
 { const antC = existsSync('cothist.json') ? JSON.parse(readFileSync('cothist.json', 'utf8')) : null; const hojeC = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
-  if (antC?.v === 1 && antC.feito === hojeC && !process.env.COTHIST) status.cotHist = 'do dia';
+  if (antC?.v === 1 && antC.feito === hojeC && antC.diasOk && !process.env.COTHIST) status.cotHist = 'do dia';
   else await tenta('cotHist', async () => {
     const { execSync } = await import('node:child_process');
     const quer = new Set([...Object.entries(saida.acoes).filter(([, a]) => a.liq2m >= 5e5 || a.pl === undefined).map(([t]) => t), ...Object.entries(saida.fiis).filter(([, f]) => f.liquidez >= 1e5).map(([t]) => t)]);
