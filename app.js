@@ -1170,18 +1170,21 @@ function hPartes(e) {
 // o texto é recalculado das operações a cada exibição; só títulos fixados pela própria ação usam o texto salvo
 function hTexto(e) {
   const ps = hPartes(e); const tipos = new Set(ps.map(p => p.k));
-  if (e.tf) return { t: e.tf, d: e.df || '', tipos };
+  const pri = [...ps].sort((a, b) => a.pr - b.pr)[0];
+  if (e.tf) return { k: pri?.k, t: e.tf, d: e.df || '', tipos };
   if (!ps.length) return { t: 'Alteração', d: '', tipos };
-  const pri = [...ps].sort((a, b) => a.pr - b.pr)[0], iguais = ps.every(p => p.t === pri.t);
-  return { t: ps.length === 1 ? pri.t : iguais ? `${pri.t} ×${ps.length}` : `${pri.t} +${ps.length - 1} ${ps.length === 2 ? 'alteração' : 'alterações'}`, d: pri.d, tipos };
+  const iguais = ps.every(p => p.t === pri.t);
+  return { k: pri.k, t: ps.length === 1 ? pri.t : iguais ? `${pri.t} ×${ps.length}` : `${pri.t} +${ps.length - 1} ${ps.length === 2 ? 'alteração' : 'alterações'}`, d: pri.d, tipos };
 }
-const hCor = q => (['#1f3d5c', '#b0562b', '#2a7a5e', '#7a3fa0'][[...String(q)].reduce((a, c) => a + c.charCodeAt(0), 0) % 4]);
+const hCor = q => (['var(--navy2)', '#b0702a'][[...String(q)].reduce((a, c) => a + c.charCodeAt(0), 0) % 2]);
+const H_EMOJI = { cv: '📈', ap: '💰', pv: '💵', rf: '🏦', ct: '💼', mt: '🏆', aj: '⚙️' };
 const hQuando = ts => { const d = new Date(ts), z = n => String(n).padStart(2, '0'); return `${z(d.getDate())}/${z(d.getMonth() + 1)} ${z(d.getHours())}:${z(d.getMinutes())}`; };
 let hFiltro = 'tudo';
 V.historico = () => {
   const todos = hLista(), L = todos.map(e => ({ e, x: hTexto(e) })).filter(o => hFiltro === 'tudo' || o.x.tipos.has(hFiltro));
-  tela.innerHTML = `<section class="card hist"><div class="cabh"><button class="voltar" id="volta">‹ Voltar</button><h2>Histórico</h2><select id="fH" class="${hFiltro !== 'tudo' ? 'on' : ''}" aria-label="Filtro">${H_TIPOS.map(([k, n]) => `<option value="${k}" ${k === hFiltro ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-    ${L.length ? `<ul class="hl">${L.map(({ e, x }) => `<li data-h="${esc(e.id)}" class="${e.rev ? 'rev' : ''}" tabindex="0"><div class="e"><b>${esc(x.t)}</b><span>${esc(x.d) || '&nbsp;'}</span></div><div class="q"><b style="color:${hCor(e.q)}">${esc(e.q || '')}</b><span>${e.rev ? 'revertida · ' : ''}${hQuando(e.ts)}</span></div></li>`).join('')}</ul>` : `<p class="vazio">${todos.length ? 'Nada neste filtro' : 'Nenhuma alteração ainda'}</p>`}</section>`;
+  tela.innerHTML = `<div class="cab"><button class="voltar" id="volta">‹ Voltar</button></div>
+  <section class="card hist"><h2>Histórico <span>${todos.length ? (L.length === 1 ? '1 alteração' : L.length + ' alterações') : ''}</span><select id="fH" class="mini${hFiltro !== 'tudo' ? ' on' : ''}" aria-label="Filtro">${H_TIPOS.map(([k, n]) => `<option value="${k}" ${k === hFiltro ? 'selected' : ''}>${n}</option>`).join('')}</select></h2>
+    ${L.length ? `<ul class="lista">${L.map(({ e, x }) => `<li data-h="${esc(e.id)}" class="${e.rev ? 'rev' : ''}" tabindex="0"><span class="n">${H_EMOJI[x.k] || '⚙️'} ${esc(x.t)}</span><span class="v" style="color:${hCor(e.q)}">${esc(e.q || '')}</span><span class="d">${esc(x.d) || '&nbsp;'}</span><span class="p num mut">${e.rev ? 'revertida · ' : ''}${hQuando(e.ts)}</span></li>`).join('')}</ul>` : `<p class="vazio">${todos.length ? 'Nada neste filtro' : 'Nenhuma alteração ainda'}</p>`}</section>`;
   tela.querySelector('#volta').onclick = () => (history.length > 1 ? history.back() : (location.hash = 'inicio'));
   tela.querySelector('#fH').onchange = ev => { hFiltro = ev.target.value; V.historico(); };
   tela.querySelectorAll('[data-h]').forEach(li => li.addEventListener('click', () => abrirHist(li.dataset.h)));
