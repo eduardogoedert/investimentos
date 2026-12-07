@@ -183,14 +183,20 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
   // exterior: dividendos anunciados da mesma lista genérica (Nasdaq), em dólar por ação, uma vez por dia; data-com = véspera da data ex
   { const hojeX = dia(saida.geradoEm), antX = (ant.agenda || []).filter(e => e.usd); saida.agenda = saida.agenda.filter(e => !e.usd);
     if (ant.agendaExtEm === hojeX && antX.length && existsSync('exthist.json') && JSON.parse(readFileSync('exthist.json', 'utf8')).ativos?.VT && !process.env.AGENDA) { saida.agenda.push(...antX); saida.agendaExtEm = hojeX; status.agendaExt = 'do dia (' + antX.length + ')'; }
-    else { const novos = [], histX = {}; let extOk = 0, erroX = ''; const corteX = new Date(Date.now() - 75 * 864e5).toISOString().slice(0, 10);
+    else { const novos = [], histX = {}; let extOk = 0, erroX = '', nSA = 0, erroSA = '', amSA = ''; const corteX = new Date(Date.now() - 75 * 864e5).toISOString().slice(0, 10);
       const mdy = x => { const m = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(x || ''); return m ? `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : null; };
       for (const t of EXT) { try { const j = JSON.parse(await texto(`https://api.nasdaq.com/api/quote/${t.replace('-', '.')}/dividends?assetclass=${ETFS.has(t) ? 'etf' : 'stocks'}`));
-        if (['VT', 'O', 'VLUE'].includes(t)) status['amostra' + t] = JSON.stringify(j).slice(0, 700);
         for (const r of j.data?.dividends?.rows || []) { const ex = mdy(r.exOrEffDate), v = usd(r.amount); if (!ex || !(v > 0) || !/cash/i.test(r.type || 'cash')) continue; const d = new Date(ex + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); const com = d.toISOString().slice(0, 10); if (com >= '2018-01-01') (histX[t.replace('-', '.')] ||= []).push([com, mdy(r.paymentDate), v]); if (com < corteX) continue;
           novos.push({ t: t.replace('-', '.'), tipo: 'DIVIDENDO', com, pag: mdy(r.paymentDate), valor: v, usd: true }); }
-        extOk++; } catch (e) { erroX = e.message.slice(0, 60); } }
-      if (extOk) { for (const k in histX) histX[k].sort((a, b) => (a[0] < b[0] ? -1 : 1)); if (extOk > EXT.length / 2) writeFileSync('exthist.json', JSON.stringify({ em: saida.geradoEm, fonte: 'api.nasdaq.com dividends (bruto, em dólar por ação)', ativos: histX })); saida.agenda.push(...novos); saida.agendaExtEm = hojeX; status.agendaExt = `ok ${novos.length} eventos de ${extOk} ativos; ${JSON.stringify(novos.slice(0, 2))}`; }
+        extOk++; } catch (e) { erroX = e.message.slice(0, 60); }
+        // a Nasdaq só tem histórico de papéis listados nela; para os demais (NYSE), a tabela pública do stockanalysis.com
+        const tk = t.replace('-', '.'); if (!histX[tk]) { try { const html = await texto(`https://stockanalysis.com/${ETFS.has(t) ? 'etf' : 'stocks'}/${t.toLowerCase().replace('-', '.')}/dividend/`);
+          const MES3 = { Jan: '01', Feb: '02', Mar: '03', Apr: '04', May: '05', Jun: '06', Jul: '07', Aug: '08', Sep: '09', Oct: '10', Nov: '11', Dec: '12' }, dt = x => { const m = /([A-Z][a-z]{2}) (\d{1,2}), (\d{4})/.exec(x || ''); return m && MES3[m[1]] ? `${m[3]}-${MES3[m[1]]}-${m[2].padStart(2, '0')}` : null; };
+          for (const tr of html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)) { const cs = [...tr[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(c => c[1].replace(/<[^>]+>/g, '').trim()); if (cs.length < 3) continue; const ds = cs.map(dt).filter(Boolean), v = usd((cs.find(c => /^\$\s*\d/.test(c)) || '')); if (!ds.length || !(v > 0)) continue;
+            const ex = ds[0], pag = ds.length > 1 ? ds[ds.length - 1] : null, d = new Date(ex + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); const com = d.toISOString().slice(0, 10);
+            if (com >= '2018-01-01') (histX[tk] ||= []).push([com, pag, v]); if (com >= corteX) novos.push({ t: tk, tipo: 'DIVIDENDO', com, pag, valor: v, usd: true }); }
+          if (histX[tk]) nSA++; else if (!amSA) amSA = t + ': ' + html.replace(/\s+/g, ' ').slice(0, 200); } catch (e) { erroSA = t + ' ' + e.message.slice(0, 60); } } }
+      if (extOk) { for (const k in histX) histX[k].sort((a, b) => (a[0] < b[0] ? -1 : 1)); if (extOk > EXT.length / 2) writeFileSync('exthist.json', JSON.stringify({ em: saida.geradoEm, fonte: 'api.nasdaq.com dividends (bruto, em dólar por ação)', ativos: histX })); saida.agenda.push(...novos); saida.agendaExtEm = hojeX; status.agendaExt = `ok ${novos.length} eventos de ${extOk} ativos; histórico de ${Object.keys(histX).length} (${nSA} pelo stockanalysis${erroSA ? ', erro ' + erroSA : ''}${amSA ? ', sem tabela ' + amSA : ''}); VT ${JSON.stringify((histX.VT || []).slice(-2))}`; }
       else { saida.agenda.push(...antX); saida.agendaExtEm = ant.agendaExtEm; status.agendaExt = 'falhou: ' + erroX; } } }
   // eventos societários (desdobramento, grupamento, bonificação) do mercado inteiro; o app só propõe os que tocam a carteira de quem o abre
   const corteEv = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
