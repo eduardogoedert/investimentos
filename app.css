@@ -34,7 +34,10 @@ padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-right)) 0 max(16px
 .marca{display:flex;align-items:center;gap:9px;height:40px}
 .marca svg{width:22px;height:22px;stroke:none;flex:none}
 .marca b{font:600 16px "Sora",var(--fb);letter-spacing:-.01em}
-.marca small{font-size:9px;letter-spacing:.3em;text-transform:uppercase;opacity:.7;margin-left:auto}
+.marca svg{width:26px;height:26px;filter:drop-shadow(0 1px 2px rgb(0 0 0 / .25))}
+.marca small{font-size:9px;letter-spacing:.22em;text-transform:uppercase;opacity:.6;margin-left:-2px;align-self:center;padding-top:3px}
+.atu{margin-left:auto;display:grid;gap:1px;text-align:right;font-size:9.5px;line-height:1.25;color:#fff;opacity:.62;text-decoration:none;white-space:nowrap;position:relative;z-index:1}
+.atu span{font-variant-numeric:tabular-nums}.atu i{font-style:normal;opacity:.75;margin-right:4px}
 .ctl{display:flex;align-items:center;gap:10px;padding:0 0 10px;position:relative;z-index:1}
 .seletor{position:relative;display:flex;background:rgb(255 255 255 / .13);border-radius:10px;padding:3px;flex:1;max-width:440px}
 .seletor::before{content:"";position:absolute;top:3px;bottom:3px;left:0;width:var(--w,0);transform:translateX(var(--x,0));background:#fff;border-radius:8px;transition:transform .22s var(--E),width .22s var(--E)}
@@ -185,7 +188,7 @@ dialog.sai::backdrop{animation:bgOut .18s ease-in forwards}
 @media(min-width:900px){
   body{padding-bottom:0}
   .topo{top:0;height:56px;display:flex;align-items:center;gap:22px;padding-block:0}
-  .marca{height:auto}.marca small{display:none}
+  .marca{height:auto}.marca small{display:none}.atu{margin-left:10px;text-align:left}
   .ctl{flex:1;padding:0;justify-content:space-between}
   .menu{position:sticky;top:56px;bottom:auto;border-top:0;border-bottom:1px solid var(--linha);box-shadow:0 6px 16px rgb(0 0 0 / .05)}
   .menu-in{padding:0 16px}

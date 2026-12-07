@@ -47,7 +47,7 @@ function histFecha() {
     if (ops.length > 400) e.par = true; if (fixo) { e.tf = fixo.t; e.df = fixo.d; }
     let l = [e, ...hLista()].slice(0, 50), txt = JSON.stringify(l);
     while (txt.length > 250000 && l.length > 1) { l.pop(); txt = JSON.stringify(l); }
-    LS.setItem('hist', txt);
+    LS.setItem('hist', txt); try { atuTopo(); } catch (_) {}
     if (D && location.hash === '#historico' && !dlg.open) mostrar();
     return e.id;
   } catch (_) { return null; }
@@ -82,6 +82,10 @@ const RG = v => { const t = R(v), i = t.lastIndexOf(','); return i < 0 ? t : `${
 const fCam = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 4, maximumFractionDigits: 4 });
 const P = v => (isFinite(v) ? fP.format(v) : '—');
 const Ps = v => (isFinite(v) ? (v > 0 ? '+' : v < 0 ? '−' : '') + fP.format(Math.abs(v)) : '—');
+// cabeçalho: quando os dados automáticos foram atualizados e quando alguém mexeu por último
+function atuTopo() { const el = document.getElementById('atu'); if (!el || !D) return; const dh = t => { const x = new Date(t); if (isNaN(x)) return ''; const p = n => String(n).padStart(2, '0'); return `${p(x.getDate())}/${p(x.getMonth() + 1)} ${p(x.getHours())}:${p(x.getMinutes())}`; };
+  const a = D.mercado?.geradoEm ? dh(D.mercado.geradoEm) : '', u = hLista().find(e => e.ts), m = u ? dh(u.ts) : '';
+  el.innerHTML = (a ? `<span><i>Dados</i>${a}</span>` : '') + (m ? `<span><i>Edição</i>${m}</span>` : ''); }
 const DCOT = () => { const d = D.cotacoes.data; if (d && d.length > 10) { const x = new Date(d); return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')} às ${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`; } return dBR(d || D.geradoEm).slice(0, 5); };
 const varDia = t => { const v = D.cotacoes.var?.[t]; return v == null || !isFinite(v) ? '' : ` <span class="pil ${sinal(v) || 'zero'}">${Ps(v)}</span>`; };
 // variação do dia no estilo de home broker: seta, diferença em valor e percentual
@@ -1726,7 +1730,7 @@ function mostrar() {
   const h = location.hash.slice(1) || 'inicio';
   const [v0, ...rest] = h.split('-'); const id = rest.join('-'); const v = V[v0] ? v0 : 'inicio';
   menu.querySelectorAll('a').forEach(a => a.classList.toggle('on', a.dataset.v === (v === 'ativo' ? 'carteira' : v === 'indicador' ? 'analise' : v)));
-  marca();
+  marca(); atuTopo();
   if (v === 'indicador') V.indicador(id.toUpperCase());
   else if (v === 'ativo') V.ativo(id.toUpperCase().startsWith('RF') || id.toUpperCase().startsWith('OU') ? id.toLowerCase() : id.toUpperCase());
   else V[v](v === 'metas' ? id : undefined);
