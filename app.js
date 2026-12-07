@@ -1296,6 +1296,7 @@ function hPartes(e) {
       else if (em === 'proventos') out.push({ pr: 2, k: 'pv', t: `Provento ${fim('o')}`, d: [x.ticker, fBRL.format(x.liquido || 0), CONTAS[x.conta], x.dataPgto ? dBR(x.dataPgto) : ''].filter(Boolean).join(' · ') });
       else if (em === 'rendaFixa') out.push({ pr: 1, k: 'rf', t: `Aplicação ${fim('a')}`, d: [x.nome || x.tipo, fBRL.format(x.aporte || 0), CONTAS[x.conta]].filter(Boolean).join(' · ') });
       else if (em === 'outros') out.push({ pr: 4, k: 'ct', t: `Item ${cria ? 'criado' : 'excluído'}`, d: [x.nome, fBRL.format(x.valor || 0), CONTAS[x.conta]].filter(Boolean).join(' · ') });
+      else if (em === 'corrProv') { const [t, c] = String(x.k || '').split('|'); out.push({ pr: 3, k: 'pv', t: cria ? 'Provento corrigido' : 'Correção desfeita', d: [t, CONTAS[c], x.del ? 'linha repetida' : x.set?.conta ? 'conta' : 'valor'].filter(Boolean).join(' · ') }); }
       else if (em === 'ignorados') { const [t, c, tp] = String(x.k || '').split('|'); out.push({ pr: 5, k: 'aj', t: cria ? 'Evento ignorado' : 'Evento reaberto', d: [EV_NOME[tp] || tp, t, CONTAS[c]].filter(Boolean).join(' · ') }); }
       else out.push({ pr: 5, k: 'aj', t: `Registro ${cria ? 'criado' : 'excluído'}`, d: em || '' });
       continue; }
@@ -1389,7 +1390,30 @@ function fiiEstMes() { if (FIIVC.has('est')) return FIIVC.get('est'); const ag =
   for (const p of posicoes(HOJE)) { if (!(p.qtd > 0) || D.ativos[p.ticker]?.classe !== 'fii' || ja.has(p.ticker) || temMesFII(MES_ATUAL, p.conta)) continue; const ev = ag.filter(e => e.t === p.ticker && e.tipo === 'RENDIMENTO' && e.valor > 0).sort((a, b) => (a.com < b.com ? 1 : -1))[0], m = D.mercado?.fiis?.[p.ticker], u = ev ? ev.valor : m?.dy > 0 ? m.dy * precoBRL(p.ticker) / 12 : 0; if (u > 0) l.push({ t: p.ticker, conta: p.conta, v: u * p.qtd }); }
   FIIVC.set('est', l); return l; }
 const temMesFII = (mes, conta) => D.rendimentosFII.some(f => f.mes === mes && f.conta === conta && !f.auto);
-function aplicaManuais() { D.ignorados = []; const vistos = new Set(); for (const m of MAN.get()) { if (!D[m.em]) continue; const k = m.o && m.o.auto; if (k) { if (vistos.has(k)) continue; vistos.add(k); if (D.ativos[m.o.ticker]?.classe === 'fii' && temMesFII((m.o.dataPgto || '').slice(0, 7), m.o.conta)) continue; } if (m.em === 'lancamentos' && m.o.ticker && !D.ativos[m.o.ticker]) { D.ativos[m.o.ticker] = { classe: m.o.classe || (m.o.precoUSD != null ? 'exterior' : /11$/.test(m.o.ticker) ? 'fii' : 'acao'), setor: '' }; if (m.o.precoUSD != null) D.cotacoes.usd[m.o.ticker] ||= m.o.precoUSD; else if (m.o.preco) D.cotacoes.brl[m.o.ticker] ||= m.o.preco; } D[m.em].push(m.o); } }
+function aplicaManuais() { D.ignorados = []; D.corrProv = []; const vistos = new Set(); for (const m of MAN.get()) { if (!D[m.em]) continue; if (m.em === 'corrProv') { const kk = JSON.stringify(m.o); if (vistos.has(kk)) continue; vistos.add(kk); } const k = m.o && m.o.auto; if (k) { if (vistos.has(k)) continue; vistos.add(k); if (D.ativos[m.o.ticker]?.classe === 'fii' && temMesFII((m.o.dataPgto || '').slice(0, 7), m.o.conta)) continue; } if (m.em === 'lancamentos' && m.o.ticker && !D.ativos[m.o.ticker]) { D.ativos[m.o.ticker] = { classe: m.o.classe || (m.o.precoUSD != null ? 'exterior' : /11$/.test(m.o.ticker) ? 'fii' : 'acao'), setor: '' }; if (m.o.precoUSD != null) D.cotacoes.usd[m.o.ticker] ||= m.o.precoUSD; else if (m.o.preco) D.cotacoes.brl[m.o.ticker] ||= m.o.preco; } D[m.em].push(m.o); } 
+  // correções de proventos anotados (conferência com os anúncios): cada uma vale para uma linha da base, achada pela assinatura
+  for (const c of D.corrProv) { if (!c.k || c.k[0] === '#') continue; const i = D.proventos.findIndex(p => !p._c && provK(p) === c.k); if (i < 0) continue; if (c.del) D.proventos.splice(i, 1); else Object.assign(D.proventos[i], c.set, { _c: 1 }); } }
+const provK = p => [p.ticker, p.conta, p.dataCom, p.dataPgto, p.tipo, (+p.bruto || 0).toFixed(2)].join('|');
+// conferência única dos proventos de ações anotados com os anúncios (acoeshist.json, mercado inteiro): linha repetida, conta errada, valor diferente do anunciado e anunciado sem anotação
+async function corrigeProv() {
+  if (localStorage.getItem('corrProvV') || MAN.get().some(m => m.em === 'corrProv')) return;
+  const r = await fetch('acoeshist.json'); if (!r.ok) return; const H = (await r.json()).acoes || {}; if (MAN.get().some(m => m.em === 'corrProv')) return;
+  const TP = { DIVIDENDO: 'dividendo', 'JRS CAP PROP': 'jcp' }, dias = (a, b) => Math.abs(new Date(a) - new Date(b)) / 864e5, itens = [], cache = new Map(), pos = (t, c, d) => { if (!cache.has(d)) cache.set(d, posicoes(d)); return cache.get(d).find(p => p.ticker === t && p.conta === c)?.qtd || 0; };
+  const base = D.proventos.filter(p => !p.auto && !p.ext && D.ativos[p.ticker]?.classe === 'acao' && p.dataCom && p.dataPgto <= HOJE), contas = [...new Set(D.lancamentos.map(l => l.conta))], vistos = new Set(), fica = [];
+  for (const p of base) { const k = provK(p) + '|' + p.valorUnit + '|' + p.qtdBase; if (vistos.has(k)) { itens.push({ em: 'corrProv', o: { k: provK(p), del: true } }); continue; } vistos.add(k); fica.push(p); }
+  for (const p of fica) { const set = {}; let conta = p.conta;
+    if (!(pos(p.ticker, p.conta, p.dataCom) > 0)) { const o = contas.filter(c => c !== p.conta && pos(p.ticker, c, p.dataCom) > 0); if (o.length === 1) { set.conta = conta = o[0]; } }
+    const evs = (H[p.ticker] || []).filter(e => e[0] === p.dataCom && TP[e[3]] === p.tipo), e = evs.slice().sort((x, y) => Math.abs(x[2] - p.valorUnit) - Math.abs(y[2] - p.valorUnit))[0], rz = e && p.valorUnit > 0 ? p.valorUnit / e[2] : 1;
+    if (e && Math.abs(rz - 1) > 0.008 && rz > 0.7 && rz < 1.4 && Math.abs(p.qtdBase * e[2] - p.bruto) > 1) { const b = +(p.qtdBase * e[2]).toFixed(2); Object.assign(set, { valorUnit: e[2], bruto: b, liquido: p.tipo === 'jcp' ? +(b * 0.85).toFixed(2) : b }); }
+    if (Object.keys(set).length) { itens.push({ em: 'corrProv', o: { k: provK(p), set } }); p._nc = conta; } }
+  for (const t in H) { if (D.ativos[t]?.classe !== 'acao') continue; for (const e of H[t]) { if (!TP[e[3]] || e[0] < '2018-11-01' || e[0] >= CX_INI || !e[1] || e[1] > HOJE) continue; if (fica.some(p => p.ticker === t && dias(p.dataCom, e[0]) <= 6)) continue;
+    for (const c of contas) { const q = pos(t, c, e[0]); if (!(q > 0)) continue; const b = +(q * e[2]).toFixed(2); itens.push({ em: 'proventos', o: { auto: 'corr|' + t + '|' + c + '|' + e[0] + '|' + e[3], dataCom: e[0], dataPgto: e[1], conta: c, ticker: t, tipo: TP[e[3]], valorUnit: e[2], qtdBase: q, bruto: b, liquido: TP[e[3]] === 'jcp' ? +(b * 0.85).toFixed(2) : b, origem: 'Anunciado' } }); } } }
+  localStorage.setItem('corrProvV', '1');
+  if (itens.length) { HIST.fixo = { t: 'Proventos conferidos com os anúncios', d: itens.length + ' correções' }; MAN.set([...MAN.get(), ...itens]); }
+  HIST.mudo = true; try { MAN.set([...MAN.get(), { em: 'corrProv', o: { k: '#feito' } }]); } finally { HIST.mudo = false; }
+  if (itens.length) { reinicia(); mostrar(); }
+  return itens;
+}
 // proventos anunciados que o robô trouxe: entram sozinhos para os ativos que estavam na carteira na data-com
 function autoProventos(M) {
   if (!Array.isArray(M.agenda) || !M.agenda.length) return;
@@ -1783,6 +1807,7 @@ async function mercado() {
     for (const t in M.exterior) { if (!(t in C.usd)) continue; const x = M.exterior[t]; if (x.preco > 0) { C.usd[t] = x.preco; if (x.anterior > 0) C.var[t] = x.preco / x.anterior - 1; } }
     if (M.usdbrl > 1) { C.usdbrl = M.usdbrl; C.usdAuto = true; }
     try { autoProventos(M); } catch (_) {}
+    setTimeout(() => corrigeProv().catch(() => {}), 6000);
     try { autoRF(M); } catch (_) {}
     C.data = M.geradoEm; C.aoVivo = true; const y = scrollY; mostrar(); scrollTo(0, y);
   } catch (_) {}
