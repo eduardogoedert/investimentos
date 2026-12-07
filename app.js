@@ -674,7 +674,7 @@ async function detProvDados(pref) {
   const porAno = pref.length < 7, add = (nome, emoji, dt, v, fut, usd) => { const k = nome + '|' + (porAno ? '' : dt) + '|' + (fut ? 1 : 0), o = g.get(k) || { nome, emoji, dt, v: 0, usd: 0, n: 0, fut: !!fut }; o.v += v; o.n++; if (usd) o.usd += usd; g.set(k, o); };
   const quer = c => catProv === 'tudo' || catProv === c;
   for (const p of D.proventos) { if (!filtro(p.conta) || !p.dataPgto || !p.dataPgto.startsWith(pref)) continue; const fii = D.ativos[p.ticker]?.classe === 'fii'; if (!quer(p.ext ? 'exterior' : fii ? 'fiis' : 'acoes')) continue; const fut = p.dataPgto > HOJE;
-    add(p.ticker, p.ext ? '🌎' : fii ? '🏢' : '📈', dBR(p.dataPgto).slice(0, 5), p.liquido, fut, p.ext ? p.usdLiq : 0); }
+    add(p.ticker, p.ext ? '🌎' : fii ? '🏢' : '📈', dBR(p.dataPgto).slice(0, 5) + (p.dtEst ? ' est.' : ''), p.liquido, fut, p.ext ? p.usdLiq : 0); }
   let rep = false, repX = false;
   if (quer('fiis')) { const porF = new Map();
     for (const f of D.rendimentosFII) { if (!(filtro(f.conta) && f.mes.startsWith(pref) && f.mes <= MES_ATUAL && f.valor)) continue;
@@ -742,7 +742,7 @@ V.proventos = () => {
   </section>
   </div><div>
   ${cardEsperados(esp)}
-  ${catProv === 'exterior' ? '' : `<section class="card"><h2>A receber <b class="num">${R(receber.reduce((s, p) => s + p.liquido, 0))}</b></h2>${receber.length ? `<ul class="lista">${receber.map(p => `<li data-id="${esc(p.ticker)}"><span class="n">${esc(p.ticker)}</span><span class="v num">${vProv(p)}</span><span class="d">${dBR(p.dataPgto)} · ${CONTAS[p.conta]}</span><span class="p mut">${{ dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' }[p.tipo]}${p.auto ? ' · auto' : ''}</span></li>`).join('')}</ul>` : '<p class="vazio">Nada anunciado</p>'}</section>`}
+  ${catProv === 'exterior' ? '' : `<section class="card"><h2>A receber <b class="num">${R(receber.reduce((s, p) => s + p.liquido, 0))}</b></h2>${receber.length ? `<ul class="lista">${receber.map(p => `<li data-id="${esc(p.ticker)}"><span class="n">${esc(p.ticker)}</span><span class="v num">${vProv(p)}</span><span class="d">${dBR(p.dataPgto)}${p.dtEst ? ' (data estimada)' : ''} · ${CONTAS[p.conta]}</span><span class="p mut">${{ dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' }[p.tipo]}${p.auto ? ' · auto' : ''}</span></li>`).join('')}</ul>` : '<p class="vazio">Nada anunciado</p>'}</section>`}
   ${rank.length ? `<section class="card"><h2>Por ativo <span>12 meses</span></h2><ul class="lista">${rank.map(([t, v]) => `<li data-id="${esc(t)}"><span class="n">${D.ativos[t]?.classe === 'fii' ? '🏢' : D.ativos[t]?.classe === 'exterior' ? '🌎' : '📈'} ${esc(t)}</span><span class="v num">${R(v)}</span></li>`).join('')}</ul></section>` : ''}
   </div></div>`;
   let selP = null; const btDet = tela.querySelector('#btDet'); const cap = f => (d, a) => { selP = d; if (btDet) btDet.textContent = '🔍 Discriminar · ' + (porAno ? d.rot : mBR(d.mes)); return f(d, a); };
@@ -1495,6 +1495,15 @@ function aplicaManuais() { D.ignorados = []; D.corrProv = []; const vistos = new
   for (const c of D.corrProv) { if (!c.k || c.k[0] === '#') continue; const i = D.proventos.findIndex(p => !p._c && provK(p) === c.k); if (i < 0) continue; if (c.del) D.proventos.splice(i, 1); else Object.assign(D.proventos[i], c.set, { _c: 1 }); } }
 const provK = p => [p.ticker, p.conta, p.dataCom, p.dataPgto, p.tipo, (+p.bruto || 0).toFixed(2)].join('|');
 // conferência única dos proventos de ações anotados com os anúncios (acoeshist.json, mercado inteiro): linha repetida, conta errada, valor diferente do anunciado e anunciado sem anotação
+// provento anotado com pagamento futuro: se o anúncio existe mas a fonte não traz data de pagamento, a data anotada é estimativa de quem anotou
+let DTEST = null;
+async function datasEst() {
+  const fut = D.proventos.filter(p => !p.auto && !p.ext && p.dataCom && p.dataPgto > HOJE && !p.dtEst); if (!fut.length) return;
+  if (!DTEST) { const r = await fetch('acoeshist.json'); if (!r.ok) return; DTEST = (await r.json()).acoes || {}; }
+  let mud = false;
+  for (const p of fut) { const ev = (DTEST[p.ticker] || []).filter(e => Math.abs(new Date(e[0]) - new Date(p.dataCom)) <= 3 * 864e5); if (ev.length && ev.every(e => !e[1])) { p.dtEst = true; mud = true; } }
+  if (mud && !dlg.open) mostrar();
+}
 async function corrigeProv() {
   if (localStorage.getItem('corrProvV') || MAN.get().some(m => m.em === 'corrProv')) return;
   const r = await fetch('acoeshist.json'); if (!r.ok) return; const H = (await r.json()).acoes || {}; if (MAN.get().some(m => m.em === 'corrProv')) return;
@@ -1927,6 +1936,7 @@ async function mercado() {
     for (const t in M.exterior) { if (!(t in C.usd)) continue; const x = M.exterior[t]; if (x.preco > 0) { C.usd[t] = x.preco; if (x.anterior > 0) C.var[t] = x.preco / x.anterior - 1; } }
     if (M.usdbrl > 1) { C.usdbrl = M.usdbrl; C.usdAuto = true; }
     try { autoProventos(M); } catch (_) {}
+    setTimeout(() => datasEst().catch(() => {}), 1200);
     setTimeout(() => corrigeProv().catch(() => {}), 6000);
     try { autoRF(M); } catch (_) {}
     C.data = M.geradoEm; C.aoVivo = true; const y = scrollY; mostrar(); scrollTo(0, y);
