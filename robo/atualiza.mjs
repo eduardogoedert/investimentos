@@ -32,9 +32,12 @@ await tenta('fiis', async () => {
 // Cotação do pregão (B3, atraso de 15 min): o Fundamentus só traz o fechamento do dia anterior. Lista geral dos papéis mais negociados, não de uma carteira.
 await tenta('b3', async () => {
   const alvos = [...Object.entries(saida.acoes).filter(([, a]) => a.liq2m >= 5e5).map(([t]) => ['acoes', t]), ...Object.entries(saida.fiis).filter(([, f]) => f.liquidez >= 1e5).map(([t]) => ['fiis', t])];
+  // BDRs e ETFs populares que o Fundamentus não lista (lista genérica)
+  for (const t of ['AAPL34', 'MSFT34', 'GOGL34', 'AMZO34', 'NVDC34', 'TSLA34', 'M1TA34', 'MELI34', 'JBSS32', 'ROXO34', 'BERK34', 'IVVB11', 'BOVA11', 'SMAL11', 'HASH11', 'GOLD11']) if (!saida.acoes[t]) { saida.acoes[t] = {}; alvos.push(['acoes', t]); }
   let ok = 0, falhas = 0, hora = '', i = 0;
   const um = async () => { while (i < alvos.length) { const [k, t] = alvos[i++]; try { const j = JSON.parse(await texto('https://cotacao.b3.com.br/mds/api/v1/instrumentQuotation/' + t)); const q = j.Trad?.[0]?.scty?.SctyQtn; if (q?.curPrc > 0) { saida[k][t].preco = q.curPrc; saida[k][t].var = q.prcFlcn != null ? q.prcFlcn / 100 : null; ok++; if (j.Msg?.dtTm > hora) hora = j.Msg.dtTm; } } catch (_) { falhas++; } } };
   await Promise.all(Array.from({ length: 8 }, um));
+  for (const t in saida.acoes) if (!(saida.acoes[t].preco > 0)) delete saida.acoes[t];
   if (ok) saida.b3Em = hora;
   if (!ok) throw new Error('nenhuma cotação de ' + alvos.length);
   return `ok ${ok} de ${alvos.length}, ${falhas} falhas, ${hora}`;
