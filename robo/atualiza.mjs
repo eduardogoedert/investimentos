@@ -352,6 +352,16 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
             if (!o.u || d >= o.u[0]) o.u = [d, p]; if (d >= corteD) o.d[d] = p; }
           o.m[m] = arr[arr.length - 1][1]; }
         if (m !== mesAtual) feitos.add(m); okM++; } catch (e) { notas.push(`${m} falhou ${String(e.message).slice(0, 30)}`); } }
+    // mês em curso: o arquivo mensal só sai no fim do mês; os pregões já encerrados vêm dos arquivos diários
+    { S.diasOk = (S.diasOk || []).filter(d => d.startsWith(mesAtual)); let okD = 0; const dt = new Date(mesAtual + '-01T12:00:00Z');
+      for (; dt.toISOString().slice(0, 10) < hojeC; dt.setUTCDate(dt.getUTCDate() + 1)) { const d = dt.toISOString().slice(0, 10), ds = dt.getUTCDay(); if (ds === 0 || ds === 6 || S.diasOk.includes(d)) continue;
+        try { const r = await fetch(`https://bvmf.bmfbovespa.com.br/InstDados/SerHist/COTAHIST_D${d.slice(8, 10)}${d.slice(5, 7)}${d.slice(0, 4)}.ZIP`, { headers: UA, signal: AbortSignal.timeout(120000) }); if (!r.ok) throw new Error('HTTP ' + r.status); writeFileSync('/tmp/cothd.zip', Buffer.from(await r.arrayBuffer()));
+          const t = execSync('unzip -p /tmp/cothd.zip', { maxBuffer: 1e9 }).toString('latin1');
+          for (const l of t.split(/\r?\n/)) { if (l.slice(0, 2) !== '01' || l.slice(24, 27) !== '010') continue; const cod = l.slice(12, 24).trim(); if (!quer.has(cod)) continue; const p = +l.slice(108, 121) / 100; if (!(p > 0)) continue; const o = (S.b3[cod] = S.b3[cod] || { d: {}, m: {}, u: null });
+            if (o.u && d > o.u[0]) { const rz = p / o.u[1]; let k = 0; for (let n = 2; n <= 20; n++) { if (Math.abs(rz * n - 1) < 0.03) k = 1 / n; else if (Math.abs(rz / n - 1) < 0.03) k = n; } if (k) (S.aj[cod] = S.aj[cod] || []).push([d, +k.toFixed(6)]); }
+            if (!o.u || d >= o.u[0]) o.u = [d, p]; o.d[d] = p; o.m[mesAtual] = p; }
+          S.diasOk.push(d); okD++; } catch (e) { notas.push(`dia ${d} ${String(e.message).slice(0, 20)}`); } }
+      notas.unshift('diários ' + okD); }
     for (const cod in S.b3) { const o = S.b3[cod]; for (const d in o.d) if (d < corteD) delete o.d[d]; for (const m in o.m) if (m < mesesAlvo[0]) delete o.m[m]; }
     S.mesesOk = [...feitos].filter(m => m >= mesesAlvo[0]).sort();
     // exterior: Nasdaq já entrega a série diária ajustada
