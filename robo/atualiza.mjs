@@ -126,6 +126,7 @@ await tenta('cvmFiis', async () => {
   const cC = col(c, /^CNPJ/i), cD = col(c, /Data_Referencia/i), cV = col(c, /Valor_Patrimonial_Cotas/i), cP = col(c, /^Patrimonio_Liquido/i), cN = col(c, /Total_Numero_Cotistas/i), cQ = col(c, /Cotas_Emitidas/i);
   if ([gC, gI, cC, cD, cV].some(i => i < 0)) throw new Error('colunas geral: ' + g.cab.slice(0, 12).join(',') + ' | compl: ' + c.cab.slice(0, 14).join(','));
   const tk = new Map(); for (const l of g.ls) { const m = /^BR([A-Z0-9]{4})CTF/.exec(l[gI] || ''); if (m) tk.set(l[gC], m[1] + '11'); }
+  { const gN = col(g, /^Nome_Fundo/i); if (gN >= 0) for (const l of g.ls) { const t = tk.get(l[gC]); if (t && saida.fiis[t] && l[gN]) saida.fiis[t].nome = l[gN].trim(); } }
   const ult = new Map(); for (const l of c.ls) { const t = tk.get(l[cC]); if (!t) continue; const a = ult.get(t); if (!a || l[cD] >= a[cD]) ult.set(t, l); }
   let n = 0; for (const [t, l] of ult) { const f = saida.fiis[t]; const vp = parseFloat(l[cV]); if (!f || !(vp > 0)) continue; f.vpCota = +vp.toFixed(4); f.vpData = l[cD]; if (cP >= 0) f.patrimonio = parseFloat(l[cP]) || null; if (cN >= 0) f.cotistas = parseInt(l[cN]) || null; if (cQ >= 0) f.cotas = parseFloat(l[cQ]) || null; n++; }
   if (!n) throw new Error('nenhum fundo casado; isin exemplo: ' + (g.ls[0] || [])[gI]);
