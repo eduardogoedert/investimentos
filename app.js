@@ -256,6 +256,7 @@ function painel(el) { const p = document.createElement('div'); p.className = 're
 const celulas = pares => pares.map(([r, v], i) => `<div><small>${esc(r)}</small>${i ? `<span class="num">${v}</span>` : `<b class="num">${v}</b>`}</div>`).join('');
 document.addEventListener('pointerdown', e => { if (!e.target.closest('.bar')) document.querySelectorAll('.bar.apaga').forEach(b => b.classList.remove('apaga')); });
 
+const curto2 = v => { const f = (x, u) => x.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + u; return v >= 1e6 ? f(v / 1e6, ' mi') : v >= 1e3 ? f(v / 1e3, ' mil') : String(Math.round(v)); };
 const curto = v => v >= 1e6 ? (v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mi' : v >= 1e3 ? (v / 1e3).toLocaleString('pt-BR', { maximumFractionDigits: 0 }) + ' mil' : String(v);
 const CALHA = 58;
 function teto(max) { const bruto = max / 4, pot = Math.pow(10, Math.floor(Math.log10(bruto || 1))); const passo = [1, 2, 2.5, 5, 10].map(m => m * pot).find(p => p >= bruto) || pot; return Math.ceil((max * 1.02) / passo) * passo; }
@@ -354,7 +355,7 @@ function rosca(el, itens) {
     ${resto.length ? `<ul class="rosca-l${resto.some(([i]) => i.nome.replace(/^Tesouro /, '').length > 8) ? ' c2' : ''}">${resto.map(([i, k]) => `<li data-k="${k}"><i style="background:${PALETA[k % PALETA.length]}"></i><span>${esc(i.nome.length > 15 && / \d{4}$/.test(i.nome) ? i.nome.replace(/^Tesouro /, '') : i.nome)}</span><b class="num">${P(i.valor / total)}</b></li>`).join('')}</ul>` : ''}`;
   jaAnimou.add(el.id);
   const c = el.querySelector('.rosca-c');
-  const mostra = () => { const i = its[sel]; c.children[0].textContent = i ? i.nome : 'Total'; c.children[1].textContent = i ? P(i.valor / total) : 'R$ ' + curto(Math.round(total)); c.children[2].textContent = i ? R(i.valor) : nItens + (nItens === 1 ? ' item' : ' itens');
+  const mostra = () => { const i = its[sel]; c.children[0].textContent = i ? i.nome : 'Total'; c.children[1].textContent = i ? P(i.valor / total) : 'R$ ' + curto2(total); c.children[1].style.fontSize = c.children[1].textContent.length > 10 ? '10.5px' : ''; c.children[2].textContent = i ? R(i.valor) : nItens + (nItens === 1 ? ' item' : ' itens');
     el.querySelectorAll('[data-k]').forEach(x => x.classList.toggle('apaga', sel >= 0 && +x.dataset.k !== sel)); };
   el.querySelectorAll('[data-k]').forEach(x => x.addEventListener('click', () => { sel = sel === +x.dataset.k ? -1 : +x.dataset.k; mostra(); }));
   mostra();
@@ -492,7 +493,7 @@ V.carteira = () => {
   const comp = `<section class="${rcS('comp')}">${rcH('comp', 'Composição')}${temSeg ? `<div class="abas" id="modoC"><button data-m="ativos" class="${modoComp === 'ativos' ? 'on' : ''}">${catSel === 'rf' ? 'Títulos' : 'Ativos'}</button><button data-m="seg" class="${modoComp === 'seg' ? 'on' : ''}">${catSel === 'rf' ? 'Indexador' : 'Segmento'}</button></div>` : ''}<div class="rosca" id="gComp-${catSel}-${modoComp}"></div></div></div></section>`;
   const depois = `${['acoes', 'fiis', 'exterior'].includes(catSel) ? `<section class="${rcS('pos')}" id="cPosC">${rcH('pos', 'Posições <span>a preço de hoje</span>')}<div class="fig alta" id="gPosC-${catSel}-${conta}"></div><div class="leg legp" id="legP"></div></div></div></section>` : ''}${catSel === 'fiis' ? cardEsperados(fiisEsperados()) : ''}`;
   const comAl = catSel === 'geral' && conta === 'tudo';
-  tela.innerHTML = `<div class="chips" id="chips"><button data-g="geral" class="${catSel === 'geral' ? 'on' : ''}"><small>Resumo</small><b>Geral</b></button>${gs.map(g => `<button data-g="${g.id}" class="${g.id === catSel ? 'on' : ''}"><small>${g.e} ${g.nome}</small><b class="num">${curto(g.valor)}</b></button>`).join('')}</div>` + `<div class="colunas"><div>${comp}</div><div>` +
+  tela.innerHTML = `<div class="chips" id="chips"><button data-g="geral" class="${catSel === 'geral' ? 'on' : ''}"><small>Resumo</small><b>Geral</b></button>${gs.map(g => `<button data-g="${g.id}" class="${g.id === catSel ? 'on' : ''}"><small>${g.e} ${g.nome}</small><b class="num">${curto2(g.valor)}</b></button>`).join('')}</div>` + `<div class="colunas"><div>${comp}</div><div>` +
   mostra.filter(k => c.cats[k]).map(k => { const x = c.cats[k];
     const geral = catSel === 'geral', fechado = geral ? !abertas.has(k) : recC.has('l' + k), fr = x.valor / (c.investido || 1);
     return `<section class="card${fechado ? ' fechado' : ''}"><div class="grupo dobra" data-k="${k}" role="button" aria-expanded="${!fechado}"><span class="t"><span>${CAT[k].emoji}</span>${CAT[k].nome}</span><span class="num"><b>${R(x.valor)}</b>${['poupanca', 'emprestimos'].includes(k) ? '' : ` <span class="mut">${P(fr)}</span>`}<i class="seta">▾</i></span></div>
@@ -511,7 +512,7 @@ V.carteira = () => {
   const gpc = tela.querySelector('#cPosC .fig'); if (gpc) { const its = grupoSel.ks.flatMap(k => c.cats[k].itens).filter(i => i.qtd > 0), pr = new Map(its.map(i => [i.id, i.valor / i.qtd])), sp = seriePos(its.map(i => i.id));
     const PL = ['#2f7de1', '#00b89c', '#b146c2', '#e0a100', '#e5484d', '#7cb518', '#9a6b3f', '#3bb0c9', '#f2777a', '#8f5bd6', '#1f3d5c', '#f08c3a', '#c2c94e', '#6fd0b5'], top = its.slice().sort((a, b) => b.valor - a.valor).slice(0, PL.length).map(i => i.id), ser = its.length > PL.length ? [...top, 'Demais'] : top, cores = Object.fromEntries(ser.map((t, j) => [t, t === 'Demais' ? '#9aa59d' : PL[j]]));
     const sd = sp.meses.map((m, j) => { const d = { mes: m, rot: m.slice(0, 4), total: 0, Demais: 0 }; for (const t of top) d[t] = 0; for (const [t, o] of sp.por) { const v = o[j] * (pr.get(t) || 0); d.total += v; if (t in d && t !== 'Demais') d[t] = v; else d.Demais += v; } return d; });
-    const leg = tela.querySelector('#legP'), res = d => { leg.innerHTML = ser.map(t => `<span><i style="background:${cores[t]}"></i>${esc(t)} <b class="num">${curto(d[t])}</b></span>`).join(''); return [[d.mes === MES_ATUAL ? 'Hoje' : mBR(d.mes), R(d.total)]]; }; res.cores = cores;
+    const leg = tela.querySelector('#legP'), res = d => { leg.innerHTML = ser.map(t => `<span><i style="background:${cores[t]}"></i>${esc(t)} <b class="num">${curto2(d[t])}</b></span>`).join(''); return [[d.mes === MES_ATUAL ? 'Hoje' : mBR(d.mes), R(d.total)]]; }; res.cores = cores;
     if (sd.length > 2) areas(gpc, sd, ser, res); else gpc.closest('section').remove(); }
   tela.querySelectorAll('#modoC button').forEach(b => b.addEventListener('click', () => { modoComp = b.dataset.m; const y = scrollY; V.carteira(); scrollTo(0, y); }));
   tela.querySelectorAll('.dobra').forEach(g => g.addEventListener('click', () => { const k = g.dataset.k, geral = catSel === 'geral', S = geral ? abertas : recC, q = geral ? k : 'l' + k; S.has(q) ? S.delete(q) : S.add(q); const ab = geral ? S.has(q) : !S.has(q), sec = g.parentNode; sec.classList.toggle('fechado', !ab); sec.querySelector('.dobraEvo')?.classList.toggle('aberta', ab); g.setAttribute('aria-expanded', ab); }));
