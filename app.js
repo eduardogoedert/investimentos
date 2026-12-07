@@ -674,7 +674,7 @@ async function detProvDados(pref) {
   const porAno = pref.length < 7, add = (nome, emoji, dt, v, fut, usd) => { const k = nome + '|' + (porAno ? '' : dt) + '|' + (fut ? 1 : 0), o = g.get(k) || { nome, emoji, dt, v: 0, usd: 0, n: 0, fut: !!fut }; o.v += v; o.n++; if (usd) o.usd += usd; g.set(k, o); };
   const quer = c => catProv === 'tudo' || catProv === c;
   for (const p of D.proventos) { if (!filtro(p.conta) || !p.dataPgto || !p.dataPgto.startsWith(pref)) continue; const fii = D.ativos[p.ticker]?.classe === 'fii'; if (!quer(p.ext ? 'exterior' : fii ? 'fiis' : 'acoes')) continue; const fut = p.dataPgto > HOJE;
-    add(p.ticker, p.ext ? '🌎' : fii ? '🏢' : '📈', dBR(p.dataPgto).slice(0, 5) + (p.dtEst ? ' est.' : ''), p.liquido, fut, p.ext ? p.usdLiq : 0); }
+    add(p.ticker, p.ext ? '🌎' : fii ? '🏢' : '📈', (p.dtRol ? 'sem data' : dBR(p.dataPgto).slice(0, 5) + (p.dtEst ? ' est.' : '')), p.liquido, fut, p.ext ? p.usdLiq : 0); }
   let rep = false, repX = false;
   if (quer('fiis')) { const porF = new Map();
     for (const f of D.rendimentosFII) { if (!(filtro(f.conta) && f.mes.startsWith(pref) && f.mes <= MES_ATUAL && f.valor)) continue;
@@ -742,7 +742,7 @@ V.proventos = () => {
   </section>
   </div><div>
   ${cardEsperados(esp)}
-  ${catProv === 'exterior' ? '' : `<section class="card"><h2>A receber <b class="num">${R(receber.reduce((s, p) => s + p.liquido, 0))}</b></h2>${receber.length ? `<ul class="lista">${receber.map(p => `<li data-id="${esc(p.ticker)}"><span class="n">${esc(p.ticker)}</span><span class="v num">${vProv(p)}</span><span class="d">${dBR(p.dataPgto)}${p.dtEst ? ' (data estimada)' : ''} · ${CONTAS[p.conta]}</span><span class="p mut">${{ dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' }[p.tipo]}${p.auto ? ' · auto' : ''}</span></li>`).join('')}</ul>` : '<p class="vazio">Nada anunciado</p>'}</section>`}
+  ${catProv === 'exterior' ? '' : `<section class="card"><h2>A receber <b class="num">${R(receber.reduce((s, p) => s + p.liquido, 0))}</b></h2>${receber.length ? `<ul class="lista">${receber.map(p => `<li data-id="${esc(p.ticker)}"><span class="n">${esc(p.ticker)}</span><span class="v num">${vProv(p)}</span><span class="d">${p.dtRol ? 'sem data definida' : dBR(p.dataPgto) + (p.dtEst ? ' (data estimada)' : '')} · ${CONTAS[p.conta]}</span><span class="p mut">${{ dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' }[p.tipo]}${p.auto ? ' · auto' : ''}</span></li>`).join('')}</ul>` : '<p class="vazio">Nada anunciado</p>'}</section>`}
   ${rank.length ? `<section class="card"><h2>Por ativo <span>12 meses</span></h2><ul class="lista">${rank.map(([t, v]) => `<li data-id="${esc(t)}"><span class="n">${D.ativos[t]?.classe === 'fii' ? '🏢' : D.ativos[t]?.classe === 'exterior' ? '🌎' : '📈'} ${esc(t)}</span><span class="v num">${R(v)}</span></li>`).join('')}</ul></section>` : ''}
   </div></div>`;
   let selP = null; const btDet = tela.querySelector('#btDet'); const cap = f => (d, a) => { selP = d; if (btDet) btDet.textContent = '🔍 Discriminar · ' + (porAno ? d.rot : mBR(d.mes)); return f(d, a); };
@@ -1492,7 +1492,10 @@ function fiiEstMes() { if (FIIVC.has('est')) return FIIVC.get('est'); const ag =
 const temMesFII = (mes, conta) => D.rendimentosFII.some(f => f.mes === mes && f.conta === conta && !f.auto);
 function aplicaManuais() { D.ignorados = []; D.corrProv = []; const vistos = new Set(); for (const m of MAN.get()) { if (!D[m.em]) continue; if (m.em === 'corrProv') { const kk = JSON.stringify(m.o); if (vistos.has(kk)) continue; vistos.add(kk); } const k = m.o && m.o.auto; if (k) { if (vistos.has(k)) continue; vistos.add(k); if (D.ativos[m.o.ticker]?.classe === 'fii' && temMesFII((m.o.dataPgto || '').slice(0, 7), m.o.conta)) continue; } if (m.em === 'lancamentos' && m.o.ticker && !D.ativos[m.o.ticker]) { D.ativos[m.o.ticker] = { classe: m.o.classe || (m.o.precoUSD != null ? 'exterior' : /11$/.test(m.o.ticker) ? 'fii' : 'acao'), setor: '' }; if (m.o.precoUSD != null) D.cotacoes.usd[m.o.ticker] ||= m.o.precoUSD; else if (m.o.preco) D.cotacoes.brl[m.o.ticker] ||= m.o.preco; } D[m.em].push(m.o); } 
   // correções de proventos anotados (conferência com os anúncios): cada uma vale para uma linha da base, achada pela assinatura
-  for (const c of D.corrProv) { if (!c.k || c.k[0] === '#') continue; const i = D.proventos.findIndex(p => !p._c && provK(p) === c.k); if (i < 0) continue; if (c.del) D.proventos.splice(i, 1); else Object.assign(D.proventos[i], c.set, { _c: 1 }); } }
+  for (const c of D.corrProv) { if (!c.k || c.k[0] === '#') continue; const i = D.proventos.findIndex(p => !p._c && provK(p) === c.k); if (i < 0) continue; if (c.del) D.proventos.splice(i, 1); else Object.assign(D.proventos[i], c.set, { _c: 1 }, c.set && ('dataPgto' in c.set || c.set.dtEst) ? { _k: c.k } : {}); }
+  rolaEst(); }
+// provento com data só estimada não vira recebido quando a data chega: enquanto a fonte não confirmar, fica a receber no fim do mês em curso
+function rolaEst() { for (const p of D.proventos) if (p.dtEst && p.dataPgto <= HOJE) { p.dtRol = p.dtRol || p.dataPgto; p.dataPgto = fimMes(MES_ATUAL); } }
 const provK = p => [p.ticker, p.conta, p.dataCom, p.dataPgto, p.tipo, (+p.bruto || 0).toFixed(2)].join('|');
 // conferência única dos proventos de ações anotados com os anúncios (acoeshist.json, mercado inteiro): linha repetida, conta errada, valor diferente do anunciado e anunciado sem anotação
 // provento anotado com pagamento futuro: se o anúncio existe mas a fonte não traz data de pagamento, a data anotada é estimativa de quem anotou
@@ -1501,18 +1504,23 @@ async function datasEst() {
   const lim = new Date(new Date(HOJE).getTime() - 400 * 864e5).toISOString().slice(0, 10);
   const cand = D.proventos.filter(p => !p.auto && !p.ext && p.dataCom && p.dataCom >= lim && p.dataPgto && D.ativos[p.ticker]?.classe === 'acao'); if (!cand.length) return;
   if (!DTEST) { const r = await fetch('acoeshist.json'); if (!r.ok) return; DTEST = (await r.json()).acoes || {}; }
-  const perto = (a, b) => Math.abs(new Date(a) - new Date(b)) <= 3 * 864e5, itens = []; let mud = false;
+  const perto = (a, b) => Math.abs(new Date(a) - new Date(b)) <= 3 * 864e5, marcas = [], trocas = []; let mud = false;
   for (const p of cand) {
     // anúncios do mesmo provento: mesma data-com (±3 dias) e mesmo valor por ação (±2%), na agenda do dia e no histórico
     const ev = [...(D.mercado?.agenda || []).filter(e => e.t === p.ticker && e.com && perto(e.com, p.dataCom) && e.valor > 0).map(e => [e.com, e.pag, e.valor]), ...(DTEST[p.ticker] || []).filter(e => perto(e[0], p.dataCom))].filter(e => !(p.valorUnit > 0) || Math.abs(e[2] - p.valorUnit) / p.valorUnit < 0.02);
     if (!ev.length) continue;
     const of = ev.map(e => e[1]).find(Boolean);
-    if (!of) { if (p.dataPgto > HOJE && !p.dtEst) { p.dtEst = true; mud = true; } continue; }
-    // a data oficial saiu e é outra: troca a anotada (sem criar lançamento novo) e registra no Histórico
-    if (of !== p.dataPgto && (p.dataPgto > HOJE || of > HOJE)) { itens.push({ em: 'corrProv', o: { k: provK(p), set: { dataPgto: of } }, de: p.dataPgto, t: p.ticker }); Object.assign(p, { dataPgto: of, _c: 1 }); delete p.dtEst; mud = true; }
+    // anunciado, mas sem data de pagamento na fonte: a data anotada é estimativa; a marca fica guardada para valer também depois que a data passar
+    if (!of) { if (p.dataPgto > HOJE && !p.dtEst) { marcas.push({ em: 'corrProv', o: { k: provK(p), set: { dtEst: true } } }); p._k = provK(p); p.dtEst = true; p._c = 1; mud = true; } continue; }
+    // a fonte tem data: vale a dela, na mesma linha, sempre que for diferente (primeira definição ou mudança posterior)
+    if (of !== p.dataPgto && (p._k || p.dataPgto > HOJE || of > HOJE)) { const de = p.dtRol || p.dataPgto, est = !!p.dtEst; trocas.push({ k: p._k || provK(p), of, de, est, t: p.ticker }); p._k = p._k || provK(p); Object.assign(p, { dataPgto: of, _c: 1 }); delete p.dtEst; delete p.dtRol; mud = true; }
+    else if (p.dtEst && of === (p.dtRol || p.dataPgto)) { trocas.push({ k: p._k, of, de: of, est: true, t: p.ticker }); p.dataPgto = of; delete p.dtEst; delete p.dtRol; mud = true; }
   }
-  if (itens.length) { HIST.fixo = { t: itens.length > 1 ? 'Datas de pagamento confirmadas' : 'Data de pagamento confirmada', d: itens.map(x => `${x.t} · ${dBR(x.de).slice(0, 5)} → ${dBR(x.o.set.dataPgto).slice(0, 5)}`).join(' · ') }; MAN.set([...MAN.get(), ...itens.map(x => ({ em: x.em, o: x.o }))]); }
-  if (mud && !dlg.open) mostrar();
+  if (marcas.length) { HIST.mudo = true; try { MAN.set([...MAN.get(), ...marcas]); } finally { HIST.mudo = false; } }
+  if (trocas.length) { const ks = new Set(trocas.map(x => x.k));
+    HIST.fixo = { t: trocas.length > 1 ? 'Datas de pagamento atualizadas' : trocas[0].est ? 'Data de pagamento confirmada' : 'Data de pagamento alterada', d: trocas.map(x => `${x.t} · ${x.de === x.of ? dBR(x.of).slice(0, 5) : dBR(x.de).slice(0, 5) + ' → ' + dBR(x.of).slice(0, 5)}`).join(' · ') };
+    MAN.set([...MAN.get().filter(m => !(m.em === 'corrProv' && ks.has(m.o?.k) && m.o.set && (m.o.set.dtEst || 'dataPgto' in m.o.set))), ...trocas.map(x => ({ em: 'corrProv', o: { k: x.k, set: { dataPgto: x.of } } }))]); }
+  if (mud) { rolaEst(); if (!dlg.open) mostrar(); }
 }
 async function corrigeProv() {
   if (localStorage.getItem('corrProvV') || MAN.get().some(m => m.em === 'corrProv')) return;
