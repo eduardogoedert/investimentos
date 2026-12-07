@@ -144,6 +144,27 @@ function seriePos(tickers) {
   let ini = meses.findIndex((_, j) => [...por.values()].some(o => o[j] > 0)); if (ini < 0) ini = meses.length;
   return { meses: meses.slice(ini), por: new Map([...por].map(([t, o]) => [t, o.slice(ini)])) };
 }
+// áreas empilhadas: uma faixa contínua por série, o topo é o total
+function areas(el, dados, series, resumo) {
+  const pn = painel(el), N = dados.length; let sel = N - 1;
+  const mostra = () => { pn.innerHTML = celulas(resumo(dados[sel], dados[sel - 1])); }; mostra();
+  const draw = () => {
+    const W = el.clientWidth, H = el.clientHeight; if (!W) return;
+    const pad = { l: CALHA + 2, r: 8, t: 10, b: 20 }, max = teto(Math.max(1, ...dados.map(d => series.reduce((a, k) => a + d[k], 0))));
+    const dx = (W - pad.l - pad.r) / (N - 1), x = i => pad.l + i * dx, y = v => (H - pad.b) - (v / max) * (H - pad.t - pad.b);
+    const gr = grade(0, max, y, W); let s = gr.l; const base = new Array(N).fill(0);
+    for (const k of series) { const topo = dados.map((d, i) => base[i] + d[k]); const a = topo.findIndex((v, i) => v > base[i]); if (a < 0) continue; const i0 = Math.max(0, a - 1);
+      let p = ''; for (let i = i0; i < N; i++) p += `${i === i0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(topo[i]).toFixed(1)}`; for (let i = N - 1; i >= i0; i--) p += `L${x(i).toFixed(1)},${y(base[i]).toFixed(1)}`;
+      s += `<path d="${p}Z" fill="${(resumo.cores || COR_RENDA)[k] || 'var(--navy2)'}" stroke="var(--card)" stroke-width=".6" stroke-linejoin="round"/>`; topo.forEach((v, i) => (base[i] = v)); }
+    const pulaAno = Math.max(1, Math.ceil((N / 12) * 34 / (W - pad.l - pad.r)));
+    dados.forEach((d, i) => { if (!d.mes.endsWith('-01')) return; if (i) s += `<line x1="${x(i).toFixed(1)}" x2="${x(i).toFixed(1)}" y1="${pad.t}" y2="${H - pad.b}" stroke="currentColor" stroke-width="1" stroke-dasharray="2 4" style="opacity:.28"/>`; if (+d.mes.slice(0, 4) % pulaAno === 0) s += `<text x="${x(i) + 2}" y="${H - 5}" text-anchor="start" font-size="10" fill="currentColor" style="stroke:none;opacity:.6">${d.mes.slice(0, 4)}</text>`; });
+    s += `<line x1="${x(sel)}" x2="${x(sel)}" y1="${y(base[sel]) - 4}" y2="${H - pad.b}" stroke="var(--ink)" stroke-width="1.5"/><circle cx="${x(sel)}" cy="${y(base[sel])}" r="4.5" fill="var(--ink)" stroke="var(--card)" stroke-width="2"/>`;
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img">${s}${gr.t}</svg>`;
+    const vai = e => { const r = el.getBoundingClientRect(), i = Math.max(0, Math.min(N - 1, Math.round((e.clientX - r.left - pad.l) / dx))); if (i !== sel) { sel = i; draw(); mostra(); } };
+    el.firstChild.addEventListener('pointerdown', vai); el.firstChild.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'touch') vai(e); });
+  };
+  new ResizeObserver(draw).observe(el);
+}
 function precoBRL(t) {
   const a = D.ativos[t] || {};
   if (a.classe === 'exterior') return (D.cotacoes.usd[t] || 0) * D.cotacoes.usdbrl;
@@ -428,9 +449,9 @@ V.carteira = () => {
   rosca(tela.querySelector('.rosca'), compItens);
   const gpc = tela.querySelector('#cPosC .fig'); if (gpc) { const its = grupoSel.ks.flatMap(k => c.cats[k].itens).filter(i => i.qtd > 0), pr = new Map(its.map(i => [i.id, i.valor / i.qtd])), sp = seriePos(its.map(i => i.id));
     const PL = ['#2f7de1', '#00b89c', '#b146c2', '#e0a100', '#e5484d', '#7cb518', '#9a6b3f', '#3bb0c9', '#f2777a', '#8f5bd6', '#1f3d5c', '#f08c3a', '#c2c94e', '#6fd0b5'], top = its.slice().sort((a, b) => b.valor - a.valor).slice(0, PL.length).map(i => i.id), ser = its.length > PL.length ? [...top, 'Demais'] : top, cores = Object.fromEntries(ser.map((t, j) => [t, t === 'Demais' ? '#9aa59d' : PL[j]]));
-    const sd = sp.meses.map((m, j) => [m, j]).filter(([m, j]) => m.endsWith('-12') || j === sp.meses.length - 1).map(([m, j]) => { const d = { mes: m, rot: m.slice(0, 4), total: 0, Demais: 0 }; for (const t of top) d[t] = 0; for (const [t, o] of sp.por) { const v = o[j] * (pr.get(t) || 0); d.total += v; if (t in d && t !== 'Demais') d[t] = v; else d.Demais += v; } return d; });
-    const leg = tela.querySelector('#legP'), res = d => { leg.innerHTML = ser.map(t => `<span><i style="background:${cores[t]}"></i>${esc(t)} <b class="num">${curto(d[t])}</b></span>`).join(''); return [[d.mes === MES_ATUAL ? 'Hoje' : 'Fim de ' + d.rot, R(d.total)]]; }; res.cores = cores;
-    if (sd.length > 1) barras(gpc, sd, ser, res); else gpc.closest('section').remove(); }
+    const sd = sp.meses.map((m, j) => { const d = { mes: m, rot: m.slice(0, 4), total: 0, Demais: 0 }; for (const t of top) d[t] = 0; for (const [t, o] of sp.por) { const v = o[j] * (pr.get(t) || 0); d.total += v; if (t in d && t !== 'Demais') d[t] = v; else d.Demais += v; } return d; });
+    const leg = tela.querySelector('#legP'), res = d => { leg.innerHTML = ser.map(t => `<span><i style="background:${cores[t]}"></i>${esc(t)} <b class="num">${curto(d[t])}</b></span>`).join(''); return [[d.mes === MES_ATUAL ? 'Hoje' : mBR(d.mes), R(d.total)]]; }; res.cores = cores;
+    if (sd.length > 2) areas(gpc, sd, ser, res); else gpc.closest('section').remove(); }
   tela.querySelectorAll('#modoC button').forEach(b => b.addEventListener('click', () => { modoComp = b.dataset.m; const y = scrollY; V.carteira(); scrollTo(0, y); }));
   tela.querySelectorAll('.dobra').forEach(g => g.addEventListener('click', () => { const k = g.dataset.k; abertas.has(k) ? abertas.delete(k) : abertas.add(k); const sec = g.parentNode; sec.classList.toggle('fechado', !abertas.has(k)); g.setAttribute('aria-expanded', abertas.has(k)); }));
   tela.querySelectorAll('#chips button').forEach(b => b.addEventListener('click', () => { catSel = b.dataset.g; V.carteira(); }));

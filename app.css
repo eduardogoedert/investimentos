@@ -481,3 +481,4 @@ details.rec[open]>summary{margin-bottom:10px}
 
 .fig.alta{height:270px}
 @media(min-width:900px){.fig.alta{height:320px}}
+#cPosC .fig{touch-action:pan-y}
