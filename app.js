@@ -256,7 +256,7 @@ function painel(el) { const p = document.createElement('div'); p.className = 're
 const celulas = pares => pares.map(([r, v], i) => `<div><small>${esc(r)}</small>${i ? `<span class="num">${v}</span>` : `<b class="num">${v}</b>`}</div>`).join('');
 document.addEventListener('pointerdown', e => { if (!e.target.closest('.bar')) document.querySelectorAll('.bar.apaga').forEach(b => b.classList.remove('apaga')); });
 
-const curto2 = v => { const f = (x, u) => x.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + u; return v >= 1e6 ? f(v / 1e6, ' mi') : v >= 1e3 ? f(v / 1e3, ' mil') : String(Math.round(v)); };
+const curto2 = v => { const f = (x, u) => x.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + u; return v >= 1e6 ? f(v / 1e6, ' mi') : v >= 1e3 ? Math.round(v / 1e3).toLocaleString('pt-BR') + ' mil' : String(Math.round(v)); };
 const curto = v => v >= 1e6 ? (v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mi' : v >= 1e3 ? (v / 1e3).toLocaleString('pt-BR', { maximumFractionDigits: 0 }) + ' mil' : String(v);
 const CALHA = 58;
 function teto(max) { const bruto = max / 4, pot = Math.pow(10, Math.floor(Math.log10(bruto || 1))); const passo = [1, 2, 2.5, 5, 10].map(m => m * pot).find(p => p >= bruto) || pot; return Math.ceil((max * 1.02) / passo) * passo; }
@@ -355,7 +355,7 @@ function rosca(el, itens) {
     ${resto.length ? `<ul class="rosca-l${resto.some(([i]) => i.nome.replace(/^Tesouro /, '').length > 8) ? ' c2' : ''}">${resto.map(([i, k]) => `<li data-k="${k}"><i style="background:${PALETA[k % PALETA.length]}"></i><span>${esc(i.nome.length > 15 && / \d{4}$/.test(i.nome) ? i.nome.replace(/^Tesouro /, '') : i.nome)}</span><b class="num">${P(i.valor / total)}</b></li>`).join('')}</ul>` : ''}`;
   jaAnimou.add(el.id);
   const c = el.querySelector('.rosca-c');
-  const mostra = () => { const i = its[sel]; c.children[0].textContent = i ? i.nome : 'Total'; c.children[1].textContent = i ? P(i.valor / total) : 'R$ ' + curto2(total); c.children[1].style.fontSize = c.children[1].textContent.length > 10 ? '10.5px' : ''; c.children[2].textContent = i ? R(i.valor) : nItens + (nItens === 1 ? ' item' : ' itens');
+  const mostra = () => { const i = its[sel]; c.children[0].textContent = i ? i.nome : 'Total'; c.children[1].textContent = i ? P(i.valor / total) : 'R$ ' + curto2(total); c.children[2].textContent = i ? R(i.valor) : nItens + (nItens === 1 ? ' item' : ' itens');
     el.querySelectorAll('[data-k]').forEach(x => x.classList.toggle('apaga', sel >= 0 && +x.dataset.k !== sel)); };
   el.querySelectorAll('[data-k]').forEach(x => x.addEventListener('click', () => { sel = sel === +x.dataset.k ? -1 : +x.dataset.k; mostra(); }));
   mostra();
