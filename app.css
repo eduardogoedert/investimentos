@@ -511,3 +511,6 @@ details.hj.mais>summary{border-bottom:0;padding:8px 0 0}
 #cHoje li[data-url]{cursor:pointer}
 details.hj.px>summary{border-bottom:0;border-top:1px solid var(--linha);margin-top:6px}
 details.hj.mais>summary .d{padding-left:4px}
+.blocos .colh{margin-top:14px}.blocos h2+.colh{margin-top:0}
+details.hj.mais>summary{grid-template-columns:1fr auto;padding:8px 4px 0;font-weight:600}
+details.hj.mais>summary .d{padding-left:0;color:var(--navy2)}
