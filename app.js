@@ -1182,12 +1182,7 @@ const hQuando = ts => { const d = new Date(ts), z = n => String(n).padStart(2, '
 let hFiltro = 'tudo';
 V.historico = () => {
   const todos = hLista(), L = todos.map(e => ({ e, x: hTexto(e) })).filter(o => hFiltro === 'tudo' || o.x.tipos.has(hFiltro));
-  const u = todos[0], nRev = todos.filter(e => e.rev).length;
   tela.innerHTML = `
-  <div class="duo">
-    <div class="destaque"><div class="rot">Alterações</div><div class="v num">${todos.length}</div><div class="s mut">${nRev ? (nRev === 1 ? '1 revertida' : nRev + ' revertidas') : 'guarda as últimas 50'}</div></div>
-    <div class="destaque"><div class="rot">Última</div><div class="v">${u ? esc(u.q || '—') : '—'}</div><div class="s num mut">${u ? hQuando(u.ts) : 'nenhuma ainda'}</div></div>
-  </div>
   <section class="card hist">
     <div class="abas" id="fH">${H_TIPOS.map(([k, n]) => `<button data-k="${k}" class="${k === hFiltro ? 'on' : ''}">${n}</button>`).join('')}</div>
     ${L.length ? `<ul class="lista">${L.map(({ e, x }) => `<li data-h="${esc(e.id)}" class="${e.rev ? 'rev' : ''}" tabindex="0"><span class="n">${H_EMOJI[x.k] || '⚙️'} ${esc(x.t)}</span><span class="v" style="color:${hCor(e.q)}">${esc(e.q || '')}</span><span class="d">${esc(x.d) || '&nbsp;'}</span><span class="p num mut">${e.rev ? 'revertida · ' : ''}${hQuando(e.ts)}</span></li>`).join('')}</ul>` : `<p class="vazio">${todos.length ? 'Nada neste filtro' : 'Nenhuma alteração ainda'}</p>`}</section>`;
