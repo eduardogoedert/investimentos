@@ -2,13 +2,57 @@
 'use strict';
 // ---------- estado ----------
 // armazenamento: no app hospedado, as chaves de SYNC também vão para a nuvem
-const SYNC = ['manuais', 'edits', 'exig', 'alvo', 'meus', 'faixas', 'proj', 'despesa'];
+const SYNC = ['manuais', 'edits', 'exig', 'alvo', 'meus', 'faixas', 'proj', 'despesa', 'hist'];
 const LS = {
   getItem: k => localStorage.getItem(k),
-  setItem: (k, v) => { v = String(v); localStorage.setItem(k, v); if (LS.sobe && SYNC.includes(k)) LS.sobe(k, v); },
+  // toda gravação passa por aqui: é o único ponto que alimenta o Histórico (nenhuma tela registra por conta própria)
+  setItem: (k, v) => { v = String(v); let ant = null; try { ant = localStorage.getItem(k); } catch (_) {} localStorage.setItem(k, v); try { if (k !== 'hist' && SYNC.includes(k) && ant !== v) histReg(k, ant, v); } catch (_) {} if (LS.sobe && SYNC.includes(k)) LS.sobe(k, v); },
   sobe: null,
 };
 let D = null;                 // dados importados
+// ---------- histórico: registro central ----------
+const HIST = { pend: [], t: 0, mudo: false, fixo: null, quem: 'Você' };
+const hJ = (x, pad) => { if (x == null || x === '') return pad; try { return JSON.parse(x); } catch (_) { return x; } };
+const hEq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const hObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+const hLista = () => { const l = hJ(localStorage.getItem('hist'), []); return Array.isArray(l) ? l : []; };
+function histReg(k, ant, v) {
+  if (HIST.mudo) return;
+  const P = HIST.pend;
+  if (k === 'manuais') {
+    const a = hJ(ant, []), b = hJ(v, []); if (!Array.isArray(a) || !Array.isArray(b)) return;
+    const ra = a.map(x => JSON.stringify(x));
+    for (const it of b) { const t = JSON.stringify(it), i = ra.indexOf(t); if (i >= 0) { ra.splice(i, 1); continue; } const j = P.findIndex(o => o.c === k && o.m === '-' && JSON.stringify(o.it) === t); if (j >= 0) P.splice(j, 1); else P.push({ c: k, m: '+', it }); }
+    for (const t of ra) { const j = P.findIndex(o => o.c === k && o.m === '+' && JSON.stringify(o.it) === t); if (j >= 0) P.splice(j, 1); else P.push({ c: k, m: '-', it: JSON.parse(t) }); }
+  } else {
+    const desce = p => p.length === 0 || (p.length === 1 && (k === 'edits' || k === 'meus' || (k === 'proj' && (p[0] === 'emp' || p[0] === 'meu'))));
+    const dif = (x, y, p) => {
+      if (desce(p) && (hObj(x) || hObj(y)) && (x == null || hObj(x)) && (y == null || hObj(y))) { for (const q of new Set([...Object.keys(x || {}), ...Object.keys(y || {})])) dif((x || {})[q], (y || {})[q], [...p, q]); return; }
+      if (hEq(x, y)) return;
+      const j = P.findIndex(o => o.c === k && !o.m && hEq(o.p, p));
+      if (j >= 0) { const o = P[j]; if (y === undefined) delete o.d; else o.d = y; if (hEq(o.a, o.d)) P.splice(j, 1); return; }
+      const o = { c: k, p }; if (x !== undefined) o.a = x; if (y !== undefined) o.d = y;
+      if (k === 'edits') { try { const id = p[0], it = id.startsWith('rf') ? D.rendaFixa[+id.slice(2)] : D.outros[+id.slice(2)]; if (it) o.n = { nome: id.startsWith('rf') ? it.tipo || it.nome : it.nome, saldo: it.tipo === 'saldo', conta: it.conta }; if (!('a' in o)) { const b0 = HIST.base?.[id.slice(0, 2)]?.[+id.slice(2)]?.[p[1]]; if (b0 !== undefined) o.b = b0; } } catch (_) {} }
+      P.push(o);
+    };
+    dif(hJ(ant, undefined), hJ(v, undefined), []);
+  }
+  clearTimeout(HIST.t); HIST.t = setTimeout(histFecha, 900);
+}
+// escritas em sequência viram uma entrada só
+function histFecha() {
+  clearTimeout(HIST.t); const ops = HIST.pend.splice(0); const fixo = HIST.fixo; HIST.fixo = null; if (!ops.length) return null;
+  try {
+    const e = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ts: Date.now(), q: HIST.quem, n: ops.length, ops: ops.slice(0, 400) };
+    if (ops.length > 400) e.par = true; if (fixo) { e.tf = fixo.t; e.df = fixo.d; }
+    let l = [e, ...hLista()].slice(0, 50), txt = JSON.stringify(l);
+    while (txt.length > 250000 && l.length > 1) { l.pop(); txt = JSON.stringify(l); }
+    LS.setItem('hist', txt);
+    if (D && location.hash === '#historico' && !dlg.open) mostrar();
+    return e.id;
+  } catch (_) { return null; }
+}
+addEventListener('pagehide', () => { try { histFecha(); } catch (_) {} });
 let conta = 'tudo';
 const HOJE = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
 const MES_ATUAL = HOJE.slice(0, 7);
@@ -1086,6 +1130,103 @@ V.ir = () => {
   tela.querySelectorAll('#anoIR button').forEach(b => b.addEventListener('click', () => { anoIR = b.dataset.a; V.ir(); }));
 };
 
+// ---------- histórico: textos, tela e reversão ----------
+const H_TIPOS = [['tudo', 'Tudo'], ['cv', 'Compras e vendas'], ['ap', 'Aportes'], ['pv', 'Proventos'], ['rf', 'Renda fixa'], ['ct', 'Contas'], ['mt', 'Metas'], ['aj', 'Ajustes']];
+const H_MOV = { compra: ['Compra', 'a'], venda: ['Venda', 'a'], subscricao: ['Subscrição', 'a'], bonificacao: ['Bonificação', 'a'], desdobramento: ['Desdobramento', 'o'], grupamento: ['Grupamento', 'o'], conversao: ['Conversão', 'a'] };
+const H_CAMPO = { valor: 'valor', valorLiquido: 'líquido', valorBruto: 'bruto', nome: 'nome', tipo: 'nome', conta: 'conta', aporte: 'aporte mensal', reaj: 'reajuste', cen: 'cenário', reinv: 'reinvestir', dest: 'destino', mult: 'volta ao P/L médio', multAnos: 'prazo do P/L', idade: 'idade', real: 'em dinheiro de hoje', rendaFixa: 'Renda fixa', acoes: 'Ações', fiis: 'FIIs', exterior: 'Exterior', caixa: 'Caixa' };
+const H_OCULTO = new Set(['cxTs', 'ref', 'valorUSD', '_b', '_l', 'ts']);
+const hVal = (v, campo) => v === undefined || v === null || v === '' ? '—' : typeof v === 'boolean' ? (v ? 'sim' : 'não') : Array.isArray(v) ? v.map(x => (typeof x === 'number' && Math.abs(x) <= 1 ? fN1(x * 100) + '%' : hVal(x))).join(' / ') : typeof v === 'number' ? (/valor|aporte|despesa/i.test(campo || '') ? R(v) : fQ.format(v)) : typeof v === 'object' ? '…' : campo === 'conta' ? CONTAS[v] || String(v) : String(v);
+const fN1 = x => new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(x);
+const hAnt = o => ('a' in o ? o.a : o.b);
+const hMud = (ops, i) => ops.filter(o => !H_OCULTO.has(o.p[i]) && !hEq(hAnt(o), o.d)).slice(0, 2).map(o => `${o.p[i] === 'valor' ? '' : (H_CAMPO[o.p[i]] || o.p[i]) + ' '}${hVal(hAnt(o), o.p[i])} → ${hVal(o.d, o.p[i])}`).join(' · ');
+// uma mudança lógica = uma operação em manuais, ou todos os campos alterados de um mesmo item
+function hPartes(e) {
+  const out = [], grupos = new Map();
+  for (const o of e.ops || []) {
+    if (o.m) { const x = o.it?.o || {}, em = o.it?.em, cria = o.m === '+', fim = g => (cria ? (x.origem === 'detectado' ? 'aplicad' : 'lançad') : 'excluíd') + g;
+      if (em === 'lancamentos') { const [nm, g] = H_MOV[x.tipo] || ['Movimento', 'o'], ev = !['compra', 'venda', 'subscricao'].includes(x.tipo);
+        out.push({ pr: 0, k: ev ? 'aj' : 'cv', t: `${nm} ${fim(g)}`, d: [x.ticker, ev ? (x.tipo === 'bonificacao' ? '+' + fQ.format(x.qtd) : x.tipo === 'conversao' ? '→ ' + x.para : x.fator >= 1 ? 'cada 1 vira ' + fQ.format(x.fator) : 'cada ' + fQ.format(+(1 / x.fator).toFixed(4)) + ' viram 1') : `${fQ.format(x.qtd)} × ${x.precoUSD != null ? fUSD.format(x.precoUSD) : fBRL.format(x.preco || 0)}`, CONTAS[x.conta]].filter(Boolean).join(' · ') }); }
+      else if (em === 'aportes') out.push({ pr: 3, k: 'ap', t: `${x.valor < 0 ? 'Resgate' : 'Aporte'} ${fim('o')}`, d: [CONTAS[x.conta], fBRL.format(Math.abs(x.valor || 0)), x.usd ? fUSD.format(x.usd) : '', x.mes ? mBR(x.mes) : x.data ? dBR(x.data) : ''].filter(Boolean).join(' · ') });
+      else if (em === 'proventos') out.push({ pr: 2, k: 'pv', t: `Provento ${fim('o')}`, d: [x.ticker, fBRL.format(x.liquido || 0), CONTAS[x.conta], x.dataPgto ? dBR(x.dataPgto) : ''].filter(Boolean).join(' · ') });
+      else if (em === 'rendaFixa') out.push({ pr: 1, k: 'rf', t: `Aplicação ${fim('a')}`, d: [x.nome || x.tipo, fBRL.format(x.aporte || 0), CONTAS[x.conta]].filter(Boolean).join(' · ') });
+      else if (em === 'outros') out.push({ pr: 4, k: 'ct', t: `Item ${cria ? 'criado' : 'excluído'}`, d: [x.nome, fBRL.format(x.valor || 0), CONTAS[x.conta]].filter(Boolean).join(' · ') });
+      else if (em === 'ignorados') { const [t, c, tp] = String(x.k || '').split('|'); out.push({ pr: 5, k: 'aj', t: cria ? 'Evento ignorado' : 'Evento reaberto', d: [EV_NOME[tp] || tp, t, CONTAS[c]].filter(Boolean).join(' · ') }); }
+      else out.push({ pr: 5, k: 'aj', t: `Registro ${cria ? 'criado' : 'excluído'}`, d: em || '' });
+      continue; }
+    const g = o.c === 'edits' || o.c === 'meus' || o.c === 'exig' || o.c === 'alvo' ? o.c + '|' + o.p[0] : o.c === 'proj' && o.p[0] === 'emp' ? 'proj|emp|' + o.p[1] : o.c;
+    if (!grupos.has(g)) { grupos.set(g, []); out.push({ g }); } grupos.get(g).push(o);
+  }
+  return out.map(x => { if (!x.g) return x; const ops = grupos.get(x.g), o = ops[0], c = o.c;
+    if (c === 'edits') { const rf = String(o.p[0]).startsWith('rf'), n = ops.find(y => y.n)?.n || {}; return { pr: 4, k: rf ? 'rf' : 'ct', t: rf ? 'Renda fixa editada' : n.saldo ? 'Saldo ajustado' : 'Item editado', d: [n.nome, hMud(ops, 1)].filter(Boolean).join(' · ') }; }
+    if (c === 'exig') return { pr: 6, k: 'aj', t: 'Retorno exigido alterado', d: `${o.p[0]} · ${hVal(o.a != null && o.a <= 1 ? [o.a] : o.a)} → ${hVal(o.d != null && o.d <= 1 ? [o.d] : o.d)}` };
+    if (c === 'meus') return { pr: 6, k: 'aj', t: ops.every(y => !('d' in y)) ? 'Indicador voltou ao automático' : 'Indicador ajustado', d: [o.p[0], hMud(ops, 1)].filter(Boolean).join(' · ') };
+    if (c === 'alvo') return { pr: 6, k: 'mt', t: 'Faixa de alocação alterada', d: `${H_CAMPO[o.p[0]] || o.p[0]} · ${hVal(o.a)} → ${hVal(o.d)}` };
+    if (c === 'faixas') return { pr: 6, k: 'mt', t: 'Faixas de aporte alteradas', d: hMud(ops, 0) };
+    if (c === 'despesa') return { pr: 6, k: 'mt', t: 'Despesa mensal alterada', d: `${hVal(+o.a || undefined, 'despesa')} → ${hVal(+o.d || undefined, 'despesa')}` };
+    if (c === 'proj') return o.p[0] === 'emp' ? { pr: 7, k: 'aj', t: 'Crescimento da empresa ajustado', d: `${o.p[1]} · ${hVal(o.a)} → ${hVal(o.d)}` } : { pr: 7, k: 'aj', t: 'Projeção ajustada', d: hMud(ops, o.p[0] === 'meu' && o.p.length > 1 ? 1 : 0) };
+    return { pr: 8, k: 'aj', t: 'Ajuste alterado', d: c };
+  });
+}
+// o texto é recalculado das operações a cada exibição; só títulos fixados pela própria ação usam o texto salvo
+function hTexto(e) {
+  const ps = hPartes(e); const tipos = new Set(ps.map(p => p.k));
+  if (e.tf) return { t: e.tf, d: e.df || '', tipos };
+  if (!ps.length) return { t: 'Alteração', d: '', tipos };
+  const pri = [...ps].sort((a, b) => a.pr - b.pr)[0], iguais = ps.every(p => p.t === pri.t);
+  return { t: ps.length === 1 ? pri.t : iguais ? `${pri.t} ×${ps.length}` : `${pri.t} +${ps.length - 1} ${ps.length === 2 ? 'alteração' : 'alterações'}`, d: pri.d, tipos };
+}
+const hCor = q => (['#1f3d5c', '#b0562b', '#2a7a5e', '#7a3fa0'][[...String(q)].reduce((a, c) => a + c.charCodeAt(0), 0) % 4]);
+const hQuando = ts => { const d = new Date(ts), z = n => String(n).padStart(2, '0'); return `${z(d.getDate())}/${z(d.getMonth() + 1)} ${z(d.getHours())}:${z(d.getMinutes())}`; };
+let hFiltro = 'tudo';
+V.historico = () => {
+  const todos = hLista(), L = todos.map(e => ({ e, x: hTexto(e) })).filter(o => hFiltro === 'tudo' || o.x.tipos.has(hFiltro));
+  tela.innerHTML = `<section class="card hist"><div class="cabh"><button class="voltar" id="volta">‹ Voltar</button><h2>Histórico</h2><select id="fH" class="${hFiltro !== 'tudo' ? 'on' : ''}" aria-label="Filtro">${H_TIPOS.map(([k, n]) => `<option value="${k}" ${k === hFiltro ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+    ${L.length ? `<ul class="hl">${L.map(({ e, x }) => `<li data-h="${esc(e.id)}" class="${e.rev ? 'rev' : ''}" tabindex="0"><div class="e"><b>${esc(x.t)}</b><span>${esc(x.d) || '&nbsp;'}</span></div><div class="q"><b style="color:${hCor(e.q)}">${esc(e.q || '')}</b><span>${e.rev ? 'revertida · ' : ''}${hQuando(e.ts)}</span></div></li>`).join('')}</ul>` : `<p class="vazio">${todos.length ? 'Nada neste filtro' : 'Nenhuma alteração ainda'}</p>`}</section>`;
+  tela.querySelector('#volta').onclick = () => (history.length > 1 ? history.back() : (location.hash = 'inicio'));
+  tela.querySelector('#fH').onchange = ev => { hFiltro = ev.target.value; V.historico(); };
+  tela.querySelectorAll('[data-h]').forEach(li => li.addEventListener('click', () => abrirHist(li.dataset.h)));
+};
+// plano de reversão: operações de trás para frente, comparando o estado atual com o "antes" e o "depois" guardados
+function hPlano(e) {
+  const est = {}, le = c => (c in est ? est[c] : (est[c] = hJ(localStorage.getItem(c), c === 'manuais' ? [] : undefined)));
+  let acoes = 0, conflito = false, sumiu = 0;
+  for (const o of [...(e.ops || [])].reverse()) {
+    if (o.m) { const l = le('manuais'), t = JSON.stringify(o.it), i = l.findIndex(x => JSON.stringify(x) === t);
+      if (o.m === '+') { if (i >= 0) { l.splice(i, 1); acoes++; } else sumiu++; } else if (i < 0) { l.push(o.it); acoes++; }
+      continue; }
+    let raiz = le(o.c);
+    if (!o.p.length) { if (hEq(raiz, o.a)) continue; if (!hEq(raiz, o.d)) conflito = true; est[o.c] = o.a; acoes++; continue; }
+    if (!hObj(raiz)) raiz = est[o.c] = {};
+    let pai = raiz; for (const q of o.p.slice(0, -1)) { if (!hObj(pai[q])) pai[q] = {}; pai = pai[q]; }
+    const k = o.p[o.p.length - 1], cur = pai[k]; if (hEq(cur, o.a)) continue; if (!hEq(cur, o.d)) conflito = true;
+    if ('a' in o) pai[k] = o.a; else delete pai[k]; acoes++;
+  }
+  // itens que ficaram vazios depois de tirar o último campo não devem sobrar
+  for (const c of ['edits', 'meus']) if (hObj(est[c])) for (const k in est[c]) if (hObj(est[c][k]) && !Object.keys(est[c][k]).length) delete est[c][k];
+  return { est, acoes, conflito, sumiu };
+}
+function abrirHist(id) {
+  const e = hLista().find(x => x.id === id); if (!e) return;
+  const x = hTexto(e), pl = hPlano(e);
+  const motivo = e.rev ? 'Já revertida' : e.par ? 'Alteração grande demais' : !(e.ops || []).length ? 'Registro incompleto' : pl.acoes ? '' : pl.sumiu ? 'O item não existe mais' : 'Nada a reverter';
+  let passo = 0;
+  dlg.innerHTML = `<div class="form"><h3>${esc(x.t)}</h3>${x.d ? `<p class="hd">${esc(x.d)}</p>` : ''}
+    <div class="vivo"><div><small>Quem</small><b style="color:${hCor(e.q)}">${esc(e.q || '—')}</b></div><div><small>Quando</small><b class="num">${hQuando(e.ts)}</b></div><div><small>Itens</small><b class="num">${e.n || (e.ops || []).length}</b></div></div>
+    <div class="erro" id="msg">${motivo || (pl.conflito ? 'Houve alteração posterior nos mesmos dados' : '')}</div>
+    <div class="acoes"><button type="button" class="no" id="cx">Fechar</button><button type="button" class="ok" id="rv" ${motivo ? 'disabled' : ''}>${pl.conflito && !motivo ? 'Reverter mesmo assim' : 'Reverter'}</button></div></div>`;
+  dlg.querySelector('#cx').onclick = fechar;
+  dlg.querySelector('#rv').onclick = ev => {
+    if (pl.conflito && !passo) { passo = 1; ev.target.textContent = 'Confirmar'; return; }
+    try {
+      histFecha(); const p = hPlano(e); HIST.fixo = { t: 'Revertido: ' + x.t, d: x.d };
+      for (const c in p.est) { const v = p.est[c]; LS.setItem(c, v === undefined ? (c === 'manuais' ? '[]' : c === 'despesa' ? '' : '{}') : typeof v === 'string' ? v : JSON.stringify(v)); }
+      histFecha();
+      const l = hLista(), o = l.find(y => y.id === e.id); if (o) { o.rev = true; LS.setItem('hist', JSON.stringify(l)); }
+      fechar(); reinicia(); toast('Alteração revertida');
+    } catch (_) { HIST.fixo = null; dlg.querySelector('#msg').textContent = 'Não foi possível reverter. Tente de novo.'; }
+  };
+  dlg.showModal();
+}
 // ---------- lançamento rápido ----------
 const dlg = document.getElementById('dlg');
 const MAN = { get: () => { try { return JSON.parse(LS.getItem('manuais') || '[]'); } catch (_) { return []; } }, set: v => { try { LS.setItem('manuais', JSON.stringify(v)); } catch (_) {} } };
@@ -1112,7 +1253,7 @@ function autoProventos(M) {
       if (e.pag && e.pag <= HOJE && !jaMan.has(key)) guardar.push({ em: 'proventos', o });
     }
   }
-  if (guardar.length) MAN.set([...man, ...guardar]);
+  if (guardar.length) { HIST.mudo = true; try { MAN.set([...man, ...guardar]); } finally { HIST.mudo = false; } }
 }
 // eventos societários que o robô detectou (B3 ou salto de cotação): o app propõe e só aplica com a confirmação
 const EV_INI = '2026-12-04', EV_NOME = { DESDOBRAMENTO: 'Desdobramento', GRUPAMENTO: 'Grupamento', BONIFICACAO: 'Bonificação' }, EV_CLS = { ACNOR: '3', ACNPR: '4', ACNPA: '5', ACNPB: '6', CDAM: '11' };
@@ -1489,7 +1630,9 @@ document.fonts?.ready.then(marca);
 
 try { const c = LS.getItem('conta'); if (c && (c === 'tudo' || CONTAS[c])) { conta = c; seletor.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.c === c)); } } catch (_) {}
 marca();
-function iniciar(j) { D = j; D.aportes ||= []; try { const m = JSON.parse(LS.getItem('exig') || '{}'); for (const k in m) if (D.indicadores[k]) D.indicadores[k].exigencia = m[k]; } catch (_) {} try { const a = JSON.parse(LS.getItem('alvo') || 'null'); if (a) D.alocacaoAlvo = { ...D.alocacaoAlvo, ...a }; } catch (_) {} aplicaEdits(); aplicaManuais(); mostrar(); mercado().then(dolar); FIIW = null; FIIREP = []; pesosFII().then(() => { if (FIIREP.length && /^#(ativo|metas)/.test(location.hash)) { const y = scrollY; mostrar(); scrollTo(0, y); } }).catch(() => {}); }
+let RAWJ = '';
+const reinicia = () => iniciar(JSON.parse(RAWJ));
+function iniciar(j) { RAWJ = JSON.stringify(j); HIST.base = { rf: JSON.parse(JSON.stringify(j.rendaFixa || [])), ou: JSON.parse(JSON.stringify(j.outros || [])) }; D = j; D.aportes ||= []; try { const m = JSON.parse(LS.getItem('exig') || '{}'); for (const k in m) if (D.indicadores[k]) D.indicadores[k].exigencia = m[k]; } catch (_) {} try { const a = JSON.parse(LS.getItem('alvo') || 'null'); if (a) D.alocacaoAlvo = { ...D.alocacaoAlvo, ...a }; } catch (_) {} aplicaEdits(); aplicaManuais(); mostrar(); mercado().then(dolar); FIIW = null; FIIREP = []; pesosFII().then(() => { if (FIIREP.length && /^#(ativo|metas)/.test(location.hash)) { const y = scrollY; mostrar(); scrollTo(0, y); } }).catch(() => {}); }
 
 // ---------- nuvem (app hospedado): entrada com Google e dados no Firestore ----------
 const FB = { apiKey: 'AIzaSyBR5zdFtM-5U-LkO1mpkplRzsrhMvTtzi8', authDomain: 'investimentos-og.firebaseapp.com', projectId: 'investimentos-og', storageBucket: 'investimentos-og.firebasestorage.app', messagingSenderId: '643349323114', appId: '1:643349323114:web:78fc735a627b7395551913' };
@@ -1533,10 +1676,11 @@ async function nuvem() {
     };
   };
   // aplica no aparelho o que veio da nuvem; devolve true se algo mudou
-  const baixa = rem => { let mudou = false; for (const k of SYNC) { if (k in fila) continue; const v = rem[k]; if (typeof v === 'string' && localStorage.getItem(k) !== v) { localStorage.setItem(k, v); mudou = true; } } return mudou; };
+  const baixa = rem => { let mudou = false; for (const k of SYNC) { if (k in fila) continue; const v = rem[k]; if (typeof v === 'string' && localStorage.getItem(k) !== v) { localStorage.setItem(k, v); if (k === 'hist') { if (D && location.hash === '#historico' && !dlg.open) mostrar(); } else mudou = true; } } return mudou; };
   let ouvindo = false;
   U.onAuthStateChanged(auth, async user => {
     if (!user) { if (cache) { limpaLocal(); location.reload(); } else telaEntrar(); return; }
+    HIST.quem = String(user.displayName || user.email || 'Você').split(/[ @]/)[0];
     let sA, sD;
     try { [sA, sD] = await Promise.all([F.getDoc(rAj), F.getDoc(rDados)]); }
     catch (e) {
@@ -1550,7 +1694,7 @@ async function nuvem() {
     // o que só existe neste aparelho sobe para a nuvem
     const sobe = { ...fila }; for (const k of SYNC) { const v = localStorage.getItem(k); if (v !== null && typeof rem[k] !== 'string' && !(k in sobe)) sobe[k] = v; }
     for (const k in fila) delete fila[k];
-    LS.sobe = (k, v) => { F.setDoc(rAj, { [k]: v }, { merge: true }).catch(() => toast('Não foi possível salvar na nuvem.')); };
+    LS.sobe = (k, v) => { F.setDoc(rAj, { [k]: v }, { merge: true }).catch(() => k !== 'hist' && toast('Não foi possível salvar na nuvem.')); };
     if (Object.keys(sobe).length) F.setDoc(rAj, sobe, { merge: true }).catch(() => {});
     const txt = sD.data().json;
     if (txt !== cache) { localStorage.setItem(CACHE, txt); mudou = true; }
