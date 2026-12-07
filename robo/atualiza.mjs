@@ -271,5 +271,26 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
     writeFileSync('fechos.json', JSON.stringify({ em: saida.geradoEm, tentouEm: hojeF, fonte: 'B3 COTAHIST mensal; Nasdaq', meses: fim }));
     return notas.join('; ');
   }); }
+// CVM: último resultado divulgado por empresa (release ou ITR/DFP entregue). O arquivo da CVM é regerado de manhã com as entregas até a véspera. Uma vez por dia.
+{
+  const ant = existsSync('mercado.json') ? JSON.parse(readFileSync('mercado.json', 'utf8')) : {}, hojeR = new Date().toISOString().slice(0, 10);
+  if (ant.resultados && ant.resultadosEm === hojeR && !process.env.RESULTADOS) { saida.resultados = ant.resultados; saida.resultadosEm = hojeR; status.resultados = 'do dia (' + Object.keys(ant.resultados).length + ')'; }
+  else { if (ant.resultados) { saida.resultados = ant.resultados; saida.resultadosEm = ant.resultadosEm; } await tenta('resultados', async () => {
+    const { execSync } = await import('node:child_process'); const an = new Date().getUTCFullYear(), dig = x => (x || '').replace(/\D/g, '');
+    const baixa = async (url, arq) => { const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(180000) }); if (!r.ok) throw new Error(url + ' HTTP ' + r.status); writeFileSync(arq, Buffer.from(await r.arrayBuffer())); };
+    const csv = (zip, nome) => { const ls = new TextDecoder('iso-8859-1').decode(execSync(`unzip -p ${zip} '${nome}'`, { maxBuffer: 1e9 })).split(/\r?\n/).filter(Boolean); const cab = ls[0].split(';'); return { ls: ls.slice(1).map(l => l.split(';')), col: re => cab.findIndex(c => re.test(c)) }; };
+    const tk = new Map();
+    for (const a of [an, an - 1]) { try { await baixa(`https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/FCA/DADOS/fca_cia_aberta_${a}.zip`, '/tmp/fcaR.zip'); const f = csv('/tmp/fcaR.zip', `fca_cia_aberta_valor_mobiliario_${a}.csv`), iC = f.col(/^CNPJ/i), iT = f.col(/Codigo_Negociacao/i); for (const c of f.ls) { const t = (c[iT] || '').trim().toUpperCase(); if (/^[A-Z]{4}\d{1,2}$/.test(t)) { const k = dig(c[iC]); if (!tk.has(k)) tk.set(k, new Set()); tk.get(k).add(t); } } } catch (e) { if (!tk.size && a === an - 1) throw e; } }
+    const corte = new Date(Date.now() - 130 * 864e5).toISOString().slice(0, 10), melhor = new Map(), poe = (cnpj, d, tipo, ass, ref, link) => { const k = dig(cnpj); if (!tk.has(k) || !(d >= corte)) return; const o = melhor.get(k); if (!o || d > o.d || (d === o.d && tipo === 'release')) melhor.set(k, { d, tipo, a: (ass || '').replace(/\s+/g, ' ').trim().slice(0, 60), ref, l: link }); };
+    for (const a of new Date().getUTCMonth() < 5 ? [an - 1, an] : [an]) { try { await baixa(`https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/IPE/DADOS/ipe_cia_aberta_${a}.zip`, '/tmp/ipe.zip'); const f = csv('/tmp/ipe.zip', `ipe_cia_aberta_${a}.csv`), iC = f.col(/^CNPJ/i), iK = f.col(/^Categoria/i), iT = f.col(/^Tipo$/i), iA = f.col(/Assunto/i), iR = f.col(/Data_Referencia/i), iE = f.col(/Data_Entrega/i), iL = f.col(/Link_Download/i);
+      for (const c of f.ls) if (/Econ/i.test(c[iK] || '') && /Press/i.test(c[iT] || '') && /result|release|\dT\d\d|trimestr|earnings/i.test(c[iA] || '')) poe(c[iC], (c[iE] || '').slice(0, 10), 'release', c[iA], (c[iR] || '').slice(0, 10), c[iL]); } catch (e) { if (a === an) throw e; } }
+    for (const [doc, a] of [['ITR', an], ['DFP', an]]) { try { await baixa(`https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/${doc}/DADOS/${doc.toLowerCase()}_cia_aberta_${a}.zip`, '/tmp/docR.zip'); const f = csv('/tmp/docR.zip', `${doc.toLowerCase()}_cia_aberta_${a}.csv`), iC = f.col(/^CNPJ/i), iR = f.col(/DT_REFER/i), iD = f.col(/DT_RECEB/i), iL = f.col(/LINK_DOC/i);
+      for (const c of f.ls) { const ref = (c[iR] || '').slice(0, 10), tri = Math.ceil(+ref.slice(5, 7) / 3); poe(c[iC], (c[iD] || '').slice(0, 10), doc, doc === 'DFP' ? 'Balanço anual de ' + ref.slice(0, 4) : `Balanço do ${tri}T${ref.slice(2, 4)}`, ref, c[iL]); } } catch (_) {} }
+    const res = {}; for (const [k, o] of melhor) for (const t of tk.get(k)) res[t] = o;
+    if (!Object.keys(res).length) throw new Error('nenhum resultado encontrado');
+    saida.resultados = res; saida.resultadosEm = hojeR; const am = Object.entries(res).sort((a, b) => (a[1].d < b[1].d ? 1 : -1)).slice(0, 3).map(([t, o]) => `${t} ${o.d} ${o.tipo} ${o.a}`);
+    return `ok ${Object.keys(res).length} códigos de ${melhor.size} empresas; ${am.join(' / ')}`;
+  }); }
+}
 writeFileSync('mercado.json', JSON.stringify(saida));
 console.log(JSON.stringify(status, null, 1));
