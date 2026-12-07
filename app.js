@@ -2,7 +2,7 @@
 'use strict';
 // ---------- estado ----------
 // armazenamento: no app hospedado, as chaves de SYNC também vão para a nuvem
-const SYNC = ['manuais', 'edits', 'exig', 'alvo', 'meus', 'faixas', 'proj', 'despesa', 'hist', 'fechos'];
+const SYNC = ['manuais', 'edits', 'exig', 'alvo', 'meus', 'faixas', 'proj', 'despesa', 'hist', 'fechos', 'bens'];
 const LS = {
   getItem: k => localStorage.getItem(k),
   // toda gravação passa por aqui: é o único ponto que alimenta o Histórico (nenhuma tela registra por conta própria)
@@ -25,7 +25,7 @@ function histReg(k, ant, v) {
     for (const it of b) { const t = JSON.stringify(it), i = ra.indexOf(t); if (i >= 0) { ra.splice(i, 1); continue; } const j = P.findIndex(o => o.c === k && o.m === '-' && JSON.stringify(o.it) === t); if (j >= 0) P.splice(j, 1); else P.push({ c: k, m: '+', it }); }
     for (const t of ra) { const j = P.findIndex(o => o.c === k && o.m === '+' && JSON.stringify(o.it) === t); if (j >= 0) P.splice(j, 1); else P.push({ c: k, m: '-', it: JSON.parse(t) }); }
   } else {
-    const desce = p => p.length === 0 || (p.length === 1 && (k === 'edits' || k === 'meus' || (k === 'proj' && (p[0] === 'emp' || p[0] === 'meu'))));
+    const desce = p => p.length === 0 || (p.length === 1 && (k === 'edits' || k === 'meus' || k === 'bens' || (k === 'proj' && (p[0] === 'emp' || p[0] === 'meu'))));
     const dif = (x, y, p) => {
       if (desce(p) && (hObj(x) || hObj(y)) && (x == null || hObj(x)) && (y == null || hObj(y))) { for (const q of new Set([...Object.keys(x || {}), ...Object.keys(y || {})])) dif((x || {})[q], (y || {})[q], [...p, q]); return; }
       if (hEq(x, y)) return;
@@ -1345,11 +1345,12 @@ function hPartes(e) {
       else if (em === 'ignorados') { const [t, c, tp] = String(x.k || '').split('|'); out.push({ pr: 5, k: 'aj', t: cria ? 'Evento ignorado' : 'Evento reaberto', d: [EV_NOME[tp] || tp, t, CONTAS[c]].filter(Boolean).join(' · ') }); }
       else out.push({ pr: 5, k: 'aj', t: `Registro ${cria ? 'criado' : 'excluído'}`, d: em || '' });
       continue; }
-    const g = o.c === 'edits' || o.c === 'meus' || o.c === 'exig' || o.c === 'alvo' ? o.c + '|' + o.p[0] : o.c === 'proj' && o.p[0] === 'emp' ? 'proj|emp|' + o.p[1] : o.c;
+    const g = o.c === 'edits' || o.c === 'meus' || o.c === 'bens' || o.c === 'exig' || o.c === 'alvo' ? o.c + '|' + o.p[0] : o.c === 'proj' && o.p[0] === 'emp' ? 'proj|emp|' + o.p[1] : o.c;
     if (!grupos.has(g)) { grupos.set(g, []); out.push({ g }); } grupos.get(g).push(o);
   }
   return out.map(x => { if (!x.g) return x; const ops = grupos.get(x.g), o = ops[0], c = o.c;
     if (c === 'edits') { const rf = String(o.p[0]).startsWith('rf'), n = ops.find(y => y.n)?.n || {}; return { pr: 4, k: rf ? 'rf' : 'ct', t: rf ? 'Renda fixa editada' : n.saldo ? 'Saldo ajustado' : 'Item editado', d: [n.nome, hMud(ops, 1)].filter(Boolean).join(' · ') }; }
+    if (c === 'bens') return { pr: 4, k: 'ct', t: ops.every(y => !('a' in y)) ? 'Bem adicionado' : ops.every(y => !('d' in y)) ? 'Bem excluído' : 'Bem editado', d: hMud(ops, 1) };
     if (c === 'exig') return { pr: 6, k: 'aj', t: 'Retorno exigido alterado', d: `${o.p[0]} · ${hVal(o.a != null && o.a <= 1 ? [o.a] : o.a)} → ${hVal(o.d != null && o.d <= 1 ? [o.d] : o.d)}` };
     if (c === 'meus') return { pr: 6, k: 'aj', t: ops.every(y => !('d' in y)) ? 'Indicador voltou ao automático' : 'Indicador ajustado', d: [o.p[0], hMud(ops, 1)].filter(Boolean).join(' · ') };
     if (c === 'alvo') return { pr: 6, k: 'mt', t: 'Faixa de alocação alterada', d: `${H_CAMPO[o.p[0]] || o.p[0]} · ${hVal(o.a)} → ${hVal(o.d)}` };
@@ -1381,6 +1382,60 @@ V.historico = () => {
   tela.querySelectorAll('#fH button').forEach(b => b.addEventListener('click', () => { hFiltro = b.dataset.k; const y = scrollY; V.historico(); scrollTo(0, y); }));
   tela.querySelectorAll('[data-h]').forEach(li => li.addEventListener('click', () => abrirHist(li.dataset.h)));
 };
+// ---------- bens: patrimônio não financeiro (imóveis, terrenos, veículos...), preenchido por quem usa ----------
+const BENS = { get: () => { try { const o = JSON.parse(LS.getItem('bens') || '{}'); return hObj(o) ? o : {}; } catch (_) { return {}; } }, set: v => { try { LS.setItem('bens', JSON.stringify(v)); } catch (_) {} } };
+const B_TIPO = { imovel: ['🏠', 'Imóvel'], terreno: ['🌳', 'Terreno'], veiculo: ['🚗', 'Veículo'], empresa: ['🏢', 'Empresa'], outro: ['📦', 'Outro'] };
+const bemVal = b => (+b.cheio || 0) * (b.parte == null ? 1 : +b.parte);
+const pctB = v => (v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%';
+let bensVis = 'pat'; const bensFech = new Set();
+V.bens = () => {
+  const B = BENS.get(), L = Object.entries(B).map(([id, b]) => ({ id, ...b, valor: bemVal(b) })).sort((a, b) => b.valor - a.valor), tot = L.reduce((s, b) => s + b.valor, 0);
+  const c0 = conta; conta = 'tudo'; let fin = 0; try { fin = carteira().total; } finally { conta = c0; }
+  const grupos = new Map(); for (const b of L) { const g = b.grupo || 'Sem grupo'; if (!grupos.has(g)) grupos.set(g, []); grupos.get(g).push(b); }
+  const umG = grupos.size === 1 && grupos.has('Sem grupo');
+  const li = b => `<li data-b="${esc(b.id)}" tabindex="0"><span class="n">${(B_TIPO[b.tipo] || B_TIPO.outro)[0]} ${esc(b.nome)}</span><span class="v num">${R(b.valor)}</span><span class="d">${b.parte != null && b.parte < 1 ? `${pctB(b.parte)} de ${R(b.cheio)}` : (B_TIPO[b.tipo] || B_TIPO.outro)[1]}</span><span class="p num mut">${P(tot ? b.valor / tot : 0)}</span></li>`;
+  tela.innerHTML = !L.length ? `
+  <section class="card"><h2>Bens</h2><p class="vazio">Aqui entra o que você tem fora dos investimentos: imóveis, terrenos, veículos, participação em empresa. Você informa o valor que estima e a sua parte em cada bem, e o app soma tudo aos investimentos para mostrar o patrimônio completo.</p>
+    <div class="bensAc"><button type="button" class="botao" id="bNovo">Adicionar bem</button><label class="mini">Trazer de arquivo<input type="file" id="bArq" accept=".json,application/json" hidden></label></div></section>` : `
+  <div class="duo"><div class="destaque"><div class="rot">Bens</div><div class="v num">${RG(tot)}</div><div class="s mut">${L.length} ${L.length === 1 ? 'bem' : 'bens'}</div></div>
+    <div class="destaque"><div class="rot">Patrimônio</div><div class="v num">${RG(tot + fin)}</div><div class="s mut">bens + investimentos</div></div></div>
+  <section class="card"><h2>Composição</h2><div class="abas" id="bVis"><button data-k="pat" class="${bensVis === 'pat' ? 'on' : ''}">Patrimônio</button><button data-k="bens" class="${bensVis === 'bens' ? 'on' : ''}">Bem a bem</button></div><div class="rosca" id="bRosca"></div></section>
+  ${[...grupos].map(([g, l]) => { const s = l.reduce((x, b) => x + b.valor, 0), ab = !bensFech.has(g); return `<section class="card${ab ? '' : ' fechado'}"><h2 class="rc" data-bg="${esc(g)}" role="button" tabindex="0">${esc(umG ? 'Meus bens' : g)} <span class="num">${R(s)}</span><i class="seta">${ab ? '▾' : '▸'}</i></h2><div class="dobraEvo${ab ? ' aberta' : ''}"><div><ul class="lista bensL">${l.map(li).join('')}</ul></div></div></section>`; }).join('')}
+  <div class="bensAc"><button type="button" class="botao" id="bNovo">Adicionar bem</button></div>
+  <p class="notaRF">Valores estimados por você, sem atualização automática. Os bens não entram no Patrimônio total do Início, nos resultados nem na alocação. Investimentos: ${R(fin)}, todas as contas.</p>`;
+  const novo = tela.querySelector('#bNovo'); if (novo) novo.onclick = () => editarBem(null);
+  const arq = tela.querySelector('#bArq'); if (arq) arq.onchange = async () => { try { const j = JSON.parse(await arq.files[0].text()), l = Array.isArray(j) ? j : j.bens; if (!Array.isArray(l) || !l.length) throw 0; const m = BENS.get(); let n = 0; for (const x of l) { if (!x || !x.nome || !(+x.cheio > 0)) continue; m['b' + Date.now().toString(36) + (n++)] = { nome: String(x.nome).slice(0, 60), tipo: B_TIPO[x.tipo] ? x.tipo : 'outro', cheio: +x.cheio, parte: x.parte > 0 && x.parte <= 1 ? +x.parte : 1, ...(x.grupo ? { grupo: String(x.grupo).slice(0, 30) } : {}), em: HOJE }; } if (!n) throw 0; HIST.fixo = { t: 'Bens trazidos de arquivo', d: n + ' itens' }; BENS.set(m); mostrar(); toast(n + ' bens trazidos'); } catch (_) { toast('Arquivo não reconhecido'); } };
+  if (!L.length) return;
+  const des = () => rosca(tela.querySelector('#bRosca'), bensVis === 'bens' ? L.map(b => ({ nome: b.nome, valor: b.valor })) : [{ nome: 'Financeiro', valor: fin }, ...Object.entries(B_TIPO).map(([k, [, n]]) => ({ nome: n === 'Imóvel' ? 'Imóveis' : n === 'Outro' ? 'Outros bens' : n + 's', valor: L.filter(b => (B_TIPO[b.tipo] ? b.tipo : 'outro') === k).reduce((s, b) => s + b.valor, 0) }))]);
+  des(); tela.querySelectorAll('#bVis button').forEach(b => b.addEventListener('click', () => { bensVis = b.dataset.k; tela.querySelectorAll('#bVis button').forEach(x => x.classList.toggle('on', x === b)); tela.querySelector('#bRosca').id = 'bRosca'; des(); }));
+  tela.querySelectorAll('h2[data-bg]').forEach(h => h.addEventListener('click', () => { const g = h.dataset.bg, s = h.parentNode, ab = bensFech.has(g); ab ? bensFech.delete(g) : bensFech.add(g); s.classList.toggle('fechado', !ab); s.querySelector('.dobraEvo').classList.toggle('aberta', ab); h.querySelector('.seta').textContent = ab ? '▾' : '▸'; }));
+  tela.querySelectorAll('[data-b]').forEach(l => l.addEventListener('click', () => editarBem(l.dataset.b)));
+};
+function editarBem(id) {
+  const m = BENS.get(), b = id ? m[id] : null, n = x => parseFloat(String(x ?? '').replace(/[^\d.,]/g, '').replace(/\./g, '').replace(',', '.'));
+  const gs = [...new Set(Object.values(m).map(x => x.grupo).filter(Boolean))];
+  dlg.innerHTML = `<form class="form" id="fB" method="dialog"><h3>${b ? 'Editar bem' : 'Adicionar bem'}</h3>
+    <label>Nome<input name="nome" required maxlength="60" value="${esc(b?.nome || '')}" placeholder="Ex.: Apartamento da praia"></label>
+    <div class="g2"><label>Tipo<select name="tipo">${Object.entries(B_TIPO).map(([k, [e, t]]) => `<option value="${k}" ${k === (b?.tipo || 'imovel') ? 'selected' : ''}>${e} ${t}</option>`).join('')}</select></label><label>Grupo (opcional)<input name="grupo" maxlength="30" list="bGs" value="${esc(b?.grupo || '')}" placeholder="Ex.: Família"><datalist id="bGs">${gs.map(g => `<option value="${esc(g)}">`).join('')}</datalist></label></div>
+    <div class="g2"><label>Valor do bem inteiro<input name="cheio" inputmode="decimal" required value="${b ? N(b.cheio) : ''}"></label><label>Minha parte (%)<input name="parte" inputmode="decimal" required value="${b ? (b.parte * 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) : '100'}"></label></div>
+    <div class="vivo"><div><small>Minha parte vale</small><b class="num" id="bV">—</b></div></div>
+    <div class="erro" id="msg"></div>
+    ${b ? '<button type="button" class="mini" id="bDel" style="color:var(--neg);align-self:flex-start">Excluir este bem</button>' : ''}<div class="acoes"><button type="button" class="no" id="cx">Cancelar</button><button class="ok">Salvar</button></div></form>`;
+  const f = dlg.querySelector('#fB'), le = () => { const d = new FormData(f); return { cheio: n(d.get('cheio')), parte: n(d.get('parte')) / 100, d }; };
+  const vivo = () => { const x = le(); dlg.querySelector('#bV').textContent = x.cheio > 0 && x.parte > 0 && x.parte <= 1 ? R(x.cheio * x.parte) : '—'; };
+  f.addEventListener('input', vivo); vivo();
+  dlg.querySelector('#cx').onclick = fechar;
+  const del = dlg.querySelector('#bDel'); if (del) del.onclick = () => { const mm = BENS.get(), ant = mm[id]; delete mm[id]; HIST.fixo = { t: 'Bem excluído', d: `${ant.nome} · ${fBRL.format(bemVal(ant))}` }; BENS.set(mm); fechar(); mostrar(); toast('Bem excluído', () => { const z = BENS.get(); z[id] = ant; HIST.fixo = { t: 'Bem restaurado', d: ant.nome }; BENS.set(z); mostrar(); }); };
+  f.onsubmit = e => { e.preventDefault(); const x = le(), nome = String(x.d.get('nome')).trim(), msg = dlg.querySelector('#msg');
+    if (!nome) { msg.textContent = 'Informe o nome'; return; } if (!(x.cheio > 0)) { msg.textContent = 'Valor inválido'; return; } if (!(x.parte > 0 && x.parte <= 1)) { msg.textContent = 'A parte deve ficar entre 0 e 100%'; return; }
+    const g = String(x.d.get('grupo') || '').trim(), novo = { nome, tipo: x.d.get('tipo'), cheio: x.cheio, parte: +x.parte.toFixed(6), ...(g ? { grupo: g } : {}), em: HOJE };
+    const mm = BENS.get(), k = id || 'b' + Date.now().toString(36), ant = mm[k];
+    const mud = ant ? [ant.nome !== nome ? 'nome' : '', bemVal(ant) !== bemVal(novo) ? `${fBRL.format(bemVal(ant))} → ${fBRL.format(bemVal(novo))}` : '', (ant.grupo || '') !== g ? 'grupo' : '', ant.tipo !== novo.tipo ? 'tipo' : ''].filter(Boolean).join(' · ') : fBRL.format(bemVal(novo));
+    if (ant && !mud) { fechar(); return; }
+    HIST.fixo = { t: ant ? 'Bem editado' : 'Bem adicionado', d: [nome, mud].filter(Boolean).join(' · ') }; mm[k] = novo; BENS.set(mm); fechar(); mostrar(); toast('Salvo');
+  };
+  dlg.showModal();
+}
 // plano de reversão: operações de trás para frente, comparando o estado atual com o "antes" e o "depois" guardados
 function hPlano(e) {
   const est = {}, le = c => (c in est ? est[c] : (est[c] = hJ(localStorage.getItem(c), c === 'manuais' ? [] : undefined)));
@@ -1397,7 +1452,7 @@ function hPlano(e) {
     if ('a' in o) pai[k] = o.a; else delete pai[k]; acoes++;
   }
   // itens que ficaram vazios depois de tirar o último campo não devem sobrar
-  for (const c of ['edits', 'meus']) if (hObj(est[c])) for (const k in est[c]) if (hObj(est[c][k]) && !Object.keys(est[c][k]).length) delete est[c][k];
+  for (const c of ['edits', 'meus', 'bens']) if (hObj(est[c])) for (const k in est[c]) if (hObj(est[c][k]) && !Object.keys(est[c][k]).length) delete est[c][k];
   return { est, acoes, conflito, sumiu };
 }
 function abrirHist(id) {
