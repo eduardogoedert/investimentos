@@ -438,8 +438,7 @@ V.inicio = () => {
       <div class="total num" data-v="${c.investido.toFixed(2)}">${RG(c.investido)}</div>
       ${conta === 'avenue' && D.cotacoes.usdbrl > 0 ? `<div class="emusd num"><small>Em dólar</small><b>${fUSD.format(c.investido / D.cotacoes.usdbrl)}</b><span>dólar a ${fCam.format(D.cotacoes.usdbrl)}${D.cotacoes.usdAuto ? ' · agora' : ''}</span></div>` : ''}
       ${dia ? `<div class="hoje num"><span class="pil ${sinal(dia.d)}">${dia.d > 0 ? '+' : ''}${R(dia.d)} · ${Ps(dia.p)}</span><small>hoje</small></div>` : ''}
-      <div class="sub"><span class="mut">Patrimônio total <b class="num">${R(c.total)}</b></span></div>
-      <button type="button" class="evoBt" id="evoBt" aria-expanded="${evoAb}">Evolução <i>▾</i></button>
+      <div class="sub"><span class="mut">Patrimônio total <b class="num">${R(c.total)}</b></span><button type="button" class="evoBt" id="evoBt" aria-expanded="${evoAb}">Evolução <i>▾</i></button></div>
     </section>
     <div class="dobraEvo${evoAb ? ' aberta' : ''}" id="dobraEvo"><div><section class="card"><h2>Evolução<span class="h2bt">${btUSD(podeU)}<button class="mini" id="btAnos" type="button">🔍 Detalhes</button></span></h2><div class="fig baixa" id="gEvo"></div></section></div></div>
     <section class="card sec"><h2>Resultado</h2><div class="duo ma">
