@@ -621,7 +621,8 @@ async function pesosFII() {
     for (const [t, x] of w) if (D.ativos[t]) FIIREP.push({ ticker: t, conta: f.conta, dataPgto: f.mes + '-01', mes: f.mes, liquido: f.valor * x / tw, tipo: 'rendimento', rep: true }); }
   return (FIIW = W);
 }
-async function detProvHTML(pref) {
+async function detProvHTML(pref) { return (await detProvDados(pref)).html; }
+async function detProvDados(pref) {
   let W = null; try { W = await pesosFII(); } catch (_) {}
   try { await pesosEXT(); } catch (_) {}
   const TP = { dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' }, g = new Map();
@@ -645,7 +646,7 @@ async function detProvHTML(pref) {
   if (quer('exterior') && filtro('avenue')) for (const r of D.rendaMensal) if (r.usaBRL && r.mes.startsWith(pref) && r.mes <= MES_ATUAL) { if (EXTW?.rep.has(r.mes)) { repX = true; for (const p of EXTREP) if (p.mes === r.mes) add(p.ticker, '🌎', mBR(p.mes), p.liquido, false, p.usdLiq); } else add('Exterior, total', '🌎', mBR(r.mes), r.usaBRL, false, r.usaUSD); }
   const L = [...g.values()], rec = L.filter(o => !o.fut).sort((a, b) => b.v - a.v), pen = L.filter(o => o.fut).sort((a, b) => (a.dt < b.dt ? -1 : a.dt > b.dt ? 1 : b.v - a.v)), som = l => l.reduce((t, o) => t + o.v, 0);
   const col = (tit, l) => `<div class="colp"><div class="cab"><small>${tit}</small><b class="num">${fBRL.format(som(l))}</b></div>${l.length ? `<ul>${l.map(o => `<li><span class="n">${esc(o.nome)}</span><span class="v num">${N(o.v)}</span><span class="d num">${[porAno ? '' : esc(o.dt), o.usd > 0 ? fUSD.format(o.usd) : ''].filter(Boolean).join(' · ')}</span></li>`).join('')}</ul>` : '<p class="vazio">—</p>'}</div>`;
-  return L.length ? `<div class="duasp${pen.length ? '' : ' uma'}">${col('Recebido', rec)}${pen.length ? col('A receber', pen) : ''}</div>` : '<p class="vazio">Nenhum provento neste período.</p>';
+  return { rec: som(rec), pen: som(pen), html: L.length ? `<div class="duasp${pen.length ? '' : ' uma'}">${col('Recebido', rec)}${pen.length ? col('A receber', pen) : ''}</div>` : '<p class="vazio">Nenhum provento neste período.</p>' };
 }
 async function abrirDetProv(pref, rotulo) {
   dlg.innerHTML = `<div class="form"><h3>Proventos de ${esc(rotulo)}</h3>
@@ -681,6 +682,8 @@ V.proventos = () => {
   <div class="duo">
     <div class="destaque"><div class="rot">Em ${ano}</div><div class="v num">${RG(noAno)}</div><div class="s num ${sinal(noAno - anoAnt)}">${anoAnt ? Ps(noAno / anoAnt - 1) + ' sobre ' + (+ano - 1) : '—'}</div></div>
     <div class="destaque"><div class="rot">Média 12 meses</div><div class="v num">${RG(u12 ? u12.valor : 0)}</div><div class="s num ${u12?.a12 ? sinal(u12.valor - u12.a12) : 'mut'}">${u12?.a12 ? Ps(u12.valor / u12.a12 - 1) + ' em 1 ano' : '—'}</div></div>
+    <div class="destaque larga" id="pMes" data-ex="pmes" role="button" aria-expanded="false"><div><div class="rot">Em ${mBR(MES_ATUAL)}</div><div class="v num" id="pMesV">—</div></div><div class="dir"><div class="s num" id="pMesS"></div><div class="s3">🔍 por ativo <i>▾</i></div></div></div>
+    <div class="dobraEvo larga" id="pMesPx"><div><section class="card" style="margin:0"><div id="pMesIn"></div></section></div></div>
   </div>
   <div class="colunas"><div>
   <section class="card"><h2>Proventos${btUSD(podeU)}</h2>
@@ -695,6 +698,8 @@ V.proventos = () => {
   ${rank.length ? `<section class="card"><h2>Por ativo <span>12 meses</span></h2><ul class="lista">${rank.map(([t, v]) => `<li data-id="${esc(t)}"><span class="n">${D.ativos[t]?.classe === 'fii' ? '🏢' : D.ativos[t]?.classe === 'exterior' ? '🌎' : '📈'} ${esc(t)}</span><span class="v num">${R(v)}</span></li>`).join('')}</ul></section>` : ''}
   </div></div>`;
   let selP = null; const btDet = tela.querySelector('#btDet'); const cap = f => (d, a) => { selP = d; if (btDet) btDet.textContent = '🔍 Discriminar · ' + (porAno ? d.rot : mBR(d.mes)); return f(d, a); };
+  { const cM = tela.querySelector('#pMes'), px = tela.querySelector('#pMesPx'); detProvDados(MES_ATUAL).then(d => { if (!cM.isConnected) return; cM.querySelector('#pMesV').innerHTML = RG(d.rec + d.pen); cM.querySelector('#pMesS').textContent = d.pen > 0.5 ? (d.pen >= 1000 ? 'R$ ' + curto(d.pen) : R(d.pen)) + ' a receber' : 'recebidos'; tela.querySelector('#pMesIn').innerHTML = d.html; });
+    cM.addEventListener('click', () => { const ab = !px.classList.contains('aberta'); px.classList.toggle('aberta', ab); cM.setAttribute('aria-expanded', ab); }); }
   btDet?.addEventListener('click', () => selP && abrirDetProv(porAno ? selP.rot : selP.mes, porAno ? selP.rot : mBR(selP.mes)));
   if (media) barras(tela.querySelector('#gR'), (U ? serieMedia12(cvUSD(r), ult) : h12).map(x => ({ ...x, rot: x.mes.endsWith('-01') ? x.rot : '', forca: true })), ['valor'], wr(resMedia));
   else if (porAno) { const m = new Map(); const anoH = MES_ATUAL.slice(0, 4); for (const x of (U ? cvUSD(r) : r).filter(x => x.mes <= anoH + '-12')) { const a = x.mes.slice(0, 4), o = m.get(a) || { mes: a + '-12', rot: a, forca: true, acoes: 0, fiis: 0, eua: 0, total: 0, receber: 0, n: 0 }; o.receber += x.receber || 0; if (x.mes > MES_ATUAL) { m.set(a, o); continue; } o.acoes += x.acoes; o.fiis += x.fiis; o.eua += x.eua; o.total += x.total; o.n = a === MES_ATUAL.slice(0, 4) ? +MES_ATUAL.slice(5) : 12; m.set(a, o); }
