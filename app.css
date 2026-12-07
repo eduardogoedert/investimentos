@@ -580,3 +580,4 @@ h2.rc{cursor:pointer}h2.rc .seta{margin-left:auto}.card.fechado>h2.rc{margin-bot
 .legp{font-size:11px;gap:5px 4px}.legp i{margin-right:3px}h2.rc .seta{font-size:13px;font-weight:400}
 .rosca-l{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px 4px}.rosca-l li{font-size:11px;gap:3px;padding:2px 0}.rosca-l li b{font-weight:600}
 .rosca-l.c2{grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 8px}.rosca-l.c2 li{font-size:12px;gap:5px}
+.rosca-l li,.rosca-l.c2 li{grid-template-columns:auto minmax(0,auto) auto;justify-content:start;gap:4px}.rosca-l{gap:3px 10px}.rosca-l.c2{gap:1px 14px}
