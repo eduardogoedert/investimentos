@@ -415,7 +415,7 @@ V.inicio = () => {
   const ytd = (() => { const ev = evolucao(), ano = MES_ATUAL.slice(0, 4); const ini = ev.filter(x => x.mes < ano + '-01').pop(); if (!ini) return null;
     const ap = aportesTab().filter(x => x.mes.startsWith(ano)).reduce((t, x) => t + x.v, 0), g = c.investido - ini.valor - ap - ev.filter(x => x.mes.startsWith(ano)).reduce((t, x) => t + (x.aj || 0), 0), b = ini.valor + ap / 2; return { ano, g, p: b > 0 ? g / b : 0, ap }; })();
   const mesR = (() => { const ev = evolucao(), ini = ev.filter(x => x.mes < MES_ATUAL).pop(); if (!ini) return null; const dep = x => x.mes > ini.mes && x.mes <= MES_ATUAL;
-    const ap = aportesTab().filter(dep).reduce((t, x) => t + x.v, 0), g = c.investido - ini.valor - ap - ev.filter(dep).reduce((t, x) => t + (x.aj || 0), 0), b = ini.valor + ap / 2; return { g, p: b > 0 ? g / b : 0, ap, ini: ini.valor, iniRot: mBR(ini.mes), rot: ini.mes === ult ? 'Em ' + mBR(MES_ATUAL).slice(0, 3) : 'Após ' + mBR(ini.mes) }; })();
+    const ap = aportesTab().filter(dep).reduce((t, x) => t + x.v, 0), g = c.investido - ini.valor - ap - ev.filter(dep).reduce((t, x) => t + (x.aj || 0), 0), b = ini.valor + ap / 2; return { g, p: b > 0 ? g / b : 0, ap, ini: ini.valor, iniRot: mBR(ini.mes), rot: ini.mes === ult ? 'Em ' + mBR(MES_ATUAL) : 'Após ' + mBR(ini.mes) }; })();
   const dia = (() => { let d = 0, n = 0; for (const i of c.itens) { const v = D.cotacoes.var?.[i.id]; if (i.qtd == null || v == null || !isFinite(v)) continue; d += i.valor - i.valor / (1 + v); n++; } return n ? { d, p: c.investido - d > 0 ? d / (c.investido - d) : 0 } : null; })();
   const pm = r.find(x => x.mes === MES_ATUAL) || { total: 0, receber: 0, fiis: 0 };
   // FIIs do mês em curso: o total digitado é previsão; só conta como recebido o que os fundos já pagaram
@@ -425,7 +425,7 @@ V.inicio = () => {
   const ult12 = rC.filter(x => x.mes > addMes(ult, -12) && x.mes <= MES_ATUAL).map(x => ({ ...x, rot: mBR(x.mes).slice(0, 3) }));
   const sgv = v => (v > 0 ? '+' : v < 0 ? '−' : '') + N(Math.abs(v));
   const anoA = ytd ? anosEvo().get(ytd.ano) : null;
-  const pxRA = anoA ? `<div class="dobraEvo" data-px="ra"><div><div class="pxin"><div class="colh"><span>Mês</span><span>Variação sem o aporte</span></div><ul class="lista comp">${anoA.ms.slice().reverse().map(m => `<li class="fixo"><span class="n">${m.rot}</span><span class="v num ${sinal(m.g)}">${sgv(m.g)} · ${Ps(m.p)}</span></li>`).join('')}</ul><button class="mini pxbt" type="button" data-ir="anos">Ano a ano, com aportes</button></div></div></div>` : '';
+  const pxRA = anoA ? `<div class="dobraEvo" data-px="ra"><div><div class="pxin"><div class="colh"><span>Mês</span><span>Variação sem o aporte</span></div><ul class="lista comp">${anoA.ms.slice().reverse().map(m => `<li class="fixo"><span class="n">${m.rot === 'hoje' ? mBR(MES_ATUAL) : m.rot}</span><span class="v num ${sinal(m.g)}">${sgv(m.g)} · ${Ps(m.p)}</span></li>`).join('')}</ul><button class="mini pxbt" type="button" data-ir="anos">Ano a ano, com aportes</button></div></div></div>` : '';
   const pxRM = mesR ? `<div class="dobraEvo" data-px="rm"><div><div class="pxin"><ul class="conta4 num"><li><span>Fechamento de ${mesR.iniRot}</span><b>${R(mesR.ini)}</b></li><li><span>${mesR.ap < 0 ? 'Resgates' : 'Aportes'}</span><b>${sgv(mesR.ap)}</b></li><li><span>Variação sem o aporte</span><b class="${sinal(mesR.g)}">${sgv(mesR.g)}</b></li><li class="tot"><span>Hoje</span><b>${R(c.investido)}</b></li></ul></div></div></div>` : '';
   const m12 = r.filter(x => x.mes > addMes(ult, -12) && x.mes <= ult);
   const pxPA = `<div class="dobraEvo" data-px="pa"><div><div class="pxin"><ul class="meses2 num">${m12.map(x => `<li><span>${mBR(x.mes)}</span><b>${N(x.total)}</b></li>`).join('')}</ul><button class="mini pxbt" type="button" data-ir="prov">Ver Proventos</button></div></div></div>`;
@@ -447,7 +447,7 @@ V.inicio = () => {
     </div>${pxRA}${pxRM}</section>
     <section class="card sec"><h2>Proventos</h2><div class="duo ma">
       <div class="bloq" data-ex="pa" role="button" aria-expanded="false"><div class="rot">Média por mês</div><div class="v num">${RG(med)}</div><div class="s num ${sinal(med - medAnt)}">${medAnt ? Ps(med / medAnt - 1) + ' em 1 ano' : '—'}</div><div class="s3">últimos 12 meses</div></div>
-      <div class="bloq" data-ex="pm" role="button" aria-expanded="false"><div class="rot">Em ${mBR(MES_ATUAL).slice(0, 3)}</div><div class="v num">${RG(pm.total + pm.receber)}</div><div class="s num">${aRec > 0.5 ? (aRec >= 1000 ? 'R$ ' + curto(aRec) : R(aRec)) + ' a receber' : 'recebidos'}</div><div class="s3">🔍 por ativo</div></div>
+      <div class="bloq" data-ex="pm" role="button" aria-expanded="false"><div class="rot">Em ${mBR(MES_ATUAL)}</div><div class="v num">${RG(pm.total + pm.receber)}</div><div class="s num">${aRec > 0.5 ? (aRec >= 1000 ? 'R$ ' + curto(aRec) : R(aRec)) + ' a receber' : 'recebidos'}</div><div class="s3">🔍 por ativo</div></div>
     </div>${pxPA}<div class="dobraEvo" data-px="pm"><div><div class="pxin" id="pxPM"></div></div></div></section>
     ${cardHoje(c)}
   </div><div>
