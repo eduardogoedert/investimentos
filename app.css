@@ -586,3 +586,5 @@ h2.rc{cursor:pointer}h2.rc .seta{margin-left:auto}.card.fechado>h2.rc{margin-bot
 .duo>.larga{grid-column:1/-1}.destaque.larga{display:flex;justify-content:space-between;align-items:center;gap:10px}.destaque.larga .dir{text-align:right;min-width:0}
 .duo>.dobraEvo.larga{margin-top:-12px}.duo>.dobraEvo.larga.aberta{margin-top:0}.duo>.dobraEvo.larga{transition:grid-template-rows .5s var(--E),opacity .4s ease,margin-top .5s var(--E)}
 .rosca .anim{animation:surge .45s ease both;transform-origin:50% 50%}@keyframes surge{from{transform:scale(.96);opacity:0}}
+.destaque[data-ex] .rot i{font-style:normal;display:inline-block;transition:transform .45s var(--E);margin-left:2px}.destaque[data-ex][aria-expanded=true] .rot i{transform:rotate(180deg)}
+#pHistPx .lista li{cursor:pointer}#pHistPx .lista .v i{font-style:normal;margin-left:4px}#pHistPx .colh{margin-bottom:2px}
