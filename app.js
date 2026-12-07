@@ -415,7 +415,7 @@ V.inicio = () => {
   const ytd = (() => { const ev = evolucao(), ano = MES_ATUAL.slice(0, 4); const ini = ev.filter(x => x.mes < ano + '-01').pop(); if (!ini) return null;
     const ap = aportesTab().filter(x => x.mes.startsWith(ano)).reduce((t, x) => t + x.v, 0), g = c.investido - ini.valor - ap - ev.filter(x => x.mes.startsWith(ano)).reduce((t, x) => t + (x.aj || 0), 0), b = ini.valor + ap / 2; return { ano, g, p: b > 0 ? g / b : 0, ap }; })();
   const mesR = (() => { const ev = evolucao(), ini = ev.filter(x => x.mes < MES_ATUAL).pop(); if (!ini) return null; const dep = x => x.mes > ini.mes && x.mes <= MES_ATUAL;
-    const ap = aportesTab().filter(dep).reduce((t, x) => t + x.v, 0), g = c.investido - ini.valor - ap - ev.filter(dep).reduce((t, x) => t + (x.aj || 0), 0), b = ini.valor + ap / 2; return { g, p: b > 0 ? g / b : 0, ap, rot: ini.mes === ult ? 'Em ' + mBR(MES_ATUAL).slice(0, 3) : 'Após ' + mBR(ini.mes) }; })();
+    const ap = aportesTab().filter(dep).reduce((t, x) => t + x.v, 0), g = c.investido - ini.valor - ap - ev.filter(dep).reduce((t, x) => t + (x.aj || 0), 0), b = ini.valor + ap / 2; return { g, p: b > 0 ? g / b : 0, ap, ini: ini.valor, iniRot: mBR(ini.mes), rot: ini.mes === ult ? 'Em ' + mBR(MES_ATUAL).slice(0, 3) : 'Após ' + mBR(ini.mes) }; })();
   const dia = (() => { let d = 0, n = 0; for (const i of c.itens) { const v = D.cotacoes.var?.[i.id]; if (i.qtd == null || v == null || !isFinite(v)) continue; d += i.valor - i.valor / (1 + v); n++; } return n ? { d, p: c.investido - d > 0 ? d / (c.investido - d) : 0 } : null; })();
   const pm = r.find(x => x.mes === MES_ATUAL) || { total: 0, receber: 0, fiis: 0 };
   // FIIs do mês em curso: o total digitado é previsão; só conta como recebido o que os fundos já pagaram
@@ -423,6 +423,12 @@ V.inicio = () => {
   const aRec = pm.receber + Math.max(0, (pm.fiis || 0) - fiiPago), evoAb = localStorage.getItem('evoAb') === '1';
   const podeU = conta === 'avenue', U = podeU && emUSD, rC = U ? cvUSD(r) : r, wr = f => (U ? comUSD(f) : f);
   const ult12 = rC.filter(x => x.mes > addMes(ult, -12) && x.mes <= MES_ATUAL).map(x => ({ ...x, rot: mBR(x.mes).slice(0, 3) }));
+  const sgv = v => (v > 0 ? '+' : v < 0 ? '−' : '') + N(Math.abs(v));
+  const anoA = ytd ? anosEvo().get(ytd.ano) : null;
+  const pxRA = anoA ? `<div class="dobraEvo" data-px="ra"><div><div class="pxin"><div class="colh"><span>Mês</span><span>Variação sem o aporte</span></div><ul class="lista comp">${anoA.ms.slice().reverse().map(m => `<li class="fixo"><span class="n">${m.rot}</span><span class="v num ${sinal(m.g)}">${sgv(m.g)} · ${Ps(m.p)}</span></li>`).join('')}</ul><button class="mini pxbt" type="button" data-ir="anos">Ano a ano, com aportes</button></div></div></div>` : '';
+  const pxRM = mesR ? `<div class="dobraEvo" data-px="rm"><div><div class="pxin"><ul class="conta4 num"><li><span>Fechamento de ${mesR.iniRot}</span><b>${R(mesR.ini)}</b></li><li><span>${mesR.ap < 0 ? 'Resgates' : 'Aportes'}</span><b>${sgv(mesR.ap)}</b></li><li><span>Variação sem o aporte</span><b class="${sinal(mesR.g)}">${sgv(mesR.g)}</b></li><li class="tot"><span>Hoje</span><b>${R(c.investido)}</b></li></ul></div></div></div>` : '';
+  const m12 = r.filter(x => x.mes > addMes(ult, -12) && x.mes <= ult);
+  const pxPA = `<div class="dobraEvo" data-px="pa"><div><div class="pxin"><ul class="meses2 num">${m12.map(x => `<li><span>${mBR(x.mes)}</span><b>${N(x.total)}</b></li>`).join('')}</ul><button class="mini pxbt" type="button" data-ir="prov">Ver Proventos</button></div></div></div>`;
   tela.innerHTML = `
   <div class="colunas"><div>
     ${cardEventos()}
@@ -436,13 +442,13 @@ V.inicio = () => {
     </section>
     <div class="dobraEvo${evoAb ? ' aberta' : ''}" id="dobraEvo"><div><section class="card"><h2>Evolução<span class="h2bt">${btUSD(podeU)}<button class="mini" id="btAnos" type="button">🔍 Detalhes</button></span></h2><div class="fig baixa" id="gEvo"></div></section></div></div>
     <section class="card sec"><h2>Resultado</h2><div class="duo ma">
-      ${ytd ? `<div class="bloq t-${sinal(ytd.g)}" data-ab="anos"><div class="rot">Em ${ytd.ano}</div><div class="v num ${sinal(ytd.g)}">${RG(ytd.g)}</div><div class="s num ${sinal(ytd.g)}">${Ps(ytd.p)} no ano</div><div class="s3 num">Aportes ${Rc(ytd.ap)}</div></div>` : `<div class="bloq t-${sinal(c.varAtivos)}"><div class="rot">Valorização</div><div class="v num ${sinal(c.varAtivos)}">${RG(c.varAtivos)}</div><div class="s num ${sinal(rent)}">${Ps(rent)} sobre custo</div></div>`}
-      ${mesR ? `<div class="bloq t-${sinal(mesR.g)}" data-ab="anos"><div class="rot">${mesR.rot}</div><div class="v num ${sinal(mesR.g)}">${RG(mesR.g)}</div><div class="s num ${sinal(mesR.g)}">${Ps(mesR.p)}</div><div class="s3 num">Aportes ${Rc(mesR.ap)}</div></div>` : ''}
-    </div></section>
+      ${ytd ? `<div class="bloq t-${sinal(ytd.g)}" data-ex="ra" role="button" aria-expanded="false"><div class="rot">Em ${ytd.ano}</div><div class="v num ${sinal(ytd.g)}">${RG(ytd.g)}</div><div class="s num ${sinal(ytd.g)}">${Ps(ytd.p)} no ano</div><div class="s3 num">Aportes ${Rc(ytd.ap)}</div></div>` : `<div class="bloq t-${sinal(c.varAtivos)}"><div class="rot">Valorização</div><div class="v num ${sinal(c.varAtivos)}">${RG(c.varAtivos)}</div><div class="s num ${sinal(rent)}">${Ps(rent)} sobre custo</div></div>`}
+      ${mesR ? `<div class="bloq t-${sinal(mesR.g)}" data-ex="rm" role="button" aria-expanded="false"><div class="rot">${mesR.rot}</div><div class="v num ${sinal(mesR.g)}">${RG(mesR.g)}</div><div class="s num ${sinal(mesR.g)}">${Ps(mesR.p)}</div><div class="s3 num">Aportes ${Rc(mesR.ap)}</div></div>` : ''}
+    </div>${pxRA}${pxRM}</section>
     <section class="card sec"><h2>Proventos</h2><div class="duo ma">
-      <div class="bloq" data-ab="prov"><div class="rot">Média por mês</div><div class="v num">${RG(med)}</div><div class="s num ${sinal(med - medAnt)}">${medAnt ? Ps(med / medAnt - 1) + ' em 1 ano' : '—'}</div><div class="s3">últimos 12 meses</div></div>
-      <div class="bloq" data-ab="provMes"><div class="rot">Em ${mBR(MES_ATUAL).slice(0, 3)}</div><div class="v num">${RG(pm.total + pm.receber)}</div><div class="s num">${aRec > 0.5 ? (aRec >= 1000 ? 'R$ ' + curto(aRec) : R(aRec)) + ' a receber' : 'recebidos'}</div><div class="s3">🔍 por ativo</div></div>
-    </div></section>
+      <div class="bloq" data-ex="pa" role="button" aria-expanded="false"><div class="rot">Média por mês</div><div class="v num">${RG(med)}</div><div class="s num ${sinal(med - medAnt)}">${medAnt ? Ps(med / medAnt - 1) + ' em 1 ano' : '—'}</div><div class="s3">últimos 12 meses</div></div>
+      <div class="bloq" data-ex="pm" role="button" aria-expanded="false"><div class="rot">Em ${mBR(MES_ATUAL).slice(0, 3)}</div><div class="v num">${RG(pm.total + pm.receber)}</div><div class="s num">${aRec > 0.5 ? (aRec >= 1000 ? 'R$ ' + curto(aRec) : R(aRec)) + ' a receber' : 'recebidos'}</div><div class="s3">🔍 por ativo</div></div>
+    </div>${pxPA}<div class="dobraEvo" data-px="pm"><div><div class="pxin" id="pxPM"></div></div></div></section>
     ${cardHoje(c)}
   </div><div>
     <section class="card">
@@ -458,11 +464,13 @@ V.inicio = () => {
   { let se = serieEvo(c); if (U) se = cvUSD(se); if (se.length > 1) linha(tela.querySelector('#gEvo'), se, wr(resEvo)); else tela.querySelector('#gEvo').closest('section').remove(); }
   tela.querySelector('#btAnos')?.addEventListener('click', abrirAnos);
   tela.querySelector('#evoBt').addEventListener('click', e => { const ab = tela.querySelector('#dobraEvo').classList.toggle('aberta'); e.currentTarget.setAttribute('aria-expanded', ab); try { localStorage.setItem('evoAb', ab ? '1' : '0'); } catch (_) {} });
-  tela.querySelectorAll('[data-ab]').forEach(d => d.addEventListener('click', () => { const k = d.dataset.ab; if (k === 'anos') abrirAnos(); else if (k === 'prov') location.hash = 'proventos'; else { catProv = 'tudo'; abrirDetProv(MES_ATUAL, mBR(MES_ATUAL)); } }));
+  tela.querySelectorAll('[data-ir]').forEach(d => d.addEventListener('click', () => { if (d.dataset.ir === 'anos') abrirAnos(); else location.hash = 'proventos'; }));
   tela.querySelectorAll('li[data-g]').forEach(li => li.addEventListener('click', () => { catSel = li.dataset.g; location.hash = 'carteira'; }));
   tela.querySelectorAll('#cHoje li[data-id]').forEach(li => li.addEventListener('click', () => (location.hash = 'ativo-' + li.dataset.id)));
   tela.querySelectorAll('#cHoje li[data-doc]').forEach(li => li.addEventListener('click', () => abrirDoc(li.dataset.doc, li.dataset.t)));
-  tela.querySelectorAll('#cHoje .bloq[data-ex]').forEach(d => d.addEventListener('click', () => { const k = d.dataset.ex; tela.querySelectorAll('#cHoje [data-px]').forEach(p => { const ab = p.dataset.px === k && !p.classList.contains('aberta'); p.classList.toggle('aberta', ab); tela.querySelector(`#cHoje [data-ex="${p.dataset.px}"]`)?.setAttribute('aria-expanded', ab); }); }));
+  tela.querySelectorAll('.sec .bloq[data-ex]').forEach(d => d.addEventListener('click', async () => { const k = d.dataset.ex, sec = d.closest('.sec');
+    if (k === 'pm') { const el = sec.querySelector('#pxPM'); if (el && !el.dataset.ok) { el.dataset.ok = 1; catProv = 'tudo'; el.innerHTML = await detProvHTML(MES_ATUAL); await new Promise(r => requestAnimationFrame(r)); } }
+    sec.querySelectorAll('[data-px]').forEach(p => { const ab = p.dataset.px === k && !p.classList.contains('aberta'); p.classList.toggle('aberta', ab); sec.querySelector(`[data-ex="${p.dataset.px}"]`)?.setAttribute('aria-expanded', ab); }); }));
 };
 
 let catSel = 'geral';
@@ -608,7 +616,7 @@ async function pesosFII() {
     for (const [t, x] of w) if (D.ativos[t]) FIIREP.push({ ticker: t, conta: f.conta, dataPgto: f.mes + '-01', mes: f.mes, liquido: f.valor * x / tw, tipo: 'rendimento', rep: true }); }
   return (FIIW = W);
 }
-async function abrirDetProv(pref, rotulo) {
+async function detProvHTML(pref) {
   let W = null; try { W = await pesosFII(); } catch (_) {}
   try { await pesosEXT(); } catch (_) {}
   const TP = { dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' }, g = new Map();
@@ -631,8 +639,11 @@ async function abrirDetProv(pref, rotulo) {
   if (quer('exterior') && filtro('avenue')) for (const r of D.rendaMensal) if (r.usaBRL && r.mes.startsWith(pref) && r.mes <= MES_ATUAL) { if (EXTW?.rep.has(r.mes)) { repX = true; for (const p of EXTREP) if (p.mes === r.mes) add(p.ticker, '🌎', mBR(p.mes), p.liquido, false, p.usdLiq); } else add('Exterior, total', '🌎', mBR(r.mes), r.usaBRL, false, r.usaUSD); }
   const L = [...g.values()], rec = L.filter(o => !o.fut).sort((a, b) => b.v - a.v), pen = L.filter(o => o.fut).sort((a, b) => (a.dt < b.dt ? -1 : a.dt > b.dt ? 1 : b.v - a.v)), som = l => l.reduce((t, o) => t + o.v, 0);
   const col = (tit, l) => `<div class="colp"><div class="cab"><small>${tit}</small><b class="num">${fBRL.format(som(l))}</b></div>${l.length ? `<ul>${l.map(o => `<li><span class="n">${esc(o.nome)}</span><span class="v num">${N(o.v)}</span><span class="d num">${[porAno ? '' : esc(o.dt), o.usd > 0 ? fUSD.format(o.usd) : ''].filter(Boolean).join(' · ')}</span></li>`).join('')}</ul>` : '<p class="vazio">—</p>'}</div>`;
+  return L.length ? `<div class="duasp${pen.length ? '' : ' uma'}">${col('Recebido', rec)}${pen.length ? col('A receber', pen) : ''}</div>` : '<p class="vazio">Nenhum provento neste período.</p>';
+}
+async function abrirDetProv(pref, rotulo) {
   dlg.innerHTML = `<div class="form"><h3>Proventos de ${esc(rotulo)}</h3>
-    ${L.length ? `<div class="duasp${pen.length ? '' : ' uma'}">${col('Recebido', rec)}${pen.length ? col('A receber', pen) : ''}</div>` : '<p class="vazio">Nenhum provento neste período.</p>'}
+    ${await detProvHTML(pref)}
     <div class="acoes" style="grid-template-columns:1fr"><button type="button" class="no" id="cx">Fechar</button></div></div>`;
   dlg.querySelector('#cx').onclick = fechar; dlg.showModal(); dlg.scrollTop = 0; dlg.querySelectorAll('*').forEach(x => { if (x.scrollTop) x.scrollTop = 0; });
 }
@@ -690,10 +701,12 @@ V.proventos = () => {
 };
 
 // ano a ano, com os meses de cada ano recolhidos; reúne o que antes estava em "Mês a mês", "Fechamento por ano" e "Aportes"
-function abrirAnos() {
-  const ev = serieEvo(carteira()), anos = new Map(), D2 = destinoAno(), nomeC = { acoes: 'Ações', fiis: 'FIIs', exterior: 'Exterior', rf: 'Renda fixa' };
-  const sg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + N(Math.abs(v)), ap = (v, e) => (v ? (v < 0 ? 'resgate ' : e ? 'aporte estimado ' : 'aporte ') + N(Math.abs(v)) : 'sem aporte');
+function anosEvo() { const ev = serieEvo(carteira()), anos = new Map();
   ev.forEach((x, i) => { const a = x.mes.slice(0, 4), ant = ev[i - 1]; const o = anos.get(a) || { ano: a, aporte: 0, ganho: 0, ini: ant ? ant.valor : x.valor - x.aporte, fim: 0, ms: [] }; o.aporte += x.aporte; if (x.est && x.aporte) o.est = true; const g = ant ? x.valor - ant.valor - x.aporte - (x.aj || 0) : null; o.ganho += g || 0; o.fim = x.valor; if (ant) o.ms.push({ rot: x.hoje ? 'hoje' : mBR(x.mes), est: x.est, aporte: x.aporte, g, p: ant.valor > 0 ? g / ant.valor : 0 }); anos.set(a, o); });
+  return anos; }
+function abrirAnos() {
+  const anos = anosEvo(), D2 = destinoAno(), nomeC = { acoes: 'Ações', fiis: 'FIIs', exterior: 'Exterior', rf: 'Renda fixa' };
+  const sg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + N(Math.abs(v)), ap = (v, e) => (v ? (v < 0 ? 'resgate ' : e ? 'aporte estimado ' : 'aporte ') + N(Math.abs(v)) : 'sem aporte');
   dlg.innerHTML = `<div class="form"><h3>Evolução ano a ano</h3><div class="colh"><span>Aporte</span><span>Variação sem o aporte</span></div><div class="anos">${[...anos.values()].reverse().map(o => { const d = D2.get(o.ano), dt = d ? d.acoes + d.fiis + d.exterior + d.rf : 0;
     return `<details><summary><span class="n">${o.ano}</span><span class="v num">${R(o.fim)}</span><span class="d num">${ap(o.aporte, o.est)}</span><span class="p num ${sinal(o.ganho)}">${sg(o.ganho)} · ${Ps((o.ini + o.aporte / 2) > 0 ? o.ganho / (o.ini + o.aporte / 2) : 0)}</span></summary>
       ${dt > 0 ? `<p class="dest mut num">Compras: ${Object.keys(nomeC).filter(k => d[k] > 0).map(k => `${nomeC[k]} ${P0(d[k] / dt)}`).join(' · ')}</p>` : ''}
