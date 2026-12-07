@@ -182,14 +182,14 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
   if (!saida.agenda.length && ant.agenda) { saida.agenda = ant.agenda; saida.agendaEm = ant.agendaEm; }
   // exterior: dividendos anunciados da mesma lista genérica (Nasdaq), em dólar por ação, uma vez por dia; data-com = véspera da data ex
   { const hojeX = dia(saida.geradoEm), antX = (ant.agenda || []).filter(e => e.usd); saida.agenda = saida.agenda.filter(e => !e.usd);
-    if (ant.agendaExtEm === hojeX && antX.length && !process.env.AGENDA) { saida.agenda.push(...antX); saida.agendaExtEm = hojeX; status.agendaExt = 'do dia (' + antX.length + ')'; }
-    else { const novos = []; let extOk = 0, erroX = ''; const corteX = new Date(Date.now() - 75 * 864e5).toISOString().slice(0, 10);
+    if (ant.agendaExtEm === hojeX && antX.length && existsSync('exthist.json') && !process.env.AGENDA) { saida.agenda.push(...antX); saida.agendaExtEm = hojeX; status.agendaExt = 'do dia (' + antX.length + ')'; }
+    else { const novos = [], histX = {}; let extOk = 0, erroX = ''; const corteX = new Date(Date.now() - 75 * 864e5).toISOString().slice(0, 10);
       const mdy = x => { const m = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(x || ''); return m ? `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : null; };
       for (const t of EXT) { try { const j = JSON.parse(await texto(`https://api.nasdaq.com/api/quote/${t.replace('-', '.')}/dividends?assetclass=${ETFS.has(t) ? 'etf' : 'stocks'}`));
-        for (const r of j.data?.dividends?.rows || []) { const ex = mdy(r.exOrEffDate), v = usd(r.amount); if (!ex || !(v > 0) || !/cash/i.test(r.type || 'cash')) continue; const d = new Date(ex + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); const com = d.toISOString().slice(0, 10); if (com < corteX) continue;
+        for (const r of j.data?.dividends?.rows || []) { const ex = mdy(r.exOrEffDate), v = usd(r.amount); if (!ex || !(v > 0) || !/cash/i.test(r.type || 'cash')) continue; const d = new Date(ex + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); const com = d.toISOString().slice(0, 10); if (com >= '2018-01-01') (histX[t.replace('-', '.')] ||= []).push([com, mdy(r.paymentDate), v]); if (com < corteX) continue;
           novos.push({ t: t.replace('-', '.'), tipo: 'DIVIDENDO', com, pag: mdy(r.paymentDate), valor: v, usd: true }); }
         extOk++; } catch (e) { erroX = e.message.slice(0, 60); } }
-      if (extOk) { saida.agenda.push(...novos); saida.agendaExtEm = hojeX; status.agendaExt = `ok ${novos.length} eventos de ${extOk} ativos; ${JSON.stringify(novos.slice(0, 2))}`; }
+      if (extOk) { for (const k in histX) histX[k].sort((a, b) => (a[0] < b[0] ? -1 : 1)); if (extOk > EXT.length / 2) writeFileSync('exthist.json', JSON.stringify({ em: saida.geradoEm, fonte: 'api.nasdaq.com dividends (bruto, em dólar por ação)', ativos: histX })); saida.agenda.push(...novos); saida.agendaExtEm = hojeX; status.agendaExt = `ok ${novos.length} eventos de ${extOk} ativos; ${JSON.stringify(novos.slice(0, 2))}`; }
       else { saida.agenda.push(...antX); saida.agendaExtEm = ant.agendaExtEm; status.agendaExt = 'falhou: ' + erroX; } } }
   // eventos societários (desdobramento, grupamento, bonificação) do mercado inteiro; o app só propõe os que tocam a carteira de quem o abre
   const corteEv = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
