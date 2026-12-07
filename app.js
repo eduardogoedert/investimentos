@@ -399,7 +399,7 @@ function cardHoje(c) {
   const ac = c.itens.filter(i => i.cat === 'acoes' && RS[i.id]).map(i => ({ t: i.id, ...RS[i.id] })), ult = ac.filter(r => r.d).sort((a, b) => (a.d < b.d ? 1 : -1)).slice(0, 8), prx = ac.filter(r => r.pd >= HOJE).sort((a, b) => (a.pd < b.pd ? -1 : 1)).slice(0, 8);
   const cR = ult.length ? `<div class="bloq" data-ex="rs" role="button" aria-expanded="false"><div class="rot">📊 Último resultado</div><div class="v">${esc(ult[0].t)}${dd(ult[0].d) <= 2 ? ' <span class="pil pos">novo</span>' : ''}</div><div class="s num">${quando(ult[0].d)}</div><div class="s3">ver lista <i>▾</i></div></div>` : '';
   const pR = ult.length ? `<div class="dobraEvo" data-px="rs"><div><div class="pxin"><div class="colh"><span>Últimos</span><span>Divulgado</span></div><ul class="lista comp">${ult.map(r => `<li data-doc="${esc(r.l || '')}" data-t="${esc(r.t)}"><span class="n">📊 ${esc(r.t)} <small class="mut">abrir ↗</small></span><span class="v num">${quando(r.d)}</span></li>`).join('')}</ul>${prx.length ? `<div class="colh" style="margin-top:12px"><span>Próximos</span><span>Data prevista</span></div><ul class="lista comp">${prx.map(r => `<li data-id="${esc(r.t)}"><span class="n">📆 ${esc(r.t)}</span><span class="v num">~${dBR(r.pd).slice(0, 5)}</span></li>`).join('')}</ul>` : ''}</div></div></div>` : '';
-  return cP || cR ? `<section class="card" id="cHoje"><h2>Meus ativos</h2><div class="duo ma">${cP}${cR}</div>${pP}${pR}</section>` : '';
+  return cP || cR ? `<section class="card sec" id="cHoje"><h2>Meus ativos</h2><div class="duo ma">${cP}${cR}</div>${pP}${pR}</section>` : '';
 }
 // a CVM entrega o PDF com o tipo errado (text/html), e o celular o abre como texto: o app baixa o arquivo e o reapresenta como PDF
 async function abrirDoc(url, t) { if (!/^https?:\/\//.test(url)) return; url = url.replace(/^http:/, 'https:');
@@ -415,7 +415,7 @@ V.inicio = () => {
   const ytd = (() => { const ev = evolucao(), ano = MES_ATUAL.slice(0, 4); const ini = ev.filter(x => x.mes < ano + '-01').pop(); if (!ini) return null;
     const ap = aportesTab().filter(x => x.mes.startsWith(ano)).reduce((t, x) => t + x.v, 0), g = c.investido - ini.valor - ap - ev.filter(x => x.mes.startsWith(ano)).reduce((t, x) => t + (x.aj || 0), 0), b = ini.valor + ap / 2; return { ano, g, p: b > 0 ? g / b : 0, ap }; })();
   const mesR = (() => { const ev = evolucao(), ini = ev.filter(x => x.mes < MES_ATUAL).pop(); if (!ini) return null; const dep = x => x.mes > ini.mes && x.mes <= MES_ATUAL;
-    const ap = aportesTab().filter(dep).reduce((t, x) => t + x.v, 0), g = c.investido - ini.valor - ap - ev.filter(dep).reduce((t, x) => t + (x.aj || 0), 0), b = ini.valor + ap / 2; return { g, p: b > 0 ? g / b : 0, ap, rot: ini.mes === ult ? 'Resultado em ' + mBR(MES_ATUAL).slice(0, 3) : 'Resultado após ' + mBR(ini.mes) }; })();
+    const ap = aportesTab().filter(dep).reduce((t, x) => t + x.v, 0), g = c.investido - ini.valor - ap - ev.filter(dep).reduce((t, x) => t + (x.aj || 0), 0), b = ini.valor + ap / 2; return { g, p: b > 0 ? g / b : 0, ap, rot: ini.mes === ult ? 'Em ' + mBR(MES_ATUAL).slice(0, 3) : 'Após ' + mBR(ini.mes) }; })();
   const dia = (() => { let d = 0, n = 0; for (const i of c.itens) { const v = D.cotacoes.var?.[i.id]; if (i.qtd == null || v == null || !isFinite(v)) continue; d += i.valor - i.valor / (1 + v); n++; } return n ? { d, p: c.investido - d > 0 ? d / (c.investido - d) : 0 } : null; })();
   const pm = r.find(x => x.mes === MES_ATUAL) || { total: 0, receber: 0, fiis: 0 };
   // FIIs do mês em curso: o total digitado é previsão; só conta como recebido o que os fundos já pagaram
@@ -435,14 +435,14 @@ V.inicio = () => {
       <button type="button" class="evoBt" id="evoBt" aria-expanded="${evoAb}">Evolução <i>▾</i></button>
     </section>
     <div class="dobraEvo${evoAb ? ' aberta' : ''}" id="dobraEvo"><div><section class="card"><h2>Evolução<span class="h2bt">${btUSD(podeU)}<button class="mini" id="btAnos" type="button">🔍 Detalhes</button></span></h2><div class="fig baixa" id="gEvo"></div></section></div></div>
-    <div class="duo">
-      ${ytd ? `<div class="destaque t-${sinal(ytd.g)}" data-ab="anos"><div class="rot">Resultado em ${ytd.ano}</div><div class="v num ${sinal(ytd.g)}">${RG(ytd.g)}</div><div class="s num ${sinal(ytd.g)}">${Ps(ytd.p)} no ano</div><div class="s3 num">Aportes ${Rc(ytd.ap)}</div></div>` : `<div class="destaque t-${sinal(c.varAtivos)}"><div class="rot">Valorização</div><div class="v num ${sinal(c.varAtivos)}">${RG(c.varAtivos)}</div><div class="s num ${sinal(rent)}">${Ps(rent)} sobre custo</div></div>`}
-      ${mesR ? `<div class="destaque t-${sinal(mesR.g)}" data-ab="anos"><div class="rot">${mesR.rot}</div><div class="v num ${sinal(mesR.g)}">${RG(mesR.g)}</div><div class="s num ${sinal(mesR.g)}">${Ps(mesR.p)}</div><div class="s3 num">Aportes ${Rc(mesR.ap)}</div></div>` : ''}
-    </div>
-    <div class="duo">
-      <div class="destaque" data-ab="prov"><div class="rot">Proventos por mês</div><div class="v num">${RG(med)}</div><div class="s num ${sinal(med - medAnt)}">${medAnt ? Ps(med / medAnt - 1) + ' em 1 ano' : '—'}</div><div class="s3">média de 12 meses</div></div>
-      <div class="destaque" data-ab="provMes"><div class="rot">Proventos em ${mBR(MES_ATUAL).slice(0, 3)}</div><div class="v num">${RG(pm.total + pm.receber)}</div><div class="s num">${aRec > 0.5 ? Rc(aRec) + ' a receber' : 'recebidos'}</div><div class="s3">🔍 por ativo</div></div>
-    </div>
+    <section class="card sec"><h2>Resultado</h2><div class="duo ma">
+      ${ytd ? `<div class="bloq t-${sinal(ytd.g)}" data-ab="anos"><div class="rot">Em ${ytd.ano}</div><div class="v num ${sinal(ytd.g)}">${RG(ytd.g)}</div><div class="s num ${sinal(ytd.g)}">${Ps(ytd.p)} no ano</div><div class="s3 num">Aportes ${Rc(ytd.ap)}</div></div>` : `<div class="bloq t-${sinal(c.varAtivos)}"><div class="rot">Valorização</div><div class="v num ${sinal(c.varAtivos)}">${RG(c.varAtivos)}</div><div class="s num ${sinal(rent)}">${Ps(rent)} sobre custo</div></div>`}
+      ${mesR ? `<div class="bloq t-${sinal(mesR.g)}" data-ab="anos"><div class="rot">${mesR.rot}</div><div class="v num ${sinal(mesR.g)}">${RG(mesR.g)}</div><div class="s num ${sinal(mesR.g)}">${Ps(mesR.p)}</div><div class="s3 num">Aportes ${Rc(mesR.ap)}</div></div>` : ''}
+    </div></section>
+    <section class="card sec"><h2>Proventos</h2><div class="duo ma">
+      <div class="bloq" data-ab="prov"><div class="rot">Média por mês</div><div class="v num">${RG(med)}</div><div class="s num ${sinal(med - medAnt)}">${medAnt ? Ps(med / medAnt - 1) + ' em 1 ano' : '—'}</div><div class="s3">últimos 12 meses</div></div>
+      <div class="bloq" data-ab="provMes"><div class="rot">Em ${mBR(MES_ATUAL).slice(0, 3)}</div><div class="v num">${RG(pm.total + pm.receber)}</div><div class="s num">${aRec > 0.5 ? (aRec >= 1000 ? 'R$ ' + curto(aRec) : R(aRec)) + ' a receber' : 'recebidos'}</div><div class="s3">🔍 por ativo</div></div>
+    </div></section>
     ${cardHoje(c)}
   </div><div>
     <section class="card">
@@ -458,7 +458,7 @@ V.inicio = () => {
   { let se = serieEvo(c); if (U) se = cvUSD(se); if (se.length > 1) linha(tela.querySelector('#gEvo'), se, wr(resEvo)); else tela.querySelector('#gEvo').closest('section').remove(); }
   tela.querySelector('#btAnos')?.addEventListener('click', abrirAnos);
   tela.querySelector('#evoBt').addEventListener('click', e => { const ab = tela.querySelector('#dobraEvo').classList.toggle('aberta'); e.currentTarget.setAttribute('aria-expanded', ab); try { localStorage.setItem('evoAb', ab ? '1' : '0'); } catch (_) {} });
-  tela.querySelectorAll('.destaque[data-ab]').forEach(d => d.addEventListener('click', () => { const k = d.dataset.ab; if (k === 'anos') abrirAnos(); else if (k === 'prov') location.hash = 'proventos'; else { catProv = 'tudo'; abrirDetProv(MES_ATUAL, mBR(MES_ATUAL)); } }));
+  tela.querySelectorAll('[data-ab]').forEach(d => d.addEventListener('click', () => { const k = d.dataset.ab; if (k === 'anos') abrirAnos(); else if (k === 'prov') location.hash = 'proventos'; else { catProv = 'tudo'; abrirDetProv(MES_ATUAL, mBR(MES_ATUAL)); } }));
   tela.querySelectorAll('li[data-g]').forEach(li => li.addEventListener('click', () => { catSel = li.dataset.g; location.hash = 'carteira'; }));
   tela.querySelectorAll('#cHoje li[data-id]').forEach(li => li.addEventListener('click', () => (location.hash = 'ativo-' + li.dataset.id)));
   tela.querySelectorAll('#cHoje li[data-doc]').forEach(li => li.addEventListener('click', () => abrirDoc(li.dataset.doc, li.dataset.t)));

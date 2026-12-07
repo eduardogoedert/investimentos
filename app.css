@@ -549,3 +549,10 @@ details.hj.mais>summary .d{padding-left:0;color:var(--navy2)}
 .bloq .s3 i{font-style:normal;display:inline-block;transition:transform .45s var(--E)}
 .bloq[aria-expanded=true]{border-color:var(--navy2)}.bloq[aria-expanded=true] .s3 i{transform:rotate(180deg)}
 .pxin{padding-top:12px}
+
+/* início: três seções no mesmo molde (card com faixa lateral abraçando dois blocos) */
+.card.sec{border-left:5px solid var(--navy2)}
+.card.sec>h2{margin-bottom:10px}
+.bloq.t-pos{background:light-dark(#e3f1e8,#12281c)}.bloq.t-neg{background:light-dark(#fbe6e3,#33181a)}
+.bloq.t-pos .rot{color:var(--pos)}.bloq.t-neg .rot{color:var(--neg)}
+.bloq[data-ab] .s3{color:var(--mut);font-weight:500}
