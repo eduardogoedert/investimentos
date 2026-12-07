@@ -283,6 +283,7 @@ V.inicio = () => {
   const ult12 = rC.filter(x => x.mes > addMes(ult, -12) && x.mes <= MES_ATUAL).map(x => ({ ...x, rot: mBR(x.mes).slice(0, 3) }));
   tela.innerHTML = `
   <div class="colunas"><div>
+    ${cardEventos()}
     <section class="card heroi">
       <div class="rot">Investimentos</div>
       <div class="total num" data-v="${c.investido.toFixed(2)}">${RG(c.investido)}</div>
@@ -495,7 +496,7 @@ V.proventos = () => {
   <section class="card"><h2>Média de 12 meses${btUSD(podeU)}</h2><div class="fig" id="gP12"></div></section>
   <section class="card"><details class="rec" id="dMes"${recMes ? ' open' : ''}><summary><h2>${porAno ? 'Ano a ano' : 'Mês a mês'}${btUSD(podeU)}</h2></summary>
     <div class="abas" id="per">${[12, 24, 60, 0, -1].map(n => `<button data-n="${n}" class="${n === periodoRenda ? 'on' : ''}">${n < 0 ? 'Por ano' : n === 0 ? 'Tudo' : n === 60 ? '5 anos' : n + ' m'}</button>`).join('')}</div>
-    <div class="fig" id="gR"></div><button class="mini" id="btDet" type="button" style="margin-top:8px">Ver ativo por ativo</button>
+    <div class="fig" id="gR"></div><button class="mini" id="btDet" type="button" style="margin-top:8px">🔍 Discriminar</button>
     ${kp ? '' : `<div class="leg"><span><i style="background:${COR_RENDA.acoes}"></i>Ações</span><span><i style="background:${COR_RENDA.fiis}"></i>FIIs</span><span><i style="background:${COR_RENDA.eua}"></i>Exterior</span>${porAno ? `<span><i style="background:${COR_RENDA.receber}"></i>A receber</span>` : ''}</div>`}
   </details></section>
   </div><div>
@@ -503,7 +504,7 @@ V.proventos = () => {
   ${catProv === 'exterior' ? '' : `<section class="card"><h2>A receber <b class="num">${R(receber.reduce((s, p) => s + p.liquido, 0))}</b></h2>${receber.length ? `<ul class="lista">${receber.map(p => `<li data-id="${esc(p.ticker)}"><span class="n">${esc(p.ticker)}</span><span class="v num">${R(p.liquido)}</span><span class="d">${dBR(p.dataPgto)} · ${CONTAS[p.conta]}</span><span class="p mut">${{ dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' }[p.tipo]}${p.auto ? ' · auto' : ''}</span></li>`).join('')}</ul>` : '<p class="vazio">Nada anunciado</p>'}</section>`}
   ${rank.length ? `<section class="card"><h2>Por ativo <span>12 meses</span></h2><ul class="lista">${rank.map(([t, v]) => `<li data-id="${esc(t)}"><span class="n">${D.ativos[t]?.classe === 'fii' ? '🏢' : '📈'} ${esc(t)}</span><span class="v num">${R(v)}</span></li>`).join('')}</ul></section>` : ''}
   </div></div>`;
-  let selP = null; const btDet = tela.querySelector('#btDet'); const cap = f => (d, a) => { selP = d; btDet.textContent = 'Ver ativo por ativo · ' + (porAno ? d.rot : mBR(d.mes)); return f(d, a); };
+  let selP = null; const btDet = tela.querySelector('#btDet'); const cap = f => (d, a) => { selP = d; btDet.textContent = '🔍 Discriminar · ' + (porAno ? d.rot : mBR(d.mes)); return f(d, a); };
   btDet.addEventListener('click', () => selP && abrirDetProv(porAno ? selP.rot : selP.mes, porAno ? selP.rot : mBR(selP.mes)));
   if (porAno) { const m = new Map(); const anoH = MES_ATUAL.slice(0, 4); for (const x of (U ? cvUSD(r) : r).filter(x => x.mes <= anoH + '-12')) { const a = x.mes.slice(0, 4), o = m.get(a) || { mes: a + '-12', rot: a, forca: true, acoes: 0, fiis: 0, eua: 0, total: 0, receber: 0, n: 0 }; o.receber += x.receber || 0; if (x.mes > MES_ATUAL) { m.set(a, o); continue; } o.acoes += x.acoes; o.fiis += x.fiis; o.eua += x.eua; o.total += x.total; o.n = a === MES_ATUAL.slice(0, 4) ? +MES_ATUAL.slice(5) : 12; m.set(a, o); }
     barras(tela.querySelector('#gR'), [...m.values()].sort((x, y) => (x.rot < y.rot ? -1 : 1)), kp ? [kp] : ['acoes', 'fiis', 'eua', 'receber'], wr(cap((d, a) => [[d.rot, R(d.total)], ['Por mês', N(d.total / d.n)], d.receber > 0 ? ['A receber no ano', N(d.receber)] : d.n < 12 ? ['Ano em curso', d.n + ' meses'] : ['Sobre ' + (a ? a.rot : '—'), a && a.total > 0 ? `<span class="${sinal(d.total - a.total)}">${Ps(d.total / a.total - 1)}</span>` : '—']]))); }
@@ -1084,7 +1085,7 @@ V.ir = () => {
 const dlg = document.getElementById('dlg');
 const MAN = { get: () => { try { return JSON.parse(LS.getItem('manuais') || '[]'); } catch (_) { return []; } }, set: v => { try { LS.setItem('manuais', JSON.stringify(v)); } catch (_) {} } };
 const temMesFII = (mes, conta) => D.rendimentosFII.some(f => f.mes === mes && f.conta === conta && !f.auto);
-function aplicaManuais() { const vistos = new Set(); for (const m of MAN.get()) { if (!D[m.em]) continue; const k = m.o && m.o.auto; if (k) { if (vistos.has(k)) continue; vistos.add(k); if (D.ativos[m.o.ticker]?.classe === 'fii' && temMesFII((m.o.dataPgto || '').slice(0, 7), m.o.conta)) continue; } if (m.em === 'lancamentos' && m.o.ticker && !D.ativos[m.o.ticker]) { D.ativos[m.o.ticker] = { classe: m.o.classe || (m.o.precoUSD != null ? 'exterior' : /11$/.test(m.o.ticker) ? 'fii' : 'acao'), setor: '' }; if (m.o.precoUSD != null) D.cotacoes.usd[m.o.ticker] ||= m.o.precoUSD; else if (m.o.preco) D.cotacoes.brl[m.o.ticker] ||= m.o.preco; } D[m.em].push(m.o); } }
+function aplicaManuais() { D.ignorados = []; const vistos = new Set(); for (const m of MAN.get()) { if (!D[m.em]) continue; const k = m.o && m.o.auto; if (k) { if (vistos.has(k)) continue; vistos.add(k); if (D.ativos[m.o.ticker]?.classe === 'fii' && temMesFII((m.o.dataPgto || '').slice(0, 7), m.o.conta)) continue; } if (m.em === 'lancamentos' && m.o.ticker && !D.ativos[m.o.ticker]) { D.ativos[m.o.ticker] = { classe: m.o.classe || (m.o.precoUSD != null ? 'exterior' : /11$/.test(m.o.ticker) ? 'fii' : 'acao'), setor: '' }; if (m.o.precoUSD != null) D.cotacoes.usd[m.o.ticker] ||= m.o.precoUSD; else if (m.o.preco) D.cotacoes.brl[m.o.ticker] ||= m.o.preco; } D[m.em].push(m.o); } }
 // proventos anunciados que o robô trouxe: entram sozinhos para os ativos que estavam na carteira na data-com
 function autoProventos(M) {
   if (!Array.isArray(M.agenda) || !M.agenda.length) return;
@@ -1108,6 +1109,48 @@ function autoProventos(M) {
   }
   if (guardar.length) MAN.set([...man, ...guardar]);
 }
+// eventos societários que o robô detectou (B3 ou salto de cotação): o app propõe e só aplica com a confirmação
+const EV_INI = '2026-12-04', EV_NOME = { DESDOBRAMENTO: 'Desdobramento', GRUPAMENTO: 'Grupamento', BONIFICACAO: 'Bonificação' }, EV_CLS = { ACNOR: '3', ACNPR: '4', ACNPA: '5', ACNPB: '6', CDAM: '11' };
+function eventosPend() {
+  const evs = D.mercado?.eventos; if (!Array.isArray(evs)) return [];
+  const ign = new Set((D.ignorados || []).map(x => x.k)), out = [], vistos = new Set(), cache = new Map();
+  const pos = d => { if (!cache.has(d)) cache.set(d, new Map(posicoes(d).map(p => [p.conta + '|' + p.ticker, p]))); return cache.get(d); };
+  const dias = (a, b) => Math.abs(new Date(a) - new Date(b)) / 864e5;
+  for (const e of [...evs].sort((a, b) => (a.fonte === 'b3' ? 0 : 1) - (b.fonte === 'b3' ? 0 : 1))) {
+    if (!(e.com >= EV_INI) || !EV_NOME[e.tipo]) continue;
+    const cls = e.fonte === 'b3' ? EV_CLS[(e.isin || '').slice(6, 11)] : null; if (e.tipo === 'BONIFICACAO' && e.emitido && e.isin && e.emitido !== e.isin) continue;
+    const ts = e.fonte === 'b3' ? Object.keys(D.ativos).filter(t => t.length >= 5 && t.startsWith(e.t) && D.ativos[t].classe !== 'exterior' && (!cls || t.slice(4) === cls)) : D.ativos[e.t] ? [e.t] : [];
+    const d = new Date(e.com + 'T12:00:00'); d.setDate(d.getDate() + 1); const ex = d.toISOString().slice(0, 10);
+    for (const t of ts) for (const c of Object.keys(CONTAS)) {
+      const q = pos(e.com).get(c + '|' + t)?.qtd || 0; if (!(q > 0)) continue;
+      const grupo = e.tipo === 'BONIFICACAO' ? 'b' : 's', v = [t, c, grupo].join('|');
+      if ([...vistos].some(x => x.startsWith(v + '|') && dias(x.split('|')[3], e.com) <= 7)) continue; vistos.add(v + '|' + e.com);
+      const k = [t, c, e.tipo, e.com].join('|'); if (ign.has(k)) continue;
+      if (D.lancamentos.some(l => l.ticker === t && l.conta === c && (grupo === 'b' ? l.tipo === 'bonificacao' : l.tipo === 'desdobramento' || l.tipo === 'grupamento') && dias(l.data, ex) <= 30)) continue;
+      const mult = e.tipo === 'BONIFICACAO' ? null : e.mult || (e.tipo === 'DESDOBRAMENTO' ? 1 + e.fator / 100 : e.fator);
+      const extra = e.tipo === 'BONIFICACAO' ? Math.floor(q * e.fator / 100 + 1e-9) : 0; if (e.tipo === 'BONIFICACAO' ? !(extra > 0) : !(mult > 0) || Math.abs(mult - 1) < 1e-9) continue;
+      out.push({ k, t, c, tipo: e.tipo, com: e.com, ex, q, depois: mult ? Math.floor(q * mult + 1e-9) : q + extra, mult, extra, pct: e.fator, b3: e.fonte === 'b3' });
+    }
+  }
+  return out.filter(x => filtro(x.c));
+}
+const fProp = m => m >= 1 ? `cada 1 vira ${fQ.format(+m.toFixed(4))}` : `cada ${fQ.format(+(1 / m).toFixed(4))} viram 1`;
+const cardEventos = () => { const L = eventosPend(); return L.length ? `<section class="card evs"><h2>Confirmar <span>${L.length === 1 ? 'evento detectado' : L.length + ' eventos detectados'}</span></h2>${L.map(x => `<div class="ev"><div class="l"><b>${EV_NOME[x.tipo]} de ${esc(x.t)}</b><span class="mut">${CONTAS[x.c]}</span></div><div class="mut">${x.mult ? fProp(x.mult) : fQ.format(+(+x.pct).toFixed(4)) + '% em ações novas'} · a partir de ${dBR(x.ex)}</div><div class="num">${fQ.format(x.q)} → <b>${fQ.format(x.depois)}</b></div><div class="mut fo">${x.b3 ? 'Fonte: B3' : 'Detectado pelo salto da cotação. Confira antes de aplicar.'}</div><div class="acoes"><button type="button" class="no" data-evn="${esc(x.k)}">Ignorar</button><button type="button" class="ok" data-evs="${esc(x.k)}">Aplicar</button></div></div>`).join('')}</section>` : ''; };
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-evs],[data-evn]'); if (!b) return;
+  const sim = b.dataset.evs != null, x = eventosPend().find(y => y.k === (sim ? b.dataset.evs : b.dataset.evn)); if (!x) return;
+  const grava = (itens, txt) => { for (const { em, o } of itens) D[em].push(o); MAN.set([...MAN.get(), ...itens]);
+    const desfaz = () => { const m = MAN.get(); for (const { em, o } of itens) { const i = D[em].indexOf(o); if (i >= 0) D[em].splice(i, 1); const j = m.findIndex(y => JSON.stringify(y.o) === JSON.stringify(o)); if (j >= 0) m.splice(j, 1); } MAN.set(m); mostrar(); };
+    mostrar(); toast(txt, desfaz); };
+  if (!sim) return grava([{ em: 'ignorados', o: { k: x.k } }], 'Ignorado');
+  if (x.mult) return grava([{ em: 'lancamentos', o: { data: x.ex, conta: x.c, ticker: x.t, tipo: x.mult > 1 ? 'desdobramento' : 'grupamento', fator: x.mult, qtdApos: x.depois, origem: 'detectado' } }], 'Aplicado');
+  dlg.innerHTML = `<form class="form" method="dialog"><h3>Bonificação de ${esc(x.t)}</h3><div class="vivo"><div><small>Ações novas</small><b class="num">${fQ.format(x.extra)}</b></div><div><small>Total depois</small><b class="num">${fQ.format(x.depois)}</b></div></div>
+    <label>Custo fiscal por ação<input name="p" inputmode="decimal" placeholder="0,00" autocomplete="off"></label><p class="vazio" style="font-size:11.5px">Valor informado pela empresa no aviso, usado só no IR. Pode ficar em branco.</p>
+    <div class="acoes"><button type="button" class="no" id="cx">Cancelar</button><button class="ok">Aplicar</button></div></form>`;
+  dlg.querySelector('#cx').onclick = fechar;
+  dlg.querySelector('form').onsubmit = ev => { ev.preventDefault(); const p = parseFloat(String(new FormData(ev.target).get('p') || '0').replace(/\./g, '').replace(',', '.')) || 0; fechar(); grava([{ em: 'lancamentos', o: { data: x.ex, conta: x.c, ticker: x.t, tipo: 'bonificacao', qtd: x.extra, preco: 0, custoFiscal: p, origem: 'detectado' } }], 'Aplicado'); };
+  dlg.showModal();
+});
 // caixa da conta = saldo informado + aportes − compras + vendas lançados depois dele
 const CX_INI = '2026-12-06';
 // conta do Exterior: o caixa é mantido em dólar; o valor em real é só a conversão pelo dólar de agora
