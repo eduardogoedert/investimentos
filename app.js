@@ -575,7 +575,7 @@ V.ativo = id => {
     <h2>${esc(it.nome)} <span>${esc(it.desc)}</span></h2>
     ${nmA && nmA.toLowerCase() !== String(it.nome).toLowerCase() ? `<div class="nomeA">${esc(nmA)}</div>` : ''}
     <div class="total num" data-v="${it.valor.toFixed(2)}">${RG(it.valor)}</div>
-    <div class="sub num"><span class="${sinal(v)}">${R(v)} · ${Ps(it.custo ? v / it.custo : 0)}</span>${it.rf ? `<span class="mut">${it.rf.ir > 0 ? 'líquido de IR' : 'isento de IR'}</span>` : ''}${it.cat === 'exterior' ? `<b>${fUSD.format(it.valorUSD)}</b>` : ''}</div>
+    <div class="sub num">${it.outro ? '' : `<span class="${sinal(v)}">${R(v)} · ${Ps(it.custo ? v / it.custo : 0)}</span>`}${it.rf ? `<span class="mut">${it.rf.ir > 0 ? 'líquido de IR' : 'isento de IR'}</span>` : ''}${it.cat === 'exterior' ? `<b>${fUSD.format(it.valorUSD)}</b>` : ''}</div>
     ${it.qtd != null ? `<div class="cotbox num"><span class="rot">Cotação</span><b>${it.cat === 'exterior' ? fUSD.format(D.cotacoes.usd[it.id] || 0) : R(precoBRL(it.id))}</b>${varHB(it.id, it.cat === 'exterior')}<span class="q">${D.cotacoes.var?.[it.id] != null ? `Fech. anterior ${it.cat === 'exterior' ? fUSD.format(D.cotacoes.usd[it.id] / (1 + D.cotacoes.var[it.id])) : R(precoBRL(it.id) / (1 + D.cotacoes.var[it.id]))} · ` : ''}${DCOT()}</span></div>` : ''}
   </section>
   ${rv ? `<section class="card" id="cCot"><h2>Cotação${it.cat === 'exterior' ? ' <span>em dólar</span>' : ''}</h2><div class="abas" id="perC">${['1M', '6M', '1A', '5A'].map(k => `<button data-k="${k}" class="${k === perCot ? 'on' : ''}">${k}</button>`).join('')}</div><div class="fig" id="gCot-${esc(it.id)}"></div></section>` : ''}
@@ -584,7 +584,7 @@ V.ativo = id => {
     <div>Custo<b class="num">${fUSD.format(it.custoUSD)}</b></div><div>Resultado<b class="num ${sinal(it.valorUSD - it.custoUSD)}">${fUSD.format(it.valorUSD - it.custoUSD)}</b></div><div>Retorno<b class="num ${sinal(it.valorUSD - it.custoUSD)}">${P(it.custoUSD ? it.valorUSD / it.custoUSD - 1 : 0)}</b></div>
   </div></section>` : ''}
   ${it.rf ? rfCard(it.rf) : ''}
-  <section class="card">${it.cat === 'exterior' ? '<h2>Em real</h2>' : rv ? '<h2>Minha posição</h2>' : it.rf ? '<h2>O título</h2>' : ''}<div class="kv">
+  <section class="card"${it.outro ? ' hidden' : ''}>${it.cat === 'exterior' ? '<h2>Em real</h2>' : rv ? '<h2>Minha posição</h2>' : it.rf ? '<h2>O título</h2>' : ''}<div class="kv">
     ${it.qtd != null ? `<div>Quantidade<b class="num">${fQ.format(it.qtd)}</b></div><div>Preço médio<b class="num">${R(it.custo / it.qtd)}</b></div>` : ''}
     <div>Custo<b class="num">${R(it.custo)}</b></div>
     ${it.fiscal && Math.abs(it.fiscal - it.custo) > 1 ? `<div>PM fiscal<b class="num">${R(it.fiscal / it.qtd)}</b></div>` : ''}
@@ -1349,7 +1349,7 @@ function hPartes(e) {
     if (!grupos.has(g)) { grupos.set(g, []); out.push({ g }); } grupos.get(g).push(o);
   }
   return out.map(x => { if (!x.g) return x; const ops = grupos.get(x.g), o = ops[0], c = o.c;
-    if (c === 'edits') { const rf = String(o.p[0]).startsWith('rf'), n = ops.find(y => y.n)?.n || {}; return { pr: 4, k: rf ? 'rf' : 'ct', t: rf ? 'Renda fixa editada' : n.saldo ? 'Saldo ajustado' : 'Item editado', d: [n.nome, hMud(ops, 1)].filter(Boolean).join(' · ') }; }
+    if (c === 'edits') { const rf = String(o.p[0]).startsWith('rf'), n = ops.find(y => y.n)?.n || {}; return { pr: 4, k: rf ? 'rf' : 'ct', t: rf ? 'Renda fixa editada' : n.saldo ? 'Saldo ajustado' : 'Item editado', d: [n.nome, (u => (u && typeof u.d === 'number' ? `${typeof hAnt(u) === 'number' ? fUSD.format(hAnt(u)) + ' → ' : ''}${fUSD.format(u.d)}` : hMud(ops, 1)))(ops.find(y => y.p[1] === 'valorUSD'))].filter(Boolean).join(' · ') }; }
     if (c === 'bens') return { pr: 4, k: 'ct', t: ops.every(y => !('a' in y)) ? 'Bem adicionado' : ops.every(y => !('d' in y)) ? 'Bem excluído' : 'Bem editado', d: hMud(ops, 1) };
     if (c === 'exig') return { pr: 6, k: 'aj', t: 'Retorno exigido alterado', d: `${o.p[0]} · ${hVal(o.a != null && o.a <= 1 ? [o.a] : o.a)} → ${hVal(o.d != null && o.d <= 1 ? [o.d] : o.d)}` };
     if (c === 'meus') return { pr: 6, k: 'aj', t: ops.every(y => !('d' in y)) ? 'Indicador voltou ao automático' : 'Indicador ajustado', d: [o.p[0], hMud(ops, 1)].filter(Boolean).join(' · ') };
@@ -1897,15 +1897,19 @@ const EDI = { get: () => { try { return JSON.parse(LS.getItem('edits') || '{}');
 function aplicaEdits() { for (const [id, e] of Object.entries(EDI.get())) { const o = id.startsWith('rf') ? D.rendaFixa[+id.slice(2)] : D.outros[+id.slice(2)]; if (o) Object.assign(o, e); } }
 function editar(it) {
   const o = it.outro || it.rf, rf = !!it.rf; const n = x => parseFloat(String(x ?? '').replace(/\./g, '').replace(',', '.'));
+  // saldo da conta no exterior: informado em dólar; o valor em reais é sempre a conversão pelo dólar de agora
+  const usd = !rf && o.tipo === 'saldo' && o.conta === 'avenue', fx = D.cotacoes.usdbrl || 5.5;
   dlg.innerHTML = `<form class="form" id="fE" method="dialog"><h3>Editar</h3>
     <label>Nome<input name="nome" value="${esc(rf ? o.tipo : o.nome)}" required autocomplete="off"></label>
-    <div class="g2"><label>${rf ? 'Valor líquido hoje' : 'Valor'}<input name="v" inputmode="decimal" required value="${N(rf ? o.valorLiquido : it.valor)}"></label><label>${rf ? 'Valor bruto hoje' : 'Conta'}${rf ? `<input name="vb" inputmode="decimal" required value="${N(o.valorBruto)}">` : `<select name="ct">${Object.entries(CONTAS).map(([k, x]) => `<option value="${k}" ${k === o.conta ? 'selected' : ''}>${x}</option>`).join('')}</select>`}</label></div>
+    <div class="g2"><label>${rf ? 'Valor líquido hoje' : usd ? 'Saldo em dólar (US$)' : 'Valor'}<input name="v" inputmode="decimal" required value="${N(rf ? o.valorLiquido : usd ? saldoUSD() : it.valor)}"></label><label>${rf ? 'Valor bruto hoje' : 'Conta'}${rf ? `<input name="vb" inputmode="decimal" required value="${N(o.valorBruto)}">` : `<select name="ct">${Object.entries(CONTAS).map(([k, x]) => `<option value="${k}" ${k === o.conta ? 'selected' : ''}>${x}</option>`).join('')}</select>`}</label></div>
+    ${usd ? `<div class="vivo"><div><small>Em reais, pelo dólar de agora (${fCam.format(fx)})</small><b class="num" id="eBRL">—</b></div></div>` : ''}
     <div class="erro" id="msg"></div>
     <div class="acoes"><button type="button" class="no" id="cx">Cancelar</button><button class="ok">Salvar</button></div></form>`;
   dlg.querySelector('#cx').onclick = fechar;
+  if (usd) { const vv = () => { const x = n(dlg.querySelector('[name=v]').value); dlg.querySelector('#eBRL').textContent = x >= 0 ? fBRL.format(x * fx) : '—'; }; dlg.querySelector('[name=v]').addEventListener('input', vv); vv(); }
   dlg.querySelector('#fE').onsubmit = e => {
     e.preventDefault(); const f = new FormData(e.target); const v = n(f.get('v')); if (!(v >= 0)) { dlg.querySelector('#msg').textContent = 'Valor inválido'; return; }
-    const novo = rf ? { tipo: String(f.get('nome')).trim(), valorLiquido: v, valorBruto: n(f.get('vb')) || v, ref: HOJE } : { nome: String(f.get('nome')).trim(), valor: v, conta: f.get('ct'), ...(o.tipo === 'saldo' ? { cxTs: Date.now(), ...(o.valorUSD != null ? { valorUSD: v / (D.cotacoes.usdbrl || 5.5) } : {}) } : {}) };
+    const novo = rf ? { tipo: String(f.get('nome')).trim(), valorLiquido: v, valorBruto: n(f.get('vb')) || v, ref: HOJE } : { nome: String(f.get('nome')).trim(), valor: usd ? v * fx : v, conta: f.get('ct'), ...(o.tipo === 'saldo' ? { cxTs: Date.now(), ...(usd ? { valorUSD: v } : o.valorUSD != null ? { valorUSD: v / fx } : {}) } : {}) };
     const antes = {}; for (const k in novo) antes[k] = o[k];
     const grava = x => { Object.assign(o, x); if (rf) { o._b = o.valorBruto; o._l = o.valorLiquido; } const m = EDI.get(); m[it.id] = { ...(m[it.id] || {}), ...x }; EDI.set(m); };
     grava(novo); fechar(); mostrar(); toast('Salvo', () => { grava(antes); mostrar(); });
