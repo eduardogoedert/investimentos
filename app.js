@@ -211,10 +211,10 @@ function carteira() {
 // ---------- renda (proventos) ----------
 function rendaMensal() {
   const m = new Map();
-  const add = (mes, k, v) => { if (!m.has(mes)) m.set(mes, { mes, acoes: 0, fiis: 0, eua: 0, receber: 0 }); m.get(mes)[k] += v; };
-  for (const p of D.proventos) { if (!filtro(p.conta) || !p.dataPgto) continue; if (p.dataPgto > HOJE) add(p.dataPgto.slice(0, 7), 'receber', p.liquido); else add(p.dataPgto.slice(0, 7), p.ext ? 'eua' : D.ativos[p.ticker]?.classe === 'fii' ? 'fiis' : 'acoes', p.liquido); }
+  const add = (mes, k, v) => { if (!m.has(mes)) m.set(mes, { mes, acoes: 0, fiis: 0, eua: 0, receber: 0, rA: 0, rF: 0, rE: 0 }); m.get(mes)[k] += v; };
+  for (const p of D.proventos) { if (!filtro(p.conta) || !p.dataPgto) continue; if (p.dataPgto > HOJE) { add(p.dataPgto.slice(0, 7), 'receber', p.liquido); add(p.dataPgto.slice(0, 7), p.ext ? 'rE' : D.ativos[p.ticker]?.classe === 'fii' ? 'rF' : 'rA', p.liquido); } else add(p.dataPgto.slice(0, 7), p.ext ? 'eua' : D.ativos[p.ticker]?.classe === 'fii' ? 'fiis' : 'acoes', p.liquido); }
   for (const f of D.rendimentosFII) if (filtro(f.conta)) add(f.mes, 'fiis', fiiVal(f));
-  for (const x of fiiEstMes()) if (filtro(x.conta)) add(MES_ATUAL, 'receber', x.v);
+  for (const x of fiiEstMes()) if (filtro(x.conta)) { add(MES_ATUAL, 'receber', x.v); add(MES_ATUAL, 'rF', x.v); }
   if (filtro('avenue')) for (const r of D.rendaMensal) if (r.usaBRL) add(r.mes, 'eua', r.usaBRL);
   const arr = [...m.values()].sort((a, b) => (a.mes < b.mes ? -1 : 1));
   arr.forEach(r => (r.total = r.acoes + r.fiis + r.eua));
@@ -329,7 +329,7 @@ function linha(el, dados, resumo) {
   };
   new ResizeObserver(draw).observe(el);
 }
-const resRenda = d => [[mBR(d.mes), R(d.total)], ['Ações', N(d.acoes)], ['FIIs', N(d.fiis)], d.receber ? ['A receber', N(d.receber)] : ['Exterior', N(d.eua)]];
+const resRenda = d => [[mBR(d.mes) + (d.prev ? ' · previsto' : ''), R(d.total)], ['Ações', N(d.acoes)], ['FIIs', N(d.fiis)], d.receber ? ['A receber', N(d.receber)] : ['Exterior', N(d.eua)]];
 // gráficos em dólar (só com o seletor em Exterior): cada mês convertido pelo dólar daquele mês
 const fxMes = m => { const hoje = D.cotacoes.usdbrl || 5.5; if (m >= MES_ATUAL) return hoje; const o = D.mercado?.indices?.usd?.[m]; if (o > 1) return o; const r = D.rendaMensal.find(x => x.mes === m && x.usaUSD > 0 && x.usaBRL > 0); if (r) return r.usaBRL / r.usaUSD; const l = D.lancamentos.filter(x => x.cambio > 1 && x.data.slice(0, 7) <= m).pop(); return l ? l.cambio : hoje; };
 const cvUSD = rows => rows.map(x => { const q = fxMes(x.mes), o = { ...x }; for (const k of ['acoes', 'fiis', 'eua', 'total', 'receber', 'valor', 'aporte']) if (typeof o[k] === 'number') o[k] /= q; return o; });
@@ -703,7 +703,7 @@ V.proventos = () => {
   const KP = { acoes: 'acoes', fiis: 'fiis', exterior: 'eua' }, kp = KP[catProv], CLP = { acoes: 'acao', fiis: 'fii' }[catProv];
   const daCat = t => catProv === 'tudo' || (D.ativos[t]?.classe === 'exterior' ? catProv === 'exterior' : CLP ? (D.ativos[t]?.classe === 'fii' ? 'fii' : 'acao') === CLP : false);
   let r = rendaMensal(); const ult = addMes(MES_ATUAL, -1);
-  if (kp) { r = r.map(x => ({ mes: x.mes, acoes: 0, fiis: 0, eua: 0, receber: 0, [kp]: x[kp], total: x[kp] })); const i0 = r.findIndex(x => x.total > 0); r = i0 < 0 ? [] : r.slice(i0); }
+  if (kp) { r = r.map(x => ({ mes: x.mes, acoes: 0, fiis: 0, eua: 0, receber: 0, rA: 0, rF: 0, rE: 0, [kp]: x[kp], total: x[kp], ...(kp === 'acoes' ? { rA: x.rA } : kp === 'fiis' ? { rF: x.rF } : { rE: x.rE }) })); const i0 = r.findIndex(x => x.total > 0); r = i0 < 0 ? [] : r.slice(i0); }
   // FIIs: esperado por mês = último rendimento por cota × cotas de hoje (estimativa)
   const esp = catProv === 'tudo' || catProv === 'fiis' ? fiisEsperados() : [];
   const espTot = esp.reduce((t, x) => t + x.v, 0);
@@ -716,7 +716,7 @@ V.proventos = () => {
   const podeU = conta === 'avenue' || catProv === 'exterior', U = podeU && emUSD, wr = f => (U ? comUSD(f) : f);
   const h12 = serieMedia12(r, ult);
   const u12 = h12[h12.length - 1];
-  const serie = r.filter(x => x.mes >= ini && x.mes <= MES_ATUAL).map(x => ({ ...x, rot: longo ? (x.mes.endsWith('-01') ? x.mes.slice(0, 4) : '') : mBR(x.mes).slice(0, 3), forca: longo }));
+  const serie = r.filter(x => x.mes >= ini && x.mes <= MES_ATUAL).map(x => (x.mes === MES_ATUAL && (x.rA || x.rF || x.rE) ? { ...x, acoes: x.acoes + x.rA, fiis: x.fiis + x.rF, eua: x.eua + x.rE, total: x.total + x.rA + x.rF + x.rE, prev: x.rA + x.rF + x.rE, receber: 0 } : x)).map(x => ({ ...x, rot: longo ? (x.mes.endsWith('-01') ? x.mes.slice(0, 4) : '') : mBR(x.mes).slice(0, 3), forca: longo }));
   // ranking por ativo (12m)
   const rk = new Map(); const lim = addMes(MES_ATUAL, -12) + '-31';
   for (const p of [...D.proventos, ...FIIREP, ...EXTREP]) if (filtro(p.conta) && p.dataPgto > lim && p.dataPgto <= HOJE && daCat(p.ticker)) rk.set(p.ticker, (rk.get(p.ticker) || 0) + p.liquido);
