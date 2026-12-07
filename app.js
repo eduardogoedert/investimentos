@@ -367,7 +367,11 @@ V.inicio = () => {
   const med = media12(r, ult); const medAnt = media12(r, addMes(ult, -12));
   const rent = c.custoAtivos ? c.varAtivos / c.custoAtivos : 0;
   const ytd = (() => { const ev = evolucao(), ano = MES_ATUAL.slice(0, 4); const ini = ev.filter(x => x.mes < ano + '-01').pop(); if (!ini) return null;
-    const ap = aportesTab().filter(x => x.mes.startsWith(ano)).reduce((t, x) => t + x.v, 0), g = c.investido - ini.valor - ap - ev.filter(x => x.mes.startsWith(ano)).reduce((t, x) => t + (x.aj || 0), 0), b = ini.valor + ap / 2; return { ano, g, p: b > 0 ? g / b : 0 }; })();
+    const ap = aportesTab().filter(x => x.mes.startsWith(ano)).reduce((t, x) => t + x.v, 0), g = c.investido - ini.valor - ap - ev.filter(x => x.mes.startsWith(ano)).reduce((t, x) => t + (x.aj || 0), 0), b = ini.valor + ap / 2; return { ano, g, p: b > 0 ? g / b : 0, ap }; })();
+  const mesR = (() => { const ev = evolucao(), ini = ev.filter(x => x.mes < MES_ATUAL).pop(); if (!ini) return null; const dep = x => x.mes > ini.mes && x.mes <= MES_ATUAL;
+    const ap = aportesTab().filter(dep).reduce((t, x) => t + x.v, 0), g = c.investido - ini.valor - ap - ev.filter(dep).reduce((t, x) => t + (x.aj || 0), 0), b = ini.valor + ap / 2; return { g, p: b > 0 ? g / b : 0, ap, rot: ini.mes === ult ? 'Resultado em ' + mBR(MES_ATUAL).slice(0, 3) : 'Resultado após ' + mBR(ini.mes) }; })();
+  const dia = (() => { let d = 0, n = 0; for (const i of c.itens) { const v = D.cotacoes.var?.[i.id]; if (i.qtd == null || v == null || !isFinite(v)) continue; d += i.valor - i.valor / (1 + v); n++; } return n ? { d, p: c.investido - d > 0 ? d / (c.investido - d) : 0 } : null; })();
+  const pm = r.find(x => x.mes === MES_ATUAL) || { total: 0, receber: 0 }, evoAb = localStorage.getItem('evoAb') === '1';
   const alvo = D.alocacaoAlvo; const base = c.investido || 1;
   const al = [['rf', 'rendaFixa'], ['acoes', 'acoes'], ['fiis', 'fiis'], ['exterior', 'exterior'], ['caixa', 'caixa']];
   const podeU = conta === 'avenue', U = podeU && emUSD, rC = U ? cvUSD(r) : r, wr = f => (U ? comUSD(f) : f);
@@ -379,12 +383,18 @@ V.inicio = () => {
       <div class="rot">Investimentos</div>
       <div class="total num" data-v="${c.investido.toFixed(2)}">${RG(c.investido)}</div>
       ${conta === 'avenue' && D.cotacoes.usdbrl > 0 ? `<div class="emusd num"><small>Em dólar</small><b>${fUSD.format(c.investido / D.cotacoes.usdbrl)}</b><span>dólar a ${fCam.format(D.cotacoes.usdbrl)}${D.cotacoes.usdAuto ? ' · agora' : ''}</span></div>` : ''}
+      ${dia ? `<div class="hoje num"><span class="pil ${sinal(dia.d)}">${dia.d > 0 ? '+' : ''}${R(dia.d)} · ${Ps(dia.p)}</span><small>hoje</small></div>` : ''}
       <div class="sub"><span class="mut">Patrimônio total <b class="num">${R(c.total)}</b></span></div>
+      <button type="button" class="evoBt" id="evoBt" aria-expanded="${evoAb}">Evolução <i>▾</i></button>
     </section>
-    <section class="card"><h2>Evolução<span class="h2bt">${btUSD(podeU)}<button class="mini" id="btAnos" type="button">🔍 Detalhes</button></span></h2><div class="fig baixa" id="gEvo"></div></section>
+    <div class="dobraEvo${evoAb ? ' aberta' : ''}" id="dobraEvo"><div><section class="card"><h2>Evolução<span class="h2bt">${btUSD(podeU)}<button class="mini" id="btAnos" type="button">🔍 Detalhes</button></span></h2><div class="fig baixa" id="gEvo"></div></section></div></div>
     <div class="duo">
-      ${ytd ? `<div class="destaque t-${sinal(ytd.g)}"><div class="rot">Resultado em ${ytd.ano}</div><div class="v num ${sinal(ytd.g)}">${RG(ytd.g)}</div><div class="s num ${sinal(ytd.g)}">${Ps(ytd.p)} no ano</div></div>` : `<div class="destaque t-${sinal(c.varAtivos)}"><div class="rot">Valorização</div><div class="v num ${sinal(c.varAtivos)}">${RG(c.varAtivos)}</div><div class="s num ${sinal(rent)}">${Ps(rent)} sobre custo</div></div>`}
-      <div class="destaque"><div class="rot">Proventos médios</div><div class="v num">${RG(med)}</div><div class="s num ${sinal(med - medAnt)}">${medAnt ? Ps(med / medAnt - 1) + ' em 1 ano' : '—'}</div></div>
+      ${ytd ? `<div class="destaque t-${sinal(ytd.g)}" data-ab="anos"><div class="rot">Resultado em ${ytd.ano}</div><div class="v num ${sinal(ytd.g)}">${RG(ytd.g)}</div><div class="s num ${sinal(ytd.g)}">${Ps(ytd.p)} no ano</div><div class="s3 num">Aportes ${Rc(ytd.ap)}</div></div>` : `<div class="destaque t-${sinal(c.varAtivos)}"><div class="rot">Valorização</div><div class="v num ${sinal(c.varAtivos)}">${RG(c.varAtivos)}</div><div class="s num ${sinal(rent)}">${Ps(rent)} sobre custo</div></div>`}
+      ${mesR ? `<div class="destaque t-${sinal(mesR.g)}" data-ab="anos"><div class="rot">${mesR.rot}</div><div class="v num ${sinal(mesR.g)}">${RG(mesR.g)}</div><div class="s num ${sinal(mesR.g)}">${Ps(mesR.p)}</div><div class="s3 num">Aportes ${Rc(mesR.ap)}</div></div>` : ''}
+    </div>
+    <div class="duo">
+      <div class="destaque" data-ab="prov"><div class="rot">Proventos por mês</div><div class="v num">${RG(med)}</div><div class="s num ${sinal(med - medAnt)}">${medAnt ? Ps(med / medAnt - 1) + ' em 1 ano' : '—'}</div><div class="s3">média de 12 meses</div></div>
+      <div class="destaque" data-ab="provMes"><div class="rot">Proventos em ${mBR(MES_ATUAL).slice(0, 3)}</div><div class="v num">${RG(pm.total + pm.receber)}</div><div class="s num">${pm.receber > 0 ? Rc(pm.receber) + ' a receber' : 'recebidos'}</div><div class="s3">🔍 por ativo</div></div>
     </div>
     
   </div><div>
@@ -407,6 +417,8 @@ V.inicio = () => {
   requestAnimationFrame(() => tela.querySelectorAll('.trilho i').forEach(i => (i.style.width = i.dataset.w + '%')));
   { let se = serieEvo(c); if (U) se = cvUSD(se); if (se.length > 1) linha(tela.querySelector('#gEvo'), se, wr(resEvo)); else tela.querySelector('#gEvo').closest('section').remove(); }
   tela.querySelector('#btAnos')?.addEventListener('click', abrirAnos);
+  tela.querySelector('#evoBt').addEventListener('click', e => { const ab = tela.querySelector('#dobraEvo').classList.toggle('aberta'); e.currentTarget.setAttribute('aria-expanded', ab); try { localStorage.setItem('evoAb', ab ? '1' : '0'); } catch (_) {} });
+  tela.querySelectorAll('.destaque[data-ab]').forEach(d => d.addEventListener('click', () => { const k = d.dataset.ab; if (k === 'anos') abrirAnos(); else if (k === 'prov') location.hash = 'proventos'; else { catProv = 'tudo'; abrirDetProv(MES_ATUAL, mBR(MES_ATUAL)); } }));
   tela.querySelector('#edAl')?.addEventListener('click', () => {
     const A = D.alocacaoAlvo, pc = v => String(Math.round(v * 1000) / 10).replace('.', ',');
     dlg.innerHTML = `<form class="form" id="fA" method="dialog"><h3>Faixas de alocação</h3>
@@ -1760,7 +1772,7 @@ try { const c = LS.getItem('conta'); if (c && (c === 'tudo' || CONTAS[c])) { con
 marca();
 let RAWJ = '';
 const reinicia = () => iniciar(JSON.parse(RAWJ));
-function iniciar(j) { RAWJ = JSON.stringify(j); HIST.base = { rf: JSON.parse(JSON.stringify(j.rendaFixa || [])), ou: JSON.parse(JSON.stringify(j.outros || [])) }; D = j; D.aportes ||= []; try { const m = JSON.parse(LS.getItem('exig') || '{}'); for (const k in m) if (D.indicadores[k]) D.indicadores[k].exigencia = m[k]; } catch (_) {} try { const a = JSON.parse(LS.getItem('alvo') || 'null'); if (a) D.alocacaoAlvo = { ...D.alocacaoAlvo, ...a }; } catch (_) {} aplicaEdits(); aplicaManuais(); mostrar(); mercado().then(dolar); FCACHE.clear(); fetch('fechos.json').then(r => (r.ok ? r.json() : null)).then(j => { if (j && j.meses) { FECHOS = j; if (D && /^#(inicio|metas)?$/.test(location.hash)) { const y = scrollY; mostrar(); scrollTo(0, y); } } }).catch(() => {}); FIIW = null; FIIREP = []; EXTW = null; EXTREP = []; Promise.allSettled([pesosFII(), pesosEXT()]).then(() => { if ((FIIREP.length || EXTREP.length) && /^#(ativo|metas|proventos)/.test(location.hash)) { const y = scrollY; mostrar(); scrollTo(0, y); } }).catch(() => {}); }
+function iniciar(j) { RAWJ = JSON.stringify(j); HIST.base = { rf: JSON.parse(JSON.stringify(j.rendaFixa || [])), ou: JSON.parse(JSON.stringify(j.outros || [])) }; D = j; D.aportes ||= []; try { const m = JSON.parse(LS.getItem('exig') || '{}'); for (const k in m) if (D.indicadores[k]) D.indicadores[k].exigencia = m[k]; } catch (_) {} try { const a = JSON.parse(LS.getItem('alvo') || 'null'); if (a) D.alocacaoAlvo = { ...D.alocacaoAlvo, ...a }; } catch (_) {} aplicaEdits(); aplicaManuais(); mostrar(); mercado().then(dolar); FCACHE.clear(); fetch('fechos.json').then(r => (r.ok ? r.json() : null)).then(j => { if (j && j.meses) { FECHOS = j; if (D && /^(#(inicio|metas)?)?$/.test(location.hash)) { const y = scrollY; mostrar(); scrollTo(0, y); } } }).catch(() => {}); FIIW = null; FIIREP = []; EXTW = null; EXTREP = []; Promise.allSettled([pesosFII(), pesosEXT()]).then(() => { if ((FIIREP.length || EXTREP.length) && /^#(ativo|metas|proventos)/.test(location.hash)) { const y = scrollY; mostrar(); scrollTo(0, y); } }).catch(() => {}); }
 
 // ---------- nuvem (app hospedado): entrada com Google e dados no Firestore ----------
 const FB = { apiKey: 'AIzaSyBR5zdFtM-5U-LkO1mpkplRzsrhMvTtzi8', authDomain: 'investimentos-og.firebaseapp.com', projectId: 'investimentos-og', storageBucket: 'investimentos-og.firebasestorage.app', messagingSenderId: '643349323114', appId: '1:643349323114:web:78fc735a627b7395551913' };
