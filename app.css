@@ -464,3 +464,12 @@ details.rec[open]>summary{margin-bottom:10px}
 .hist .lista li{padding:9px 4px}.hist .lista li.rev{opacity:.5}
 .form .hd{margin:-4px 0 0;color:var(--mut);font-size:13.5px;overflow-wrap:anywhere}
 .acoes button:disabled{opacity:.45;cursor:default}
+
+#gEvo+.resumo{display:grid;grid-template-columns:1.15fr 1fr;gap:6px 12px}#gEvo+.resumo small{white-space:normal}
+.anos details{border-top:1px solid var(--linha)}.anos details:first-child{border-top:0}
+.anos summary{list-style:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 10px;padding:9px 4px;cursor:pointer;border-radius:6px}.anos summary::-webkit-details-marker{display:none}
+.anos summary:active{background:color-mix(in srgb,var(--navy2) 8%,transparent)}
+.anos summary .n{font-weight:700}.anos summary .n::before{content:'▸';display:inline-block;margin-right:6px;color:var(--ink3);transition:transform .2s}.anos details[open] summary .n::before{transform:rotate(90deg)}
+.anos summary .v{text-align:right;font-weight:700;white-space:nowrap}.anos summary .d,.anos summary .p{font-size:12.5px;white-space:nowrap}.anos summary .d{color:var(--ink3)}.anos summary .p{text-align:right}
+.anos .dest{margin:0 4px 4px 18px;font-size:12px;white-space:normal;overflow-wrap:anywhere}
+.anos details .lista{margin:0 0 8px 18px}.anos details .lista li{padding:6px 4px}.anos details .lista .n{font-weight:500}.anos details .lista .v{font-weight:600;font-size:13.5px}

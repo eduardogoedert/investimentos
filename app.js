@@ -193,7 +193,7 @@ function evolucao() {
 
 function serieEvo(c) {
   const ev = evolucao(); const s = ev.map(x => ({ ...x, rot: x.mes.slice(0, 4) }));
-  if (s.length && s[s.length - 1].mes < MES_ATUAL) s.push({ mes: MES_ATUAL, valor: c.investido, aporte: 0, hoje: true, rot: MES_ATUAL.slice(0, 4) });
+  if (s.length && s[s.length - 1].mes < MES_ATUAL) s.push({ mes: MES_ATUAL, valor: c.investido, aporte: aportesTab().filter(x => x.manual).reduce((t, x) => t + x.v, 0), hoje: true, rot: MES_ATUAL.slice(0, 4) });
   return s;
 }
 // ---------- componentes ----------
@@ -288,7 +288,7 @@ const cvUSD = rows => rows.map(x => { const q = fxMes(x.mes), o = { ...x }; for 
 const comUSD = f => Object.assign((...a) => { USDF = true; try { return f(...a); } finally { USDF = false; } }, { usd: true });
 const btUSD = on => (on ? `<button class="mini" data-usd type="button">${emUSD ? 'Ver em R$' : 'Ver em US$'}</button>` : '');
 document.addEventListener('click', e => { if (!e.target.closest?.('[data-usd]')) return; e.preventDefault(); emUSD = !emUSD; const y = scrollY; mostrar(); scrollTo(0, y); });
-const resEvo = (d, a) => { if (d.hoje && a) { const g = d.valor - a.valor; return [['Hoje', R(d.valor)], ['Desde ' + mBR(a.mes), `<span class="${sinal(g)}">${g > 0 ? '+' : g < 0 ? '−' : ''}${N(Math.abs(g))}</span>`], ['Variação', `<span class="${sinal(g)}">${Ps(g / a.valor)}</span>`]]; } const t = a ? d.valor - a.valor : null, g = a ? t - d.aporte : null, pc = v => (v == null || !(a.valor > 0) ? '—' : `<span class="${sinal(v)}">${Ps(v / a.valor)}</span>`); return [[mBR(d.mes), R(d.valor)], [d.aporte < 0 ? 'Resgate' : 'Aporte', N(Math.abs(d.aporte))], ['Variação líq.', pc(g)]]; };
+const resEvo = (d, a) => { const g = a ? d.valor - a.valor - d.aporte : null, sg = v => (v == null ? '—' : `<span class="${sinal(v)}">${v > 0 ? '+' : v < 0 ? '−' : ''}${N(Math.abs(v))}</span>`), pc = v => (v == null || !(a.valor > 0) ? '—' : `<span class="${sinal(v)}">${Ps(v / a.valor)}</span>`), ap = (d.aporte < 0 ? 'Resgate' : 'Aporte'), apos = d.hoje && a ? ' após ' + mBR(a.mes) : ''; return [[d.hoje ? 'Hoje' : mBR(d.mes), R(d.valor)], [ap + apos, N(Math.abs(d.aporte))], ['Variação líq.' + apos, sg(g)], ['Variação líq. em %', pc(g)]]; };
 
 const PALETA = ['#2f7de1', '#00b89c', '#b146c2', '#e0a100', '#e5484d', '#7cb518', '#9a6b3f', '#3bb0c9', '#f2777a', '#8f5bd6', '#5b6b8c', '#9aa59d'];
 function rosca(el, itens) {
@@ -335,7 +335,7 @@ V.inicio = () => {
       ${conta === 'avenue' && D.cotacoes.usdbrl > 0 ? `<div class="emusd num"><small>Em dólar</small><b>${fUSD.format(c.investido / D.cotacoes.usdbrl)}</b><span>dólar a ${fCam.format(D.cotacoes.usdbrl)}${D.cotacoes.usdAuto ? ' · agora' : ''}</span></div>` : ''}
       <div class="sub"><span class="mut">Patrimônio total <b class="num">${R(c.total)}</b></span></div>
     </section>
-    <section class="card"><h2>Evolução <span>até hoje</span>${btUSD(podeU)}</h2><div class="fig baixa" id="gEvo"></div><div class="l2" style="justify-content:flex-start;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="mini" id="btMes" type="button">Mês a mês</button><button class="mini" id="btAnos" type="button">Fechamento por ano</button><button class="mini" id="btApo" type="button">Aportes</button></div></section>
+    <section class="card"><h2>Evolução <span>até hoje</span>${btUSD(podeU)}</h2><div class="fig baixa" id="gEvo"></div><div class="l2" style="justify-content:flex-start;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="mini" id="btAnos" type="button">Ano a ano</button></div></section>
     <div class="duo">
       ${ytd ? `<div class="destaque t-${sinal(ytd.g)}"><div class="rot">Resultado em ${ytd.ano}</div><div class="v num ${sinal(ytd.g)}">${RG(ytd.g)}</div><div class="s num ${sinal(ytd.g)}">${Ps(ytd.p)} no ano</div></div>` : `<div class="destaque t-${sinal(c.varAtivos)}"><div class="rot">Valorização</div><div class="v num ${sinal(c.varAtivos)}">${RG(c.varAtivos)}</div><div class="s num ${sinal(rent)}">${Ps(rent)} sobre custo</div></div>`}
       <div class="destaque"><div class="rot">Proventos médios</div><div class="v num">${RG(med)}</div><div class="s num ${sinal(med - medAnt)}">${medAnt ? Ps(med / medAnt - 1) + ' em 1 ano' : '—'}</div></div>
@@ -365,7 +365,7 @@ V.inicio = () => {
   contaAnim(tela.querySelector('.total'));
   requestAnimationFrame(() => tela.querySelectorAll('.trilho i').forEach(i => (i.style.width = i.dataset.w + '%')));
   { let se = serieEvo(c); if (U) se = cvUSD(se); if (se.length > 1) linha(tela.querySelector('#gEvo'), se, wr(resEvo)); else tela.querySelector('#gEvo').closest('section').remove(); }
-  tela.querySelector('#btMes')?.addEventListener('click', abrirMeses); tela.querySelector('#btAnos')?.addEventListener('click', abrirAnos); tela.querySelector('#btApo')?.addEventListener('click', abrirAportes);
+  tela.querySelector('#btAnos')?.addEventListener('click', abrirAnos);
   if (modoRenda === 'media') { barras(tela.querySelector('#gRenda'), serieMedia12(rC, ult).map(x => ({ ...x, rot: x.mes.endsWith('-01') ? x.rot : '', forca: true })), ['valor'], wr(resMedia)); tela.querySelector('#gRenda').parentNode.querySelector('.leg')?.remove(); }
   else barras(tela.querySelector('#gRenda'), ult12, ['acoes', 'fiis', 'eua'], wr(resRenda));
   tela.querySelectorAll('#modoR button').forEach(b => b.addEventListener('click', () => { modoRenda = b.dataset.m; try { LS.setItem('modoRenda', modoRenda); } catch (_) {} const y = scrollY; V.inicio(); scrollTo(0, y); }));
@@ -565,33 +565,16 @@ V.proventos = () => {
   tela.querySelectorAll('li[data-id]').forEach(li => li.addEventListener('click', () => (location.hash = 'ativo-' + li.dataset.id)));
 };
 
-function abrirMeses() {
-  const ev = evolucao(), sg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + N(Math.abs(v));
-  const L = ev.map((x, i) => { const a = ev[i - 1]; return a ? { ...x, t: x.valor - a.valor, g: x.valor - a.valor - x.aporte, b: a.valor } : null; }).filter(Boolean).reverse();
-  dlg.innerHTML = `<div class="form"><h3>Mês a mês</h3><div class="colh"><span>Aporte</span><span>Variação sem o aporte</span></div><ul class="lista">${L.map(o => `<li class="fixo"><span class="n">${mBR(o.mes)}</span><span class="v num ${sinal(o.g)}">${Ps(o.b > 0 ? o.g / o.b : 0)}</span><span class="d num">${o.aporte ? (o.aporte < 0 ? 'resgate ' : '') + N(Math.abs(o.aporte)) : '—'}</span><span class="p num mut">${sg(o.g)}</span></li>`).join('')}</ul><div class="acoes" style="grid-template-columns:1fr"><button type="button" class="no" id="cx">Fechar</button></div></div>`;
-  dlg.querySelector('#cx').onclick = fechar; if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0;
-}
+// ano a ano, com os meses de cada ano recolhidos; reúne o que antes estava em "Mês a mês", "Fechamento por ano" e "Aportes"
 function abrirAnos() {
-  const ev = evolucao(); const anos = new Map();
-  ev.forEach((x, i) => { const a = x.mes.slice(0, 4); const ant = ev[i - 1]; const o = anos.get(a) || { ano: a, aporte: 0, ganho: 0, ini: ant ? ant.valor : x.valor - x.aporte, fim: 0 }; o.aporte += x.aporte; o.ganho += ant ? x.valor - ant.valor - x.aporte : 0; o.fim = x.valor; anos.set(a, o); });
-  dlg.innerHTML = `<div class="form"><h3>Fechamento por ano</h3><div class="colh"><span>Aportes do ano</span><span>Saldo final · resultado</span></div><ul class="lista">${[...anos.values()].reverse().map(o => `<li class="fixo"><span class="n">${o.ano}</span><span class="v num">${R(o.fim)}</span><span class="d num">${o.aporte < 0 ? 'Resgatou ' + N(-o.aporte) : 'Aportou ' + N(o.aporte)}</span><span class="p num ${sinal(o.ganho)}">${R(o.ganho)} · ${Ps((o.ini + o.aporte / 2) > 0 ? o.ganho / (o.ini + o.aporte / 2) : 0)}</span></li>`).join('')}</ul><div class="acoes" style="grid-template-columns:1fr"><button type="button" class="no" id="cx">Fechar</button></div></div>`;
-  dlg.querySelector('#cx').onclick = fechar; if (!dlg.open) dlg.showModal();
-}
-function abrirAportes() {
-  const corpo = (() => { const L = aportesTab(); if (!L.length) return ''; const D2 = destinoAno(); const anosA = [...new Set(L.map(x => x.mes.slice(0, 4)))].sort().reverse(); const cs = Object.keys(CONTAS).filter(filtro);
-    const cx = cs.reduce((t, k) => t + saldoDe(k), 0), anoH = MES_ATUAL.slice(0, 4), noAno = L.filter(x => x.mes.startsWith(anoH)).reduce((t, x) => t + x.v, 0);
-    const nomeC = { acoes: 'Ações', fiis: 'FIIs', exterior: 'Exterior', rf: 'Renda fixa' };
-    return `<h3>Aportes <button class="mini" id="btAp" type="button" style="float:right">+ Aporte</button></h3>
-    <div class="vivo" style="margin-bottom:8px"><div><small>Aportado em ${anoH}</small><b class="num">${R(noAno)}</b></div><div><small>Parado em caixa</small><b class="num">${R(cx)}</b></div></div>
-    <ul class="lista">${anosA.map(a => { const la = L.filter(x => x.mes.startsWith(a)), tot = la.reduce((t, x) => t + x.v, 0), d = D2.get(a), dt = d ? d.acoes + d.fiis + d.exterior + d.rf : 0;
-      return `<li data-ap="${a}"><span class="n">${a}</span><span class="v num">${R(tot)}</span>${cs.length > 1 ? `<span class="d num" style="grid-column:1/-1;white-space:normal">${cs.map(k => `${CONTAS[k]} ${fI.format(la.filter(x => x.conta === k).reduce((t, x) => t + x.v, 0))}`).join(' · ')}</span>` : ''}${dt > 0 ? `<span class="p mut num" style="grid-column:1/-1;text-align:left;white-space:normal">Compras: ${Object.keys(nomeC).filter(k => d[k] > 0).map(k => `${nomeC[k]} ${P0(d[k] / dt)}`).join(' · ')}</span>` : ''}</li>`; }).join('')}</ul>`; })();
-  dlg.innerHTML = `<div class="form">${corpo || '<h3>Aportes</h3><p class="vazio">Nenhum aporte ainda.</p>'}<div class="acoes" style="grid-template-columns:1fr"><button type="button" class="no" id="cx">Fechar</button></div></div>`;
-  dlg.querySelector('#cx').onclick = fechar;
-  dlg.querySelector('#btAp')?.addEventListener('click', () => abrirLancar('aporte'));
-  dlg.querySelectorAll('li[data-ap]').forEach(li => li.addEventListener('click', () => { const a = li.dataset.ap, L = aportesTab().filter(x => x.mes.startsWith(a)), ms = [...new Set(L.map(x => x.mes))].sort().reverse();
-    dlg.innerHTML = `<div class="form"><h3><button type="button" class="volta" id="vt" aria-label="Voltar">‹</button>Aportes de ${a}</h3><ul class="lista">${ms.map(m => { const lm = L.filter(x => x.mes === m); return `<li class="fixo"><span class="n">${mBR(m)}</span><span class="v num">${R(lm.reduce((t, x) => t + x.v, 0))}</span><span class="d num" style="grid-column:1/-1">${lm.map(x => `${CONTAS[x.conta]} ${fI.format(x.v)}`).join(' · ')}</span></li>`; }).join('')}</ul><div class="acoes" style="grid-template-columns:1fr"><button type="button" class="no" id="cx">Fechar</button></div></div>`;
-    dlg.querySelector('#cx').onclick = fechar; dlg.querySelector('#vt').onclick = abrirAportes; }));
-  if (!dlg.open) dlg.showModal();
+  const ev = serieEvo(carteira()), anos = new Map(), D2 = destinoAno(), nomeC = { acoes: 'Ações', fiis: 'FIIs', exterior: 'Exterior', rf: 'Renda fixa' };
+  const sg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + N(Math.abs(v)), ap = v => (v ? (v < 0 ? 'resgate ' : 'aporte ') + N(Math.abs(v)) : 'sem aporte');
+  ev.forEach((x, i) => { const a = x.mes.slice(0, 4), ant = ev[i - 1]; const o = anos.get(a) || { ano: a, aporte: 0, ganho: 0, ini: ant ? ant.valor : x.valor - x.aporte, fim: 0, ms: [] }; o.aporte += x.aporte; const g = ant ? x.valor - ant.valor - x.aporte : null; o.ganho += g || 0; o.fim = x.valor; if (ant) o.ms.push({ rot: x.hoje ? 'hoje' : mBR(x.mes), aporte: x.aporte, g, p: ant.valor > 0 ? g / ant.valor : 0 }); anos.set(a, o); });
+  dlg.innerHTML = `<div class="form"><h3>Ano a ano</h3><div class="colh"><span>Aporte</span><span>Variação sem o aporte</span></div><div class="anos">${[...anos.values()].reverse().map(o => { const d = D2.get(o.ano), dt = d ? d.acoes + d.fiis + d.exterior + d.rf : 0;
+    return `<details><summary><span class="n">${o.ano}</span><span class="v num">${R(o.fim)}</span><span class="d num">${ap(o.aporte)}</span><span class="p num ${sinal(o.ganho)}">${sg(o.ganho)} · ${Ps((o.ini + o.aporte / 2) > 0 ? o.ganho / (o.ini + o.aporte / 2) : 0)}</span></summary>
+      ${dt > 0 ? `<p class="dest mut num">Compras: ${Object.keys(nomeC).filter(k => d[k] > 0).map(k => `${nomeC[k]} ${P0(d[k] / dt)}`).join(' · ')}</p>` : ''}
+      <ul class="lista">${o.ms.slice().reverse().map(m => `<li class="fixo"><span class="n">${m.rot}</span><span class="v num ${sinal(m.g)}">${sg(m.g)} · ${Ps(m.p)}</span><span class="d num">${ap(m.aporte)}</span></li>`).join('')}</ul></details>`; }).join('')}</div><div class="acoes" style="grid-template-columns:1fr"><button type="button" class="no" id="cx">Fechar</button></div></div>`;
+  dlg.querySelector('#cx').onclick = fechar; if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0;
 }
 V.evolucao = () => { location.replace('#inicio'); };
 
