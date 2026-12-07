@@ -267,6 +267,7 @@ function linha(el, dados, resumo) {
     const gr = grade(min, max, y, W, resumo.usd ? 'US$' : 'R$'); s += gr.l;
     s += `<path d="M${pts.join('L')}L${x(dados.length - 1)},${H - pad.b}L${x(0)},${H - pad.b}Z" fill="url(#ga)" style="stroke:none"/>`;
     s += `<path class="ln" d="M${pts.join('L')}" stroke="var(--navy2)" stroke-width="2.2" fill="none" pathLength="1" stroke-dasharray="1"/>`;
+    dados.forEach((d, i) => { if (i && d.mes.endsWith('-01')) { const xs = (x(i) - (x(i) - x(i - 1)) / 2).toFixed(1); s += `<line x1="${xs}" x2="${xs}" y1="${pad.t}" y2="${H - pad.b}" stroke="currentColor" stroke-width="1" stroke-dasharray="2 4" style="opacity:.28"/>`; } });
     dados.forEach((d, i) => { if (d.mes.endsWith('-01') && (W > 520 || dados.length < 40 || +d.mes.slice(0, 4) % 2 === 0)) s += `<text x="${x(i)}" y="${H - 5}" text-anchor="start" font-size="10" fill="currentColor" style="stroke:none;opacity:.6">${esc(d.rot)}</text>`; });
     const bw = (W - pad.l - pad.r) / dados.length;
     dados.forEach((d, i) => { s += `<g class="pt" data-i="${i}"><rect x="${x(i) - bw / 2}" y="0" width="${bw}" height="${H}" fill="transparent" style="stroke:none"/></g>`; });
@@ -287,7 +288,7 @@ const cvUSD = rows => rows.map(x => { const q = fxMes(x.mes), o = { ...x }; for 
 const comUSD = f => Object.assign((...a) => { USDF = true; try { return f(...a); } finally { USDF = false; } }, { usd: true });
 const btUSD = on => (on ? `<button class="mini" data-usd type="button">${emUSD ? 'Ver em R$' : 'Ver em US$'}</button>` : '');
 document.addEventListener('click', e => { if (!e.target.closest?.('[data-usd]')) return; e.preventDefault(); emUSD = !emUSD; const y = scrollY; mostrar(); scrollTo(0, y); });
-const resEvo = (d, a) => { if (d.hoje && a) { const g = d.valor - a.valor; return [['Hoje', R(d.valor)], ['Desde ' + mBR(a.mes), `<span class="${sinal(g)}">${g > 0 ? '+' : g < 0 ? '−' : ''}${N(Math.abs(g))}</span>`], ['Variação', `<span class="${sinal(g)}">${Ps(g / a.valor)}</span>`]]; } const g = a ? d.valor - a.valor - d.aporte : null; return [[mBR(d.mes), R(d.valor)], [d.aporte < 0 ? 'Resgate' : 'Aporte', N(Math.abs(d.aporte))], ['Resultado', g == null ? '—' : `<span class="${sinal(g)}">${g > 0 ? '+' : g < 0 ? '−' : ''}${N(Math.abs(g))}</span>`]]; };
+const resEvo = (d, a) => { if (d.hoje && a) { const g = d.valor - a.valor; return [['Hoje', R(d.valor)], ['Desde ' + mBR(a.mes), `<span class="${sinal(g)}">${g > 0 ? '+' : g < 0 ? '−' : ''}${N(Math.abs(g))}</span>`], ['Variação', `<span class="${sinal(g)}">${Ps(g / a.valor)}</span>`]]; } const t = a ? d.valor - a.valor : null, g = a ? t - d.aporte : null, pc = v => (v == null || !(a.valor > 0) ? '—' : `<span class="${sinal(v)}">${Ps(v / a.valor)}</span>`); return [[mBR(d.mes), R(d.valor)], ['Variação', pc(t)], [d.aporte < 0 ? 'Sem resgate' : 'Sem aporte', pc(g)]]; };
 
 const PALETA = ['#2f7de1', '#00b89c', '#b146c2', '#e0a100', '#e5484d', '#7cb518', '#9a6b3f', '#3bb0c9', '#f2777a', '#8f5bd6', '#5b6b8c', '#9aa59d'];
 function rosca(el, itens) {
@@ -334,7 +335,7 @@ V.inicio = () => {
       ${conta === 'avenue' && D.cotacoes.usdbrl > 0 ? `<div class="emusd num"><small>Em dólar</small><b>${fUSD.format(c.investido / D.cotacoes.usdbrl)}</b><span>dólar a ${fCam.format(D.cotacoes.usdbrl)}${D.cotacoes.usdAuto ? ' · agora' : ''}</span></div>` : ''}
       <div class="sub"><span class="mut">Patrimônio total <b class="num">${R(c.total)}</b></span></div>
     </section>
-    <section class="card"><h2>Evolução <span>até hoje</span>${btUSD(podeU)}</h2><div class="fig baixa" id="gEvo"></div><div class="l2" style="justify-content:flex-start;gap:8px;margin-top:8px"><button class="mini" id="btAnos" type="button">Fechamento por ano</button><button class="mini" id="btApo" type="button">Aportes</button></div></section>
+    <section class="card"><h2>Evolução <span>até hoje</span>${btUSD(podeU)}</h2><div class="fig baixa" id="gEvo"></div><div class="l2" style="justify-content:flex-start;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="mini" id="btMes" type="button">Mês a mês</button><button class="mini" id="btAnos" type="button">Fechamento por ano</button><button class="mini" id="btApo" type="button">Aportes</button></div></section>
     <div class="duo">
       ${ytd ? `<div class="destaque t-${sinal(ytd.g)}"><div class="rot">Resultado em ${ytd.ano}</div><div class="v num ${sinal(ytd.g)}">${RG(ytd.g)}</div><div class="s num ${sinal(ytd.g)}">${Ps(ytd.p)} no ano</div></div>` : `<div class="destaque t-${sinal(c.varAtivos)}"><div class="rot">Valorização</div><div class="v num ${sinal(c.varAtivos)}">${RG(c.varAtivos)}</div><div class="s num ${sinal(rent)}">${Ps(rent)} sobre custo</div></div>`}
       <div class="destaque"><div class="rot">Proventos médios</div><div class="v num">${RG(med)}</div><div class="s num ${sinal(med - medAnt)}">${medAnt ? Ps(med / medAnt - 1) + ' em 1 ano' : '—'}</div></div>
@@ -364,7 +365,7 @@ V.inicio = () => {
   contaAnim(tela.querySelector('.total'));
   requestAnimationFrame(() => tela.querySelectorAll('.trilho i').forEach(i => (i.style.width = i.dataset.w + '%')));
   { let se = serieEvo(c); if (U) se = cvUSD(se); if (se.length > 1) linha(tela.querySelector('#gEvo'), se, wr(resEvo)); else tela.querySelector('#gEvo').closest('section').remove(); }
-  tela.querySelector('#btAnos')?.addEventListener('click', abrirAnos); tela.querySelector('#btApo')?.addEventListener('click', abrirAportes);
+  tela.querySelector('#btMes')?.addEventListener('click', abrirMeses); tela.querySelector('#btAnos')?.addEventListener('click', abrirAnos); tela.querySelector('#btApo')?.addEventListener('click', abrirAportes);
   if (modoRenda === 'media') { barras(tela.querySelector('#gRenda'), serieMedia12(rC, ult).map(x => ({ ...x, rot: x.mes.endsWith('-01') ? x.rot : '', forca: true })), ['valor'], wr(resMedia)); tela.querySelector('#gRenda').parentNode.querySelector('.leg')?.remove(); }
   else barras(tela.querySelector('#gRenda'), ult12, ['acoes', 'fiis', 'eua'], wr(resRenda));
   tela.querySelectorAll('#modoR button').forEach(b => b.addEventListener('click', () => { modoRenda = b.dataset.m; try { LS.setItem('modoRenda', modoRenda); } catch (_) {} const y = scrollY; V.inicio(); scrollTo(0, y); }));
@@ -564,6 +565,12 @@ V.proventos = () => {
   tela.querySelectorAll('li[data-id]').forEach(li => li.addEventListener('click', () => (location.hash = 'ativo-' + li.dataset.id)));
 };
 
+function abrirMeses() {
+  const ev = evolucao(), sg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + N(Math.abs(v));
+  const L = ev.map((x, i) => { const a = ev[i - 1]; return a ? { ...x, t: x.valor - a.valor, g: x.valor - a.valor - x.aporte, b: a.valor } : null; }).filter(Boolean).reverse();
+  dlg.innerHTML = `<div class="form"><h3>Mês a mês</h3><div class="colh"><span>Variação total</span><span>Sem o aporte</span></div><ul class="lista">${L.map(o => `<li class="fixo"><span class="n">${mBR(o.mes)}${o.aporte ? ` <small class="mut num" style="font-weight:500">${o.aporte < 0 ? 'resgate ' : 'aporte '}${N(Math.abs(o.aporte))}</small>` : ''}</span><span class="v num">${R(o.valor)}</span><span class="d num"><span class="${sinal(o.t)}">${sg(o.t)} · ${Ps(o.b > 0 ? o.t / o.b : 0)}</span></span><span class="p num ${sinal(o.g)}">${sg(o.g)} · ${Ps(o.b > 0 ? o.g / o.b : 0)}</span></li>`).join('')}</ul><div class="acoes" style="grid-template-columns:1fr"><button type="button" class="no" id="cx">Fechar</button></div></div>`;
+  dlg.querySelector('#cx').onclick = fechar; if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0;
+}
 function abrirAnos() {
   const ev = evolucao(); const anos = new Map();
   ev.forEach((x, i) => { const a = x.mes.slice(0, 4); const ant = ev[i - 1]; const o = anos.get(a) || { ano: a, aporte: 0, ganho: 0, ini: ant ? ant.valor : x.valor - x.aporte, fim: 0 }; o.aporte += x.aporte; o.ganho += ant ? x.valor - ant.valor - x.aporte : 0; o.fim = x.valor; anos.set(a, o); });
