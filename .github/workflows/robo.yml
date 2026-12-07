@@ -1,11 +1,14 @@
 name: Robô de mercado
 on:
   schedule:
-    - cron: '15 13-21 * * 1-5'   # de hora em hora no pregão (horário de Brasília = UTC-3)
+    - cron: '3,18,33,48 13-21 * * 1-5'   # a cada 15 minutos no pregão (horário de Brasília = UTC-3)
     - cron: '30 22 * * 1-5'      # fechamento
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: robo
+  cancel-in-progress: false
 jobs:
   atualiza:
     runs-on: ubuntu-latest
