@@ -362,6 +362,43 @@ function rosca(el, itens) {
 // ---------- telas ----------
 const V = {};
 let modoRenda = 'mes'; try { modoRenda = LS.getItem('modoRenda') === 'media' ? 'media' : 'mes'; } catch (_) {}
+const AL = [['rf', 'rendaFixa'], ['acoes', 'acoes'], ['fiis', 'fiis'], ['exterior', 'exterior'], ['caixa', 'caixa']];
+function cardAloc(c) { const alvo = D.alocacaoAlvo, base = c.investido || 1, al = AL; return `<section class="card">
+      <h2>Alocação <button class="mini" id="edAl">Editar faixas</button></h2>
+      <div class="aloc">${(() => { const esc0 = Math.min(1, 1.12 * Math.max(...al.map(([k, a]) => Math.max(alvo[a][2], (c.cats[k]?.valor || 0) / base)))) || 1; const pc = x => Math.min(100, x / esc0 * 100);
+        return al.map(([k, a]) => { const v = c.cats[k]?.valor || 0, f = v / base, [mi, id, ma] = alvo[a]; const st = f < mi - 1e-9 ? 'baixo' : f > ma + 1e-9 ? 'alto' : 'ok';
+        return `<div><div class="l"><span>${CAT[k].emoji} ${CAT[k].nome}</span><span class="num"><span class="mut">hoje</span> <b class="${st}">${P(f)}</b></span></div><div class="trilho"><i class="${st}" data-w="${pc(f)}"></i><s style="left:${pc(mi)}%"></s><s style="left:${pc(ma)}%"></s><u style="left:${pc(id)}%"></u></div><div class="alv num"><span><s></s>mínimo ${P0(mi)}</span><span><u></u>ideal ${P0(id)}</span><span><s></s>máximo ${P0(ma)}</span></div></div>`; }).join(''); })()}</div>
+      <div class="leg"><span><i class="ok"></i>Na faixa</span><span><i class="baixo"></i>Abaixo</span><span><i class="alto"></i>Acima</span></div>
+    </section>`; }
+function editarFaixas() { const al = AL;
+    const A = D.alocacaoAlvo, pc = v => String(Math.round(v * 1000) / 10).replace('.', ',');
+    dlg.innerHTML = `<form class="form" id="fA" method="dialog"><h3>Faixas de alocação</h3>
+      <div class="g4 rot"><span></span><span>Mínimo %</span><span>Ideal %</span><span>Máximo %</span></div>
+      ${al.map(([k, a]) => `<div class="g4"><span>${CAT[k].emoji} ${CAT[k].nome}</span>${[0, 1, 2].map(i => `<input name="${a}${i}" inputmode="decimal" value="${pc(A[a][i])}" aria-label="${CAT[k].nome} ${['mínimo', 'ideal', 'máximo'][i]}">`).join('')}</div>`).join('')}
+      <div class="erro" id="msg"></div><div class="acoes"><button type="button" class="no" id="cx">Cancelar</button><button class="ok">Salvar</button></div></form>`;
+    dlg.querySelector('#cx').onclick = fechar;
+    dlg.querySelector('#fA').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target), o = {}; for (const [, a] of al) { o[a] = [0, 1, 2].map(i => parseFloat(String(f.get(a + i)).replace(',', '.')) / 100); if (!(o[a][0] >= 0 && o[a][1] >= o[a][0] && o[a][2] >= o[a][1] && o[a][2] <= 1)) { dlg.querySelector('#msg').textContent = 'Use mínimo, ideal e máximo em ordem crescente'; return; } }
+      const ant = D.alocacaoAlvo; const grava = x => { D.alocacaoAlvo = x; try { LS.setItem('alvo', JSON.stringify(x)); } catch (_) {} };
+      grava({ ...ant, ...o }); fechar(); mostrar(); toast('Salvo', () => { grava(ant); mostrar(); }); };
+    dlg.showModal();
+}
+// Início: o que acontece hoje (pagamentos, data-com, maiores variações) e, em dia parado, o próximo provento
+function provFuturos() { const o = D.proventos.filter(p => filtro(p.conta) && p.dataPgto >= HOJE).map(p => ({ ...p }));
+  for (const e of D.mercado?.agenda || []) { if (D.ativos[e.t]?.classe !== 'fii' || !(e.pag >= HOJE) || !(e.valor > 0) || !e.com) continue; for (const p of posicoes(e.com)) if (p.ticker === e.t && p.qtd > 0 && filtro(p.conta) && !o.some(x => x.ticker === e.t && x.conta === p.conta && x.dataPgto === e.pag)) o.push({ ticker: e.t, dataPgto: e.pag, dataCom: e.com, conta: p.conta, tipo: 'rendimento', liquido: p.qtd * e.valor, qtdBase: p.qtd, valorUnit: e.valor }); }
+  return o.sort((a, b) => (a.dataPgto < b.dataPgto ? -1 : 1)); }
+function cardHoje(c) {
+  const em = t => (D.ativos[t]?.classe === 'fii' ? '🏢' : D.ativos[t]?.classe === 'exterior' ? '🌎' : '📈'), TP = { dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' };
+  const fut = provFuturos(), pg = fut.filter(p => p.dataPgto === HOJE), tot = pg.reduce((t, p) => t + p.liquido, 0); let h = '';
+  if (pg.length) h += `<details class="hj"><summary><span class="n">💰 Proventos de hoje</span><span class="v num">${R(tot)}</span><span class="d">${pg.length} ${pg.length === 1 ? 'pagamento' : 'pagamentos'}</span><span class="p mut">ver ativos <i>▾</i></span></summary><ul class="lista">${pg.map(p => `<li data-id="${esc(p.ticker)}"><span class="n">${em(p.ticker)} ${esc(p.ticker)}</span><span class="v num">${vProv(p)}</span><span class="d">${TP[p.tipo] || p.tipo} · ${CONTAS[p.conta]}</span></li>`).join('')}</ul></details>`;
+  const cs = new Map(); for (const e of D.mercado?.agenda || []) { if (e.com !== HOJE || !D.ativos[e.t] || !(e.valor > 0)) continue; const q = posicoes(HOJE).filter(p => p.ticker === e.t && filtro(p.conta)).reduce((t, p) => t + p.qtd, 0); if (q > 0) cs.set(e.t + e.tipo + e.pag, { e, q }); }
+  const cv = [...cs.values()], vE = ({ e, q }) => q * e.valor * (e.usd ? fxMes(MES_ATUAL) * 0.7 : e.tipo === 'JRS CAP PROPRIO' ? 0.85 : 1);
+  let li = cv.map(({ e, q }) => { const ext = !!e.usd, v = q * e.valor * (ext ? 0.7 : e.tipo === 'JRS CAP PROPRIO' ? 0.85 : 1); return `<li data-id="${esc(e.t)}"><span class="n">📅 ${esc(e.t)} · data-com</span><span class="v num">${ext ? fUSD.format(v) : R(v)}</span><span class="d">último dia com direito${e.pag ? ' · paga ' + dBR(e.pag).slice(0, 5) : ''}</span><span class="p mut">previsto</span></li>`; }).join('');
+  if (cv.length > 2) { h += `<details class="hj"><summary><span class="n">📅 Data-com hoje</span><span class="v num">${R(cv.reduce((t, x) => t + vE(x), 0))}</span><span class="d">${cv.length} ativos · último dia com direito</span><span class="p mut">ver ativos <i>▾</i></span></summary><ul class="lista">${li}</ul></details>`; li = ''; }
+  const vs = c.itens.filter(i => i.qtd != null && isFinite(D.cotacoes.var?.[i.id])).map(i => [i.id, D.cotacoes.var[i.id]]).sort((a, b) => b[1] - a[1]);
+  if (vs.length > 1) { const [a, b] = [vs[0], vs[vs.length - 1]]; if (a[1] > 0) li += `<li data-id="${esc(a[0])}"><span class="n">${em(a[0])} ${esc(a[0])}</span><span class="v num pos">${Ps(a[1])}</span><span class="d">maior alta do dia</span></li>`; if (b[1] < 0) li += `<li data-id="${esc(b[0])}"><span class="n">${em(b[0])} ${esc(b[0])}</span><span class="v num neg">${Ps(b[1])}</span><span class="d">maior baixa do dia</span></li>`; }
+  if (!pg.length) { const px = fut.find(p => p.dataPgto > HOJE); if (px) { const mesmos = fut.filter(p => p.dataPgto === px.dataPgto), t = mesmos.reduce((s, p) => s + p.liquido, 0); li += `<li class="fixo"><span class="n">⏳ Próximo provento</span><span class="v num">${R(t)}</span><span class="d">${dBR(px.dataPgto).slice(0, 5)} · ${mesmos.length === 1 ? esc(px.ticker) : mesmos.length + ' ativos'}</span></li>`; } }
+  return h || li ? `<section class="card" id="cHoje"><h2>Hoje <span>${dBR(HOJE).slice(0, 5)}</span></h2>${h}${li ? `<ul class="lista">${li}</ul>` : ''}</section>` : '';
+}
 V.inicio = () => {
   const c = carteira(); const r = rendaMensal(); const ult = addMes(MES_ATUAL, -1);
   const med = media12(r, ult); const medAnt = media12(r, addMes(ult, -12));
@@ -372,8 +409,6 @@ V.inicio = () => {
     const ap = aportesTab().filter(dep).reduce((t, x) => t + x.v, 0), g = c.investido - ini.valor - ap - ev.filter(dep).reduce((t, x) => t + (x.aj || 0), 0), b = ini.valor + ap / 2; return { g, p: b > 0 ? g / b : 0, ap, rot: ini.mes === ult ? 'Resultado em ' + mBR(MES_ATUAL).slice(0, 3) : 'Resultado após ' + mBR(ini.mes) }; })();
   const dia = (() => { let d = 0, n = 0; for (const i of c.itens) { const v = D.cotacoes.var?.[i.id]; if (i.qtd == null || v == null || !isFinite(v)) continue; d += i.valor - i.valor / (1 + v); n++; } return n ? { d, p: c.investido - d > 0 ? d / (c.investido - d) : 0 } : null; })();
   const pm = r.find(x => x.mes === MES_ATUAL) || { total: 0, receber: 0 }, evoAb = localStorage.getItem('evoAb') === '1';
-  const alvo = D.alocacaoAlvo; const base = c.investido || 1;
-  const al = [['rf', 'rendaFixa'], ['acoes', 'acoes'], ['fiis', 'fiis'], ['exterior', 'exterior'], ['caixa', 'caixa']];
   const podeU = conta === 'avenue', U = podeU && emUSD, rC = U ? cvUSD(r) : r, wr = f => (U ? comUSD(f) : f);
   const ult12 = rC.filter(x => x.mes > addMes(ult, -12) && x.mes <= MES_ATUAL).map(x => ({ ...x, rot: mBR(x.mes).slice(0, 3) }));
   tela.innerHTML = `
@@ -398,13 +433,7 @@ V.inicio = () => {
     </div>
     
   </div><div>
-    ${conta !== 'tudo' ? '' : `<section class="card">
-      <h2>Alocação <button class="mini" id="edAl">Editar faixas</button></h2>
-      <div class="aloc">${(() => { const esc0 = Math.min(1, 1.12 * Math.max(...al.map(([k, a]) => Math.max(alvo[a][2], (c.cats[k]?.valor || 0) / base)))) || 1; const pc = x => Math.min(100, x / esc0 * 100);
-        return al.map(([k, a]) => { const v = c.cats[k]?.valor || 0, f = v / base, [mi, id, ma] = alvo[a]; const st = f < mi - 1e-9 ? 'baixo' : f > ma + 1e-9 ? 'alto' : 'ok';
-        return `<div><div class="l"><span>${CAT[k].emoji} ${CAT[k].nome}</span><span class="num"><span class="mut">hoje</span> <b class="${st}">${P(f)}</b></span></div><div class="trilho"><i class="${st}" data-w="${pc(f)}"></i><s style="left:${pc(mi)}%"></s><s style="left:${pc(ma)}%"></s><u style="left:${pc(id)}%"></u></div><div class="alv num"><span><s></s>mínimo ${P0(mi)}</span><span><u></u>ideal ${P0(id)}</span><span><s></s>máximo ${P0(ma)}</span></div></div>`; }).join(''); })()}</div>
-      <div class="leg"><span><i class="ok"></i>Na faixa</span><span><i class="baixo"></i>Abaixo</span><span><i class="alto"></i>Acima</span></div>
-    </section>`}
+    ${cardHoje(c)}
     <section class="card">
       <h2>Por categoria</h2>
       ${(() => { const li = k => { const x = c.cats[k]; const sec = ['caixa', 'poupanca', 'emprestimos'].includes(k); const v = sec ? null : x.valor / x.custo - 1;
@@ -419,19 +448,8 @@ V.inicio = () => {
   tela.querySelector('#btAnos')?.addEventListener('click', abrirAnos);
   tela.querySelector('#evoBt').addEventListener('click', e => { const ab = tela.querySelector('#dobraEvo').classList.toggle('aberta'); e.currentTarget.setAttribute('aria-expanded', ab); try { localStorage.setItem('evoAb', ab ? '1' : '0'); } catch (_) {} });
   tela.querySelectorAll('.destaque[data-ab]').forEach(d => d.addEventListener('click', () => { const k = d.dataset.ab; if (k === 'anos') abrirAnos(); else if (k === 'prov') location.hash = 'proventos'; else { catProv = 'tudo'; abrirDetProv(MES_ATUAL, mBR(MES_ATUAL)); } }));
-  tela.querySelector('#edAl')?.addEventListener('click', () => {
-    const A = D.alocacaoAlvo, pc = v => String(Math.round(v * 1000) / 10).replace('.', ',');
-    dlg.innerHTML = `<form class="form" id="fA" method="dialog"><h3>Faixas de alocação</h3>
-      <div class="g4 rot"><span></span><span>Mínimo %</span><span>Ideal %</span><span>Máximo %</span></div>
-      ${al.map(([k, a]) => `<div class="g4"><span>${CAT[k].emoji} ${CAT[k].nome}</span>${[0, 1, 2].map(i => `<input name="${a}${i}" inputmode="decimal" value="${pc(A[a][i])}" aria-label="${CAT[k].nome} ${['mínimo', 'ideal', 'máximo'][i]}">`).join('')}</div>`).join('')}
-      <div class="erro" id="msg"></div><div class="acoes"><button type="button" class="no" id="cx">Cancelar</button><button class="ok">Salvar</button></div></form>`;
-    dlg.querySelector('#cx').onclick = fechar;
-    dlg.querySelector('#fA').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target), o = {}; for (const [, a] of al) { o[a] = [0, 1, 2].map(i => parseFloat(String(f.get(a + i)).replace(',', '.')) / 100); if (!(o[a][0] >= 0 && o[a][1] >= o[a][0] && o[a][2] >= o[a][1] && o[a][2] <= 1)) { dlg.querySelector('#msg').textContent = 'Use mínimo, ideal e máximo em ordem crescente'; return; } }
-      const ant = D.alocacaoAlvo; const grava = x => { D.alocacaoAlvo = x; try { LS.setItem('alvo', JSON.stringify(x)); } catch (_) {} };
-      grava({ ...ant, ...o }); fechar(); mostrar(); toast('Salvo', () => { grava(ant); mostrar(); }); };
-    dlg.showModal();
-  });
   tela.querySelectorAll('li[data-g]').forEach(li => li.addEventListener('click', () => { catSel = li.dataset.g; location.hash = 'carteira'; }));
+  tela.querySelectorAll('#cHoje li[data-id]').forEach(li => li.addEventListener('click', () => (location.hash = 'ativo-' + li.dataset.id)));
 };
 
 let catSel = 'geral';
@@ -449,7 +467,7 @@ V.carteira = () => {
       const g = new Map(); for (const i of its) { const tes = i.rf && /^Tesouro/.test(i.nome); const nome = tes ? (i.rf.indexador === 'SELIC' ? 'Tesouro Selic ' : i.rf.indexador === 'IPCA' ? 'Tesouro IPCA ' : 'Tesouro Pré ') + (i.rf.vencimento || '').slice(0, 4) : i.rf && i.nome === 'CDB' ? `CDB ${(i.rf.vencimento || '').slice(0, 4)}` : i.nome; g.set(nome, (g.get(nome) || 0) + i.valor); }
       return [...g].map(([nome, valor]) => ({ nome, valor })); }
     const m = new Map(); for (const i of its) { const s = (i.rf ? (i.rf.indexador === 'SELIC' ? 'Selic' : i.rf.indexador === 'PRE' ? 'Prefixado' : i.rf.indexador + ' +') : i.desc) || 'Sem segmento'; m.set(s, (m.get(s) || 0) + i.valor); } return [...m].map(([nome, valor]) => ({ nome, valor })); })();
-  const comp = `<section class="card"><h2>Composição</h2>${temSeg ? `<div class="abas" id="modoC"><button data-m="ativos" class="${modoComp === 'ativos' ? 'on' : ''}">${catSel === 'rf' ? 'Títulos' : 'Ativos'}</button><button data-m="seg" class="${modoComp === 'seg' ? 'on' : ''}">${catSel === 'rf' ? 'Indexador' : 'Segmento'}</button></div>` : ''}<div class="rosca" id="gComp-${catSel}-${modoComp}"></div></section>${['acoes', 'fiis', 'exterior'].includes(catSel) ? `<section class="card" id="cPosC"><h2>Posições <span>a preço de hoje</span></h2><div class="fig alta" id="gPosC-${catSel}-${conta}"></div><div class="leg legp" id="legP"></div></section>` : ''}${catSel === 'fiis' ? cardEsperados(fiisEsperados()) : ''}`;
+  const comp = `<section class="card"><h2>Composição</h2>${temSeg ? `<div class="abas" id="modoC"><button data-m="ativos" class="${modoComp === 'ativos' ? 'on' : ''}">${catSel === 'rf' ? 'Títulos' : 'Ativos'}</button><button data-m="seg" class="${modoComp === 'seg' ? 'on' : ''}">${catSel === 'rf' ? 'Indexador' : 'Segmento'}</button></div>` : ''}<div class="rosca" id="gComp-${catSel}-${modoComp}"></div></section>${catSel === 'geral' && conta === 'tudo' ? cardAloc(c) : ''}${['acoes', 'fiis', 'exterior'].includes(catSel) ? `<section class="card" id="cPosC"><h2>Posições <span>a preço de hoje</span></h2><div class="fig alta" id="gPosC-${catSel}-${conta}"></div><div class="leg legp" id="legP"></div></section>` : ''}${catSel === 'fiis' ? cardEsperados(fiisEsperados()) : ''}`;
   tela.innerHTML = `<div class="chips" id="chips"><button data-g="geral" class="${catSel === 'geral' ? 'on' : ''}"><small>Resumo</small><b>Geral</b></button>${gs.map(g => `<button data-g="${g.id}" class="${g.id === catSel ? 'on' : ''}"><small>${g.e} ${g.nome}</small><b class="num">${curto(g.valor)}</b></button>`).join('')}</div>` + `<div class="colunas"><div>${comp}</div><div>` +
   mostra.filter(k => c.cats[k]).map(k => { const x = c.cats[k];
     const geral = catSel === 'geral', fechado = geral && !abertas.has(k);
@@ -463,6 +481,8 @@ V.carteira = () => {
       if (cot) return `<li class="hb" data-id="${esc(it.id)}"><span class="n">${esc(it.nome)}${multi ? `<small>${multi.slice(3)}</small>` : ''}</span><span class="p num mut">PM ${k === 'exterior' ? fUSD.format(it.qtd ? it.custoUSD / it.qtd : 0) : R(it.custo / it.qtd)} · <b class="${sinal(v)}">${Ps(v)}</b></span><span class="painel num"><span><small>${k === 'fiis' ? 'Cotas' : 'Quantidade'}</small><b>${fQ.format(it.qtd)}</b></span><span><small>Cotação</small><b>${cot}</b>${varHB(it.id, k === 'exterior')}</span><span><small>Valor hoje</small><b>${R(it.valor)}</b>${k === 'exterior' ? `<i>${fUSD.format(it.valorUSD)}</i>` : ''}</span></span></li>`;
       return `<li data-id="${esc(it.id)}"><span class="n">${esc(it.nome)}</span><span class="v num">${R(it.valor)}</span><span class="d">${esc(det)}${multi}</span><span class="p num ${v == null ? 'mut' : sinal(v)}">${v == null ? '' : Ps(v)}</span>${cot ? `<span class="cq num"><small>Cotação</small><b>${cot}</b>${varHB(it.id, k === 'exterior')}</span>` : ''}</li>`; }).join('')}</ul></section>`; }).join('') + `<p class="nota">Cotações de ${DCOT()}${D.cotacoes.aoVivo ? '' : ' · planilha'}</p></div></div>`;
   rosca(tela.querySelector('.rosca'), compItens);
+  tela.querySelector('#edAl')?.addEventListener('click', editarFaixas);
+  requestAnimationFrame(() => tela.querySelectorAll('.aloc .trilho i').forEach(i => (i.style.width = i.dataset.w + '%')));
   const gpc = tela.querySelector('#cPosC .fig'); if (gpc) { const its = grupoSel.ks.flatMap(k => c.cats[k].itens).filter(i => i.qtd > 0), pr = new Map(its.map(i => [i.id, i.valor / i.qtd])), sp = seriePos(its.map(i => i.id));
     const PL = ['#2f7de1', '#00b89c', '#b146c2', '#e0a100', '#e5484d', '#7cb518', '#9a6b3f', '#3bb0c9', '#f2777a', '#8f5bd6', '#1f3d5c', '#f08c3a', '#c2c94e', '#6fd0b5'], top = its.slice().sort((a, b) => b.valor - a.valor).slice(0, PL.length).map(i => i.id), ser = its.length > PL.length ? [...top, 'Demais'] : top, cores = Object.fromEntries(ser.map((t, j) => [t, t === 'Demais' ? '#9aa59d' : PL[j]]));
     const sd = sp.meses.map((m, j) => { const d = { mes: m, rot: m.slice(0, 4), total: 0, Demais: 0 }; for (const t of top) d[t] = 0; for (const [t, o] of sp.por) { const v = o[j] * (pr.get(t) || 0); d.total += v; if (t in d && t !== 'Demais') d[t] = v; else d.Demais += v; } return d; });

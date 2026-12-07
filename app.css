@@ -498,3 +498,11 @@ details.rec[open]>summary{margin-bottom:10px}
 .destaque .s3{font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 .destaque[data-ab]{cursor:pointer}
 @media(prefers-reduced-motion:reduce){.dobraEvo,.evoBt i{transition:none}}
+
+/* início: seção Hoje */
+details.hj>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:1fr auto;gap:1px 10px;padding:9px 0;border-bottom:1px solid var(--linha)}
+details.hj>summary::-webkit-details-marker{display:none}
+details.hj>summary .n{font-weight:600}details.hj>summary .v{font-weight:700;text-align:right}
+details.hj>summary .d,details.hj>summary .p{font-size:12.5px;color:var(--mut)}details.hj>summary .p{text-align:right}
+details.hj>summary i{font-style:normal;display:inline-block;transition:transform .2s}details.hj[open]>summary i{transform:rotate(180deg)}
+details.hj>.lista{padding-left:10px}
