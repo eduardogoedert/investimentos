@@ -1767,7 +1767,7 @@ function autoRF(M) {
 async function mercado() {
   try { const r = await fetch('mercado.json', { cache: 'no-store' }); if (!r.ok) return; const M = await r.json(); if (!M.acoes) return;
     const C = D.cotacoes; C.var = {}; D.mercado = M;
-    for (const k of ['acoes', 'fiis']) for (const t in M[k]) { if (!(t in D.ativos) && !(t in D.indicadores)) continue; const p = M[k][t].preco; if (!(p > 0)) continue; C.brl[t] = p; const a = M.anterior?.precos?.[t]; if (a > 0) C.var[t] = p / a - 1; }
+    for (const k of ['acoes', 'fiis']) for (const t in M[k]) { if (!(t in D.ativos) && !(t in D.indicadores)) continue; const p = M[k][t].preco; if (!(p > 0)) continue; C.brl[t] = p; const a = M.anterior?.precos?.[t]; if (M[k][t].var != null) C.var[t] = M[k][t].var; else if (!M.b3Em && a > 0) C.var[t] = p / a - 1; }
     for (const t in M.exterior) { if (!(t in C.usd)) continue; const x = M.exterior[t]; if (x.preco > 0) { C.usd[t] = x.preco; if (x.anterior > 0) C.var[t] = x.preco / x.anterior - 1; } }
     if (M.usdbrl > 1) { C.usdbrl = M.usdbrl; C.usdAuto = true; }
     try { autoProventos(M); } catch (_) {}

@@ -29,6 +29,16 @@ await tenta('fiis', async () => {
   for (const l of linhas) { const c = num(l[i('Cotação')]); if (!c) continue; saida.fiis[l[0]] = { preco: c, segmento: l[i('Segmento')], dy: pct(l[i('Dividend Yield')]), pvp: num(l[i('P/VP')]), ffoYield: pct(l[i('FFO Yield')]), liquidez: num(l[i('Liquidez')]), vacancia: pct(l[i('Vacância')]) }; }
   return 'ok ' + Object.keys(saida.fiis).length;
 });
+// Cotação do pregão (B3, atraso de 15 min): o Fundamentus só traz o fechamento do dia anterior. Lista geral dos papéis mais negociados, não de uma carteira.
+await tenta('b3', async () => {
+  const alvos = [...Object.entries(saida.acoes).filter(([, a]) => a.liq2m >= 5e5).map(([t]) => ['acoes', t]), ...Object.entries(saida.fiis).filter(([, f]) => f.liquidez >= 1e5).map(([t]) => ['fiis', t])];
+  let ok = 0, falhas = 0, hora = '', i = 0;
+  const um = async () => { while (i < alvos.length) { const [k, t] = alvos[i++]; try { const j = JSON.parse(await texto('https://cotacao.b3.com.br/mds/api/v1/instrumentQuotation/' + t)); const q = j.Trad?.[0]?.scty?.SctyQtn; if (q?.curPrc > 0) { saida[k][t].preco = q.curPrc; saida[k][t].var = q.prcFlcn != null ? q.prcFlcn / 100 : null; ok++; if (j.Msg?.dtTm > hora) hora = j.Msg.dtTm; } } catch (_) { falhas++; } } };
+  await Promise.all(Array.from({ length: 8 }, um));
+  if (ok) saida.b3Em = hora;
+  if (!ok) throw new Error('nenhuma cotação de ' + alvos.length);
+  return `ok ${ok} de ${alvos.length}, ${falhas} falhas, ${hora}`;
+});
 // Exterior: lista genérica de ETFs e ações populares (não reflete a carteira de ninguém)
 const EXT = ['VT', 'VTI', 'VOO', 'SPY', 'QQQ', 'VXUS', 'VEA', 'VWO', 'VLUE', 'VNQ', 'SCHD', 'BND', 'IVV', 'O', 'MSFT', 'AAPL', 'GOOGL', 'AMZN', 'NVDA', 'META', 'AMAT', 'BRK-B', 'JNJ', 'KO', 'JPM', 'V', 'TSLA', 'AVGO', 'COST', 'PG'];
 // cada ativo tenta duas fontes públicas, em ordem
@@ -297,15 +307,5 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
     return `ok ${Object.keys(res).length} códigos de ${melhor.size} empresas, ${nPx} com próxima data estimada; ${am.join(' / ')}`;
   }); }
 }
-/*DIAG*/ { const dg = {}; const t1 = async (n, f) => { try { dg[n] = String(await f()).slice(0, 420); } catch (e) { dg[n] = 'ERRO ' + String(e.message).slice(0, 120); } };
-  await t1('b3q', async () => await texto('https://cotacao.b3.com.br/mds/api/v1/instrumentQuotation/PETR4'));
-  await t1('b3fii', async () => await texto('https://cotacao.b3.com.br/mds/api/v1/instrumentQuotation/KNRI11'));
-  await t1('fundDet', async () => { const h = await texto('https://www.fundamentus.com.br/detalhes.php?papel=PETR4', 'iso-8859-1'); const x = h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '); const i = x.indexOf('Cotação'); const j = x.indexOf('Dia '); return x.slice(i, i + 160) + ' || ' + x.slice(j, j + 60); });
-  await t1('tv', async () => { const r = await fetch('https://scanner.tradingview.com/brazil/scan', { method: 'POST', headers: { ...UA, 'content-type': 'application/json' }, body: JSON.stringify({ columns: ['name', 'close', 'change', 'update_mode', 'type'], range: [0, 3000] }), signal: AbortSignal.timeout(30000) }); const j = await r.json(); const pick = n => j.data.find(x => x.d[0] === n)?.d; return r.status + ' total ' + j.totalCount + ' ' + JSON.stringify([pick('PETR4'), pick('VALE3'), pick('KNRI11'), pick('BOVA11')]); });
-  await t1('mfin', async () => { const j = JSON.parse(await texto('https://mfinance.com.br/api/v1/stocks')); const a = j.stocks || j; return a.length + ' ' + JSON.stringify(a.find(x => x.symbol === 'PETR4')); });
-  await t1('mfinFii', async () => { const j = JSON.parse(await texto('https://mfinance.com.br/api/v1/fiis')); const a = j.fiis || j; return a.length + ' ' + JSON.stringify(a.find(x => x.symbol === 'KNRI11')); });
-  await t1('brapi', async () => await texto('https://brapi.dev/api/quote/PETR4'));
-  await t1('yahoo', async () => await texto('https://query1.finance.yahoo.com/v8/finance/chart/PETR4.SA?range=1d&interval=1d'));
-  status.diag = dg; } /*FIMDIAG*/
 writeFileSync('mercado.json', JSON.stringify(saida));
 console.log(JSON.stringify(status, null, 1));
