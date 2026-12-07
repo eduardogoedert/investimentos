@@ -387,24 +387,27 @@ function provFuturos() { const o = D.proventos.filter(p => filtro(p.conta) && p.
   for (const e of D.mercado?.agenda || []) { if (D.ativos[e.t]?.classe !== 'fii' || !(e.pag >= HOJE) || !(e.valor > 0) || !e.com) continue; for (const p of posicoes(e.com)) if (p.ticker === e.t && p.qtd > 0 && filtro(p.conta) && !o.some(x => x.ticker === e.t && x.conta === p.conta && x.dataPgto === e.pag)) o.push({ ticker: e.t, dataPgto: e.pag, dataCom: e.com, conta: p.conta, tipo: 'rendimento', liquido: p.qtd * e.valor, qtdBase: p.qtd, valorUnit: e.valor }); }
   return o.sort((a, b) => (a.dataPgto < b.dataPgto ? -1 : 1)); }
 function cardHoje(c) {
-  const em = t => (D.ativos[t]?.classe === 'fii' ? '🏢' : D.ativos[t]?.classe === 'exterior' ? '🌎' : '📈'), TP = { dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' };
-  // bloco padrão: cabeçalho de duas colunas, três linhas à vista e o resto atrás de "ver todos"
-  const bloco = (esq, dir, ls) => !ls.length ? '' : `<div class="colh"><span>${esq}</span><span>${dir}</span></div><ul class="lista">${ls.slice(0, 3).join('')}</ul>${ls.length > 3 ? `<details class="hj mais"><summary><span class="d">Ver todos (${ls.length})</span><span class="p mut"><i>▾</i></span></summary><ul class="lista">${ls.slice(3).join('')}</ul></details>` : ''}`;
-  const liP = p => `<li data-id="${esc(p.ticker)}"><span class="n">${em(p.ticker)} ${esc(p.ticker)}</span><span class="v num">${vProv(p)}</span><span class="d">${TP[p.tipo] || p.tipo} · ${CONTAS[p.conta]}</span></li>`;
-  const fut = provFuturos(), pg = fut.filter(p => p.dataPgto === HOJE), px = fut.find(p => p.dataPgto > HOJE), gp = px ? fut.filter(p => p.dataPgto === px.dataPgto) : [], som = l => R(l.reduce((t, p) => t + p.liquido, 0));
-  const cs = new Map(); for (const e of D.mercado?.agenda || []) { if (e.com !== HOJE || !D.ativos[e.t] || !(e.valor > 0)) continue; const q = posicoes(HOJE).filter(p => p.ticker === e.t && filtro(p.conta)).reduce((t, p) => t + p.qtd, 0); if (q > 0) cs.set(e.t + e.tipo + e.pag, { e, q }); }
-  const cv = [...cs.values()], vE = ({ e, q }) => q * e.valor * (e.usd ? fxMes(MES_ATUAL) * 0.7 : e.tipo === 'JRS CAP PROPRIO' ? 0.85 : 1);
-  const prov = bloco('Pagos hoje', pg.length ? 'Total ' + som(pg) : '', pg.map(liP)) + bloco('Próximo pagamento · ' + (px ? dBR(px.dataPgto).slice(0, 5) : ''), 'Total ' + som(gp), gp.map(liP))
-    + bloco('Data-com hoje', 'Previsto', cv.map(x => `<li data-id="${esc(x.e.t)}"><span class="n">${em(x.e.t)} ${esc(x.e.t)}</span><span class="v num">${R(vE(x))}</span><span class="d">último dia com direito${x.e.pag ? ' · paga ' + dBR(x.e.pag).slice(0, 5) : ''}</span></li>`));
-  // resultados: últimos divulgados (CVM, chega na manhã seguinte à entrega) e próximos, com data estimada
+  const em = t => (D.ativos[t]?.classe === 'fii' ? '🏢' : D.ativos[t]?.classe === 'exterior' ? '🌎' : '📈');
+  // proventos: hoje ou, não havendo, o próximo dia com recebimento; a lista aberta junta as contas e traz ativo, valor e data
+  const fut = provFuturos(), pg = fut.filter(p => p.dataPgto === HOJE), px = fut.find(p => p.dataPgto > HOJE), alvo = pg.length ? pg : px ? fut.filter(p => p.dataPgto === px.dataPgto) : [];
+  const jun = new Map(); for (const p of fut) { const k = p.dataPgto + '|' + p.ticker, o = jun.get(k) || { t: p.ticker, d: p.dataPgto, v: 0, u: 0, ext: p.ext }; o.v += p.liquido; o.u += p.usdLiq || 0; jun.set(k, o); }
+  const lp = [...jun.values()].sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : b.v - a.v)).slice(0, 12);
+  const cP = alvo.length ? `<div class="destaque" data-ex="pv" role="button" aria-expanded="false"><div class="rot">${pg.length ? 'Proventos hoje' : 'Próximo provento'}</div><div class="v num">${RG(alvo.reduce((t, p) => t + p.liquido, 0))}</div><div class="s num">${pg.length ? '' : dBR(px.dataPgto).slice(0, 5) + ' · '}${new Set(alvo.map(p => p.ticker)).size === 1 ? esc(alvo[0].ticker) : new Set(alvo.map(p => p.ticker)).size + ' ativos'}</div><div class="s3">ver lista <i>▾</i></div></div>` : '';
+  const pP = alvo.length ? `<div class="dobraEvo" data-px="pv"><div><section class="card"><div class="colh"><span>Ativo</span><span>Valor · data</span></div><ul class="lista comp">${lp.map(o => `<li data-id="${esc(o.t)}"><span class="n">${em(o.t)} ${esc(o.t)}</span><span class="v num">${vProv({ ext: o.ext }, o.u, o.v)} <small class="mut">${o.d === HOJE ? 'hoje' : dBR(o.d).slice(0, 5)}</small></span></li>`).join('')}</ul></section></div></div>` : '';
+  // resultados: o último divulgado; aberto, os últimos (tocar abre o documento) e os próximos com data estimada
   const RS = D.mercado?.resultados || {}, dd = d => Math.round((new Date(HOJE) - new Date(d)) / 864e5), quando = d => { const n = dd(d); return n <= 0 ? 'hoje' : n === 1 ? 'ontem' : n < 7 ? `há ${n} dias` : dBR(d).slice(0, 5); };
-  const ac = c.itens.filter(i => i.cat === 'acoes' && RS[i.id]).map(i => ({ t: i.id, ...RS[i.id] }));
-  const ult = ac.filter(r => r.d).sort((a, b) => (a.d < b.d ? 1 : -1)), prx = ac.filter(r => r.pd >= HOJE).sort((a, b) => (a.pd < b.pd ? -1 : 1));
-  const tri = r => (m => (m ? 'trimestre até ' + mBR(`20${m[2]}-${String(m[1] * 3).padStart(2, '0')}`) : ''))(/^(\d)T(\d\d)$/.exec(r.pr || ''));
-  const res = bloco('Últimos', 'Divulgado', ult.map(r => `<li data-url="${esc(r.l || '')}"><span class="n">📊 ${esc(r.t)}${dd(r.d) <= 2 ? ' <span class="pil pos">novo</span>' : ''}</span><span class="v num">${quando(r.d)}</span><span class="d">${esc(r.a || 'Resultado')}</span><span class="p mut">abrir ↗</span></li>`))
-    + bloco('Próximos', 'Data estimada', prx.map(r => `<li data-id="${esc(r.t)}"><span class="n">📆 ${esc(r.t)}</span><span class="v num">~${dBR(r.pd).slice(0, 5)}</span><span class="d">${tri(r)}</span></li>`));
-  return `<div id="cHoje">${prov ? `<section class="card blocos"><h2>Proventos <span>dos meus ativos</span></h2>${prov}</section>` : ''}${res ? `<section class="card blocos"><h2>Resultados <span>das minhas ações</span></h2>${res}</section>` : ''}</div>`;
+  const ac = c.itens.filter(i => i.cat === 'acoes' && RS[i.id]).map(i => ({ t: i.id, ...RS[i.id] })), ult = ac.filter(r => r.d).sort((a, b) => (a.d < b.d ? 1 : -1)).slice(0, 8), prx = ac.filter(r => r.pd >= HOJE).sort((a, b) => (a.pd < b.pd ? -1 : 1)).slice(0, 8);
+  const cR = ult.length ? `<div class="destaque" data-ex="rs" role="button" aria-expanded="false"><div class="rot">Último resultado</div><div class="v">${esc(ult[0].t)}${dd(ult[0].d) <= 2 ? ' <span class="pil pos">novo</span>' : ''}</div><div class="s num">${quando(ult[0].d)}</div><div class="s3">ver lista <i>▾</i></div></div>` : '';
+  const pR = ult.length ? `<div class="dobraEvo" data-px="rs"><div><section class="card"><div class="colh"><span>Últimos</span><span>Divulgado</span></div><ul class="lista comp">${ult.map(r => `<li data-doc="${esc(r.l || '')}" data-t="${esc(r.t)}"><span class="n">📊 ${esc(r.t)} <small class="mut">abrir ↗</small></span><span class="v num">${quando(r.d)}</span></li>`).join('')}</ul>${prx.length ? `<div class="colh" style="margin-top:12px"><span>Próximos</span><span>Data prevista</span></div><ul class="lista comp">${prx.map(r => `<li data-id="${esc(r.t)}"><span class="n">📆 ${esc(r.t)}</span><span class="v num">~${dBR(r.pd).slice(0, 5)}</span></li>`).join('')}</ul>` : ''}</section></div></div>` : '';
+  return cP || cR ? `<div id="cHoje"><div class="duo">${cP}${cR}</div>${pP}${pR}</div>` : '';
 }
+// a CVM entrega o PDF com o tipo errado (text/html), e o celular o abre como texto: o app baixa o arquivo e o reapresenta como PDF
+async function abrirDoc(url, t) { if (!/^https?:\/\//.test(url)) return; url = url.replace(/^http:/, 'https:');
+  const movel = matchMedia('(pointer:coarse)').matches, w = movel ? null : window.open('', '_blank'); toast('Abrindo o resultado de ' + t + '…');
+  try { const r = await fetch(url); if (!r.ok) throw 0; const b = await r.arrayBuffer(); if (new TextDecoder('latin1').decode(b.slice(0, 5)) !== '%PDF-') throw 0;
+    const u = URL.createObjectURL(new Blob([b], { type: 'application/pdf' })); setTimeout(() => URL.revokeObjectURL(u), 120000);
+    if (w) w.location.href = u; else { const a = document.createElement('a'); a.href = u; a.download = `${t} resultado.pdf`; a.target = '_blank'; document.body.append(a); a.click(); a.remove(); }
+  } catch (_) { if (w) w.location.href = url; else window.open(url, '_blank', 'noopener'); } }
 V.inicio = () => {
   const c = carteira(); const r = rendaMensal(); const ult = addMes(MES_ATUAL, -1);
   const med = media12(r, ult); const medAnt = media12(r, addMes(ult, -12));
@@ -414,7 +417,10 @@ V.inicio = () => {
   const mesR = (() => { const ev = evolucao(), ini = ev.filter(x => x.mes < MES_ATUAL).pop(); if (!ini) return null; const dep = x => x.mes > ini.mes && x.mes <= MES_ATUAL;
     const ap = aportesTab().filter(dep).reduce((t, x) => t + x.v, 0), g = c.investido - ini.valor - ap - ev.filter(dep).reduce((t, x) => t + (x.aj || 0), 0), b = ini.valor + ap / 2; return { g, p: b > 0 ? g / b : 0, ap, rot: ini.mes === ult ? 'Resultado em ' + mBR(MES_ATUAL).slice(0, 3) : 'Resultado após ' + mBR(ini.mes) }; })();
   const dia = (() => { let d = 0, n = 0; for (const i of c.itens) { const v = D.cotacoes.var?.[i.id]; if (i.qtd == null || v == null || !isFinite(v)) continue; d += i.valor - i.valor / (1 + v); n++; } return n ? { d, p: c.investido - d > 0 ? d / (c.investido - d) : 0 } : null; })();
-  const pm = r.find(x => x.mes === MES_ATUAL) || { total: 0, receber: 0 }, evoAb = localStorage.getItem('evoAb') === '1';
+  const pm = r.find(x => x.mes === MES_ATUAL) || { total: 0, receber: 0, fiis: 0 };
+  // FIIs do mês em curso: o total digitado é previsão; só conta como recebido o que os fundos já pagaram
+  const fiiPago = (() => { let t = 0; for (const e of D.mercado?.agenda || []) { if (D.ativos[e.t]?.classe !== 'fii' || !e.pag?.startsWith(MES_ATUAL) || e.pag > HOJE || !(e.valor > 0) || !e.com) continue; for (const p of posicoes(e.com)) if (p.ticker === e.t && p.qtd > 0 && filtro(p.conta)) t += p.qtd * e.valor; } return t; })();
+  const aRec = pm.receber + Math.max(0, (pm.fiis || 0) - fiiPago), evoAb = localStorage.getItem('evoAb') === '1';
   const podeU = conta === 'avenue', U = podeU && emUSD, rC = U ? cvUSD(r) : r, wr = f => (U ? comUSD(f) : f);
   const ult12 = rC.filter(x => x.mes > addMes(ult, -12) && x.mes <= MES_ATUAL).map(x => ({ ...x, rot: mBR(x.mes).slice(0, 3) }));
   tela.innerHTML = `
@@ -435,11 +441,10 @@ V.inicio = () => {
     </div>
     <div class="duo">
       <div class="destaque" data-ab="prov"><div class="rot">Proventos por mês</div><div class="v num">${RG(med)}</div><div class="s num ${sinal(med - medAnt)}">${medAnt ? Ps(med / medAnt - 1) + ' em 1 ano' : '—'}</div><div class="s3">média de 12 meses</div></div>
-      <div class="destaque" data-ab="provMes"><div class="rot">Proventos em ${mBR(MES_ATUAL).slice(0, 3)}</div><div class="v num">${RG(pm.total + pm.receber)}</div><div class="s num">${pm.receber > 0 ? Rc(pm.receber) + ' a receber' : 'recebidos'}</div><div class="s3">🔍 por ativo</div></div>
+      <div class="destaque" data-ab="provMes"><div class="rot">Proventos em ${mBR(MES_ATUAL).slice(0, 3)}</div><div class="v num">${RG(pm.total + pm.receber)}</div><div class="s num">${aRec > 0.5 ? Rc(aRec) + ' a receber' : 'recebidos'}</div><div class="s3">🔍 por ativo</div></div>
     </div>
-    
-  </div><div>
     ${cardHoje(c)}
+  </div><div>
     <section class="card">
       <h2>Por categoria</h2>
       ${(() => { const li = k => { const x = c.cats[k]; const sec = ['caixa', 'poupanca', 'emprestimos'].includes(k); const v = sec ? null : x.valor / x.custo - 1;
@@ -456,7 +461,8 @@ V.inicio = () => {
   tela.querySelectorAll('.destaque[data-ab]').forEach(d => d.addEventListener('click', () => { const k = d.dataset.ab; if (k === 'anos') abrirAnos(); else if (k === 'prov') location.hash = 'proventos'; else { catProv = 'tudo'; abrirDetProv(MES_ATUAL, mBR(MES_ATUAL)); } }));
   tela.querySelectorAll('li[data-g]').forEach(li => li.addEventListener('click', () => { catSel = li.dataset.g; location.hash = 'carteira'; }));
   tela.querySelectorAll('#cHoje li[data-id]').forEach(li => li.addEventListener('click', () => (location.hash = 'ativo-' + li.dataset.id)));
-  tela.querySelectorAll('#cHoje li[data-url]').forEach(li => li.addEventListener('click', () => { if (/^https:\/\//.test(li.dataset.url)) window.open(li.dataset.url, '_blank', 'noopener'); }));
+  tela.querySelectorAll('#cHoje li[data-doc]').forEach(li => li.addEventListener('click', () => abrirDoc(li.dataset.doc, li.dataset.t)));
+  tela.querySelectorAll('#cHoje .destaque[data-ex]').forEach(d => d.addEventListener('click', () => { const k = d.dataset.ex; tela.querySelectorAll('#cHoje [data-px]').forEach(p => { const ab = p.dataset.px === k && !p.classList.contains('aberta'); p.classList.toggle('aberta', ab); tela.querySelector(`#cHoje [data-ex="${p.dataset.px}"]`)?.setAttribute('aria-expanded', ab); }); }));
 };
 
 let catSel = 'geral';
@@ -606,25 +612,27 @@ async function abrirDetProv(pref, rotulo) {
   let W = null; try { W = await pesosFII(); } catch (_) {}
   try { await pesosEXT(); } catch (_) {}
   const TP = { dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' }, g = new Map();
-  const add = (nome, emoji, linha, v, fut, usd) => { const o = g.get(nome) || { nome, emoji, v: 0, fut: 0, usd: 0, ls: [] }; if (fut) o.fut += v; else o.v += v; if (usd) { o.usd += usd; o.ext = true; } o.ls.push(linha); g.set(nome, o); };
+  const porAno = pref.length < 7, add = (nome, emoji, dt, v, fut, usd) => { const k = nome + '|' + (porAno ? '' : dt) + '|' + (fut ? 1 : 0), o = g.get(k) || { nome, emoji, dt, v: 0, usd: 0, n: 0, fut: !!fut }; o.v += v; o.n++; if (usd) o.usd += usd; g.set(k, o); };
   const quer = c => catProv === 'tudo' || catProv === c;
   for (const p of D.proventos) { if (!filtro(p.conta) || !p.dataPgto || !p.dataPgto.startsWith(pref)) continue; const fii = D.ativos[p.ticker]?.classe === 'fii'; if (!quer(p.ext ? 'exterior' : fii ? 'fiis' : 'acoes')) continue; const fut = p.dataPgto > HOJE;
-    add(p.ticker, p.ext ? '🌎' : fii ? '🏢' : '📈', `${dBR(p.dataPgto).slice(0, 5)} · ${TP[p.tipo] || p.tipo}${p.auto ? ' (automático)' : ''} · ${CONTAS[p.conta]} · <b class="num">${vProv(p)}</b>${fut ? ' · a receber' : ''}`, p.liquido, fut, p.ext ? p.usdLiq : 0); }
+    add(p.ticker, p.ext ? '🌎' : fii ? '🏢' : '📈', dBR(p.dataPgto).slice(0, 5), p.liquido, fut, p.ext ? p.usdLiq : 0); }
   let rep = false, repX = false;
   if (quer('fiis')) { const porF = new Map();
     for (const f of D.rendimentosFII) { if (!(filtro(f.conta) && f.mes.startsWith(pref) && f.mes <= MES_ATUAL && f.valor)) continue;
       const w = W?.get(f.mes + '|' + f.conta), tw = w ? [...w.values()].reduce((t, x) => t + x, 0) : 0;
-      if (!w || !W.ok.has(f.mes) || tw < f.valor * 0.5) { add('FIIs, total do mês', '🏢', `${mBR(f.mes)} · ${CONTAS[f.conta]} · <b class="num">${R(f.valor)}</b>`, f.valor); continue; }
+      if (!w || !W.ok.has(f.mes) || tw < f.valor * 0.5) { // mês em curso: o total digitado é previsão; mostra fundo a fundo o que já foi anunciado (pago ou a receber) e deixa o resto como previsto
+        if (f.mes === MES_ATUAL) { let s = 0; for (const e of D.mercado?.agenda || []) { if (D.ativos[e.t]?.classe !== 'fii' || !e.pag?.startsWith(f.mes) || !(e.valor > 0) || !e.com) continue; const q = posicoes(e.com).find(p => p.ticker === e.t && p.conta === f.conta)?.qtd || 0; if (q > 0) { add(e.t, '🏢', dBR(e.pag).slice(0, 5), q * e.valor, e.pag > HOJE); s += q * e.valor; } }
+          if (f.valor - s > 1) add(s ? 'Outros FIIs' : 'FIIs', '🏢', 'previsto', f.valor - s, true); continue; }
+        add('FIIs, total', '🏢', mBR(f.mes), f.valor); continue; }
       rep = true; for (const [t, x] of w) { const k = t + '|' + f.conta; porF.set(k, (porF.get(k) || 0) + f.valor * x / tw); } }
-    for (const [k, v] of porF) { const [t, c] = k.split('|'); add(t, '🏢', `Rendimento · ${CONTAS[c]} · <b class="num">${R(v)}</b>`, v); } }
-  if (quer('exterior') && filtro('avenue')) for (const r of D.rendaMensal) if (r.usaBRL && r.mes.startsWith(pref) && r.mes <= MES_ATUAL) { if (EXTW?.rep.has(r.mes)) { repX = true; for (const p of EXTREP) if (p.mes === r.mes) add(p.ticker, '🌎', `${mBR(p.mes)} · Dividendo${p.est ? ' (estimado)' : ''} · <b class="num">${vProv(p)}</b>`, p.liquido, false, p.usdLiq); } else add('Exterior, total do mês', '🌎', `${mBR(r.mes)} · <b class="num">${R(r.usaBRL)}</b>${r.usaUSD ? ' · ' + fUSD.format(r.usaUSD) : ''}`, r.usaBRL); }
-  const L = [...g.values()].sort((a, b) => b.v + b.fut - (a.v + a.fut)), tot = L.reduce((t, o) => t + o.v, 0), fut = L.reduce((t, o) => t + o.fut, 0);
+    for (const [k, v] of porF) add(k.split('|')[0], '🏢', porAno ? '' : mBR(pref), v); }
+  if (quer('exterior') && filtro('avenue')) for (const r of D.rendaMensal) if (r.usaBRL && r.mes.startsWith(pref) && r.mes <= MES_ATUAL) { if (EXTW?.rep.has(r.mes)) { repX = true; for (const p of EXTREP) if (p.mes === r.mes) add(p.ticker, '🌎', mBR(p.mes), p.liquido, false, p.usdLiq); } else add('Exterior, total', '🌎', mBR(r.mes), r.usaBRL, false, r.usaUSD); }
+  const L = [...g.values()], rec = L.filter(o => !o.fut).sort((a, b) => b.v - a.v), pen = L.filter(o => o.fut).sort((a, b) => (a.dt < b.dt ? -1 : a.dt > b.dt ? 1 : b.v - a.v)), som = l => l.reduce((t, o) => t + o.v, 0);
+  const col = (tit, l) => `<div class="colp"><div class="cab"><small>${tit}</small><b class="num">${fBRL.format(som(l))}</b></div>${l.length ? `<ul>${l.map(o => `<li><span class="n">${esc(o.nome)}</span><span class="v num">${N(o.v)}</span><span class="d num">${[porAno ? '' : esc(o.dt), o.usd > 0 ? fUSD.format(o.usd) : ''].filter(Boolean).join(' · ')}</span></li>`).join('')}</ul>` : '<p class="vazio">—</p>'}</div>`;
   dlg.innerHTML = `<div class="form"><h3>Proventos de ${esc(rotulo)}</h3>
-    <div class="vivo"><div><small>Recebido</small><b class="num">${R(tot)}</b></div>${fut > 0 ? `<div><small>A receber</small><b class="num">${R(fut)}</b></div>` : `<div><small>Ativos</small><b class="num">${L.length}</b></div>`}</div>
-    ${L.length ? `<ul class="lista det">${L.map(o => `<li class="fixo"><span class="n">${o.emoji} ${esc(o.nome)}</span><span class="v num">${vProv(o, o.usd, o.v + o.fut)}</span><span class="d">${o.ls.join('<br>')}</span></li>`).join('')}</ul>` : '<p class="vazio">Nenhum provento neste período.</p>'}
-    ${rep ? '<p class="vazio" style="font-size:11.5px">FIIs: total do mês da planilha, repartido entre os fundos pelo rendimento por cota de cada um.</p>' : L.some(o => o.nome.startsWith('FIIs')) ? '<p class="vazio" style="font-size:11.5px">FIIs sem divisão por fundo neste período.</p>' : ''}${repX ? '<p class="vazio" style="font-size:11.5px">Exterior: total do mês da planilha, repartido entre os ativos pelo dividendo por ação de cada um.</p>' : ''}
+    ${L.length ? `<div class="duasp${pen.length ? '' : ' uma'}">${col('Recebido', rec)}${pen.length ? col('A receber', pen) : ''}</div>` : '<p class="vazio">Nenhum provento neste período.</p>'}
     <div class="acoes" style="grid-template-columns:1fr"><button type="button" class="no" id="cx">Fechar</button></div></div>`;
-  dlg.querySelector('#cx').onclick = fechar; dlg.showModal();
+  dlg.querySelector('#cx').onclick = fechar; dlg.showModal(); dlg.scrollTop = 0; dlg.querySelectorAll('*').forEach(x => { if (x.scrollTop) x.scrollTop = 0; });
 }
 V.proventos = () => {
   const KP = { acoes: 'acoes', fiis: 'fiis', exterior: 'eua' }, kp = KP[catProv], CLP = { acoes: 'acao', fiis: 'fii' }[catProv];

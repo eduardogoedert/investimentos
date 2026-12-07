@@ -514,3 +514,27 @@ details.hj.mais>summary .d{padding-left:4px}
 .blocos .colh{margin-top:14px}.blocos h2+.colh{margin-top:0}
 details.hj.mais>summary{grid-template-columns:1fr auto;padding:8px 4px 0;font-weight:600}
 details.hj.mais>summary .d{padding-left:0;color:var(--navy2)}
+
+/* início: cards compactos de proventos e resultados que se ampliam */
+.destaque[data-ex]{cursor:pointer;transition:border-color .25s,box-shadow .25s}
+.destaque[data-ex] .s3 i{font-style:normal;display:inline-block;transition:transform .45s var(--E)}
+.destaque[data-ex][aria-expanded=true]{border-color:var(--navy2);box-shadow:0 0 0 1.5px var(--navy2)}
+.destaque[data-ex][aria-expanded=true] .s3 i{transform:rotate(180deg)}
+.lista.comp li{grid-template-columns:1fr auto;padding-block:7px}
+.lista.comp .v small{font-weight:500;font-size:11.5px;margin-left:6px}
+.lista.comp .n small{font-weight:500;font-size:11.5px;margin-left:4px}
+#cHoje li[data-doc]{cursor:pointer}
+
+/* detalhe de proventos em duas colunas */
+.duasp{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}.duasp.uma{grid-template-columns:1fr}
+.colp{background:var(--bg);border-radius:12px;padding:10px;min-width:0}
+.colp .cab{display:grid;gap:1px;padding-bottom:8px;margin-bottom:4px;border-bottom:1px solid var(--linha)}
+.colp .cab small{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}
+.colp .cab b{font-size:16px;white-space:nowrap}
+.colp ul{list-style:none;margin:0;padding:0}
+.colp li{display:grid;grid-template-columns:1fr auto;gap:0 6px;padding:6px 0;border-bottom:1px solid var(--linha);font-size:13px}
+.colp li:last-child{border-bottom:0}
+.colp li .n{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.colp li .v{font-weight:700;white-space:nowrap}
+.colp li .d{grid-column:1/-1;font-size:11.5px;color:var(--mut)}
+.colp li .d:empty{display:none}
