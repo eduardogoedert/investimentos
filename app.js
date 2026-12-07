@@ -621,8 +621,10 @@ async function abrirDetProv(pref, rotulo) {
     for (const f of D.rendimentosFII) { if (!(filtro(f.conta) && f.mes.startsWith(pref) && f.mes <= MES_ATUAL && f.valor)) continue;
       const w = W?.get(f.mes + '|' + f.conta), tw = w ? [...w.values()].reduce((t, x) => t + x, 0) : 0;
       if (!w || !W.ok.has(f.mes) || tw < f.valor * 0.5) { // mês em curso: o total digitado é previsão; mostra fundo a fundo o que já foi anunciado (pago ou a receber) e deixa o resto como previsto
-        if (f.mes === MES_ATUAL) { let s = 0; for (const e of D.mercado?.agenda || []) { if (D.ativos[e.t]?.classe !== 'fii' || !e.pag?.startsWith(f.mes) || !(e.valor > 0) || !e.com) continue; const q = posicoes(e.com).find(p => p.ticker === e.t && p.conta === f.conta)?.qtd || 0; if (q > 0) { add(e.t, '🏢', dBR(e.pag).slice(0, 5), q * e.valor, e.pag > HOJE); s += q * e.valor; } }
-          if (f.valor - s > 1) add(s ? 'Outros FIIs' : 'FIIs', '🏢', 'previsto', f.valor - s, true); continue; }
+        if (f.mes === MES_ATUAL) { let s = 0; const ja = new Set(); for (const e of D.mercado?.agenda || []) { if (D.ativos[e.t]?.classe !== 'fii' || !e.pag?.startsWith(f.mes) || !(e.valor > 0) || !e.com) continue; const q = posicoes(e.com).find(p => p.ticker === e.t && p.conta === f.conta)?.qtd || 0; if (q > 0) { add(e.t, '🏢', dBR(e.pag).slice(0, 5), q * e.valor, e.pag > HOJE); s += q * e.valor; ja.add(e.t); } }
+          // fundos que ainda não anunciaram: a sobra do total previsto é repartida pelo último rendimento de cada um × cotas (estimativa)
+          if (f.valor - s > 1) { const ps = posicoes(HOJE).filter(p => p.conta === f.conta && p.qtd > 0 && D.ativos[p.ticker]?.classe === 'fii' && !ja.has(p.ticker)).map(p => { const ev = (D.mercado?.agenda || []).filter(e => e.t === p.ticker && e.tipo === 'RENDIMENTO' && e.valor > 0).sort((a, b) => (a.com < b.com ? 1 : -1))[0], m = D.mercado?.fiis?.[p.ticker]; return [p.ticker, p.qtd * (ev ? ev.valor : m?.dy > 0 ? m.dy * precoBRL(p.ticker) / 12 : 0)]; }).filter(x => x[1] > 0), tp = ps.reduce((t, x) => t + x[1], 0);
+            if (tp > 0) for (const [t, w] of ps) add(t, '🏢', 'estimado', (f.valor - s) * w / tp, true); else add('Outros FIIs', '🏢', 'previsto', f.valor - s, true); } continue; }
         add('FIIs, total', '🏢', mBR(f.mes), f.valor); continue; }
       rep = true; for (const [t, x] of w) { const k = t + '|' + f.conta; porF.set(k, (porF.get(k) || 0) + f.valor * x / tw); } }
     for (const [k, v] of porF) add(k.split('|')[0], '🏢', porAno ? '' : mBR(pref), v); }
