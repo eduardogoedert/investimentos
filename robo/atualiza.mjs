@@ -272,7 +272,7 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
     return notas.join('; ');
   }); }
 // TESTE TEMPORÁRIO: a CVM avisa no mesmo dia quando uma empresa entrega resultado?
-try { const an = new Date().getUTCFullYear(), o = {};
+try { const { execSync } = await import('node:child_process'); const an = new Date().getUTCFullYear(), o = {};
   const pega = async (url, arq) => { const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(180000) }); if (!r.ok) throw new Error('HTTP ' + r.status); writeFileSync(arq, Buffer.from(await r.arrayBuffer())); return r.headers.get('last-modified'); };
   const le = (zip, nome) => { const ls = new TextDecoder('iso-8859-1').decode(execSync(`unzip -p ${zip} '${nome}'`, { maxBuffer: 1e9 })).split(/\r?\n/).filter(Boolean); return { cab: ls[0].split(';'), ls: ls.slice(1).map(l => l.split(';')) }; };
   try { o.ipeMod = await pega(`https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/IPE/DADOS/ipe_cia_aberta_${an}.zip`, '/tmp/ipe.zip'); const f = le('/tmp/ipe.zip', `ipe_cia_aberta_${an}.csv`); o.ipeCab = f.cab.join(',');
