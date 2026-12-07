@@ -556,3 +556,10 @@ details.hj.mais>summary .d{padding-left:0;color:var(--navy2)}
 .bloq.t-pos{background:light-dark(#e3f1e8,#12281c)}.bloq.t-neg{background:light-dark(#fbe6e3,#33181a)}
 .bloq.t-pos .rot{color:var(--pos)}.bloq.t-neg .rot{color:var(--neg)}
 .bloq[data-ab] .s3{color:var(--mut);font-weight:500}
+/* seções do início mais baixas */
+.card.sec{padding-block:10px 12px;margin-bottom:10px}
+.card.sec>h2{font-size:15px;margin-bottom:7px}
+.card.sec .bloq{padding:7px 11px 8px}
+.card.sec .bloq .v{margin-top:1px;line-height:1.15}
+.card.sec .bloq .s,.card.sec .bloq .s3{line-height:1.3}
+.card.sec .bloq .s3{margin-top:0}
