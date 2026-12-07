@@ -19,4 +19,4 @@ jobs:
       - run: node robo/atualiza.mjs
       - run: |
           git config user.name "robo" && git config user.email "robo@users.noreply.github.com"
-          for f in mercado.json fiihist.json fechos.json exthist.json; do [ -f $f ] && git add $f; done;  (git diff --cached --quiet || git commit -m "mercado: atualização automática") && git pull --rebase && git push
+          for f in mercado.json fiihist.json fechos.json exthist.json acoeshist.json; do [ -f $f ] && git add $f; done;  (git diff --cached --quiet || git commit -m "mercado: atualização automática") && git pull --rebase && git push

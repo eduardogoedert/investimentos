@@ -240,6 +240,27 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
     saida.eventosEm = hojeEv;
     return `ok ${n} eventos de ${cs.length} empresas, ${falhas} falhas; ${amostra.join(' ').slice(0, 1500)}`;
   }); }
+// histórico de proventos por ação de todas as ações listadas no Fundamentus (mercado inteiro), em arquivo à parte; refeito uma vez por mês
+{ const antA = existsSync('acoeshist.json') ? JSON.parse(readFileSync('acoeshist.json', 'utf8')) : null;
+  const idadeA = antA?.em ? (Date.now() - new Date(antA.em).getTime()) / 864e5 : 999;
+  if (idadeA < 30 && !process.env.ACOESHIST) status.acoesHist = 'do mês';
+  else await tenta('acoesHist', async () => {
+    const dbr = t => { const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(t || ''); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
+    const ts = Object.keys(saida.acoes).filter(t => saida.acoes[t].pl !== undefined); if (!ts.length) throw new Error('sem lista de ações');
+    const out = {}; let falhas = 0, i = 0, n = 0;
+    const um = async t => { try {
+      const html = await texto('https://www.fundamentus.com.br/proventos.php?tipo=2&papel=' + t, 'iso-8859-1');
+      const linhas = [...html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map(m => [...m[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map(c => c[1].replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim()));
+      const cab = linhas.find(l => l.some(c => /^valor/i.test(c))); if (!cab) return;
+      const iP = cab.findIndex(c => /pagamento/i.test(c)), iC = cab.findIndex((c, k) => /data/i.test(c) && k !== iP), iV = cab.findIndex(c => /^valor/i.test(c)), iT = cab.findIndex(c => /tipo/i.test(c)), iQ = cab.findIndex(c => /quantas/i.test(c));
+      const ev = []; for (const l of linhas) { if (l === cab || l.length !== cab.length) continue; const com = dbr(l[iC]); if (!com || com < '2018-11-01') continue; const v = num(l[iV]), q = iQ >= 0 ? num(l[iQ]) || 1 : 1; if (!(v > 0)) continue; ev.push([com, iP >= 0 ? dbr(l[iP]) : null, +(v / q).toFixed(8), (l[iT] || '').toUpperCase().slice(0, 12)]); }
+      if (ev.length) { out[t] = ev.sort((a, b) => (a[0] < b[0] ? -1 : 1)); n += ev.length; }
+    } catch (_) { falhas++; } };
+    await Promise.all(Array.from({ length: 4 }, async () => { while (i < ts.length) await um(ts[i++]); }));
+    if (falhas > ts.length / 2 || !n) throw new Error(falhas + ' de ' + ts.length + ' páginas falharam');
+    writeFileSync('acoeshist.json', JSON.stringify({ em: saida.geradoEm, fonte: 'fundamentus.com.br/proventos.php', acoes: out }));
+    return `ok ${n} eventos de ${Object.keys(out).length} ações, ${falhas} falhas`;
+  }); }
 // histórico de rendimentos por cota de todos os FIIs (Fundamentus), em arquivo à parte; refeito uma vez por mês
 { const antH = existsSync('fiihist.json') ? JSON.parse(readFileSync('fiihist.json', 'utf8')) : null;
   const idade = antH?.em ? (Date.now() - new Date(antH.em).getTime()) / 864e5 : 999;
