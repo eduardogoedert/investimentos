@@ -1131,7 +1131,7 @@ V.ir = () => {
 };
 
 // ---------- histórico: textos, tela e reversão ----------
-const H_TIPOS = [['tudo', 'Tudo'], ['cv', 'Compras e vendas'], ['ap', 'Aportes'], ['pv', 'Proventos'], ['rf', 'Renda fixa'], ['ct', 'Contas'], ['mt', 'Metas'], ['aj', 'Ajustes']];
+const H_TIPOS = [['tudo', 'Tudo'], ['cv', 'Negócios'], ['ap', 'Aportes'], ['pv', 'Proventos'], ['rf', 'Renda fixa'], ['ct', 'Contas'], ['mt', 'Metas'], ['aj', 'Ajustes']];
 const H_MOV = { compra: ['Compra', 'a'], venda: ['Venda', 'a'], subscricao: ['Subscrição', 'a'], bonificacao: ['Bonificação', 'a'], desdobramento: ['Desdobramento', 'o'], grupamento: ['Grupamento', 'o'], conversao: ['Conversão', 'a'] };
 const H_CAMPO = { valor: 'valor', valorLiquido: 'líquido', valorBruto: 'bruto', nome: 'nome', tipo: 'nome', conta: 'conta', aporte: 'aporte mensal', reaj: 'reajuste', cen: 'cenário', reinv: 'reinvestir', dest: 'destino', mult: 'volta ao P/L médio', multAnos: 'prazo do P/L', idade: 'idade', real: 'em dinheiro de hoje', rendaFixa: 'Renda fixa', acoes: 'Ações', fiis: 'FIIs', exterior: 'Exterior', caixa: 'Caixa' };
 const H_OCULTO = new Set(['cxTs', 'ref', 'valorUSD', '_b', '_l', 'ts']);
@@ -1182,11 +1182,16 @@ const hQuando = ts => { const d = new Date(ts), z = n => String(n).padStart(2, '
 let hFiltro = 'tudo';
 V.historico = () => {
   const todos = hLista(), L = todos.map(e => ({ e, x: hTexto(e) })).filter(o => hFiltro === 'tudo' || o.x.tipos.has(hFiltro));
-  tela.innerHTML = `<div class="cab"><button class="voltar" id="volta">‹ Voltar</button></div>
-  <section class="card hist"><h2>Histórico <span>${todos.length ? (L.length === 1 ? '1 alteração' : L.length + ' alterações') : ''}</span><select id="fH" class="mini${hFiltro !== 'tudo' ? ' on' : ''}" aria-label="Filtro">${H_TIPOS.map(([k, n]) => `<option value="${k}" ${k === hFiltro ? 'selected' : ''}>${n}</option>`).join('')}</select></h2>
+  const u = todos[0], nRev = todos.filter(e => e.rev).length;
+  tela.innerHTML = `
+  <div class="duo">
+    <div class="destaque"><div class="rot">Alterações</div><div class="v num">${todos.length}</div><div class="s mut">${nRev ? (nRev === 1 ? '1 revertida' : nRev + ' revertidas') : 'guarda as últimas 50'}</div></div>
+    <div class="destaque"><div class="rot">Última</div><div class="v">${u ? esc(u.q || '—') : '—'}</div><div class="s num mut">${u ? hQuando(u.ts) : 'nenhuma ainda'}</div></div>
+  </div>
+  <section class="card hist">
+    <div class="abas" id="fH">${H_TIPOS.map(([k, n]) => `<button data-k="${k}" class="${k === hFiltro ? 'on' : ''}">${n}</button>`).join('')}</div>
     ${L.length ? `<ul class="lista">${L.map(({ e, x }) => `<li data-h="${esc(e.id)}" class="${e.rev ? 'rev' : ''}" tabindex="0"><span class="n">${H_EMOJI[x.k] || '⚙️'} ${esc(x.t)}</span><span class="v" style="color:${hCor(e.q)}">${esc(e.q || '')}</span><span class="d">${esc(x.d) || '&nbsp;'}</span><span class="p num mut">${e.rev ? 'revertida · ' : ''}${hQuando(e.ts)}</span></li>`).join('')}</ul>` : `<p class="vazio">${todos.length ? 'Nada neste filtro' : 'Nenhuma alteração ainda'}</p>`}</section>`;
-  tela.querySelector('#volta').onclick = () => (history.length > 1 ? history.back() : (location.hash = 'inicio'));
-  tela.querySelector('#fH').onchange = ev => { hFiltro = ev.target.value; V.historico(); };
+  tela.querySelectorAll('#fH button').forEach(b => b.addEventListener('click', () => { hFiltro = b.dataset.k; const y = scrollY; V.historico(); scrollTo(0, y); }));
   tela.querySelectorAll('[data-h]').forEach(li => li.addEventListener('click', () => abrirHist(li.dataset.h)));
 };
 // plano de reversão: operações de trás para frente, comparando o estado atual com o "antes" e o "depois" guardados

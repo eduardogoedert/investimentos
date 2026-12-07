@@ -460,8 +460,7 @@ details.rec[open]>summary{margin-bottom:10px}
 
 .evs .ev{display:grid;gap:3px;padding:10px 0;border-top:1px solid var(--s2)}.evs .ev:first-of-type{border-top:0;padding-top:2px}.evs .ev .l{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.evs .ev .fo{font-size:11.5px}.evs .ev .acoes{margin-top:6px}.evs .ev .acoes button{min-height:38px;padding:8px 12px}
 
-.hist h2 select{margin-left:auto;max-width:46%;appearance:auto}
-.hist h2 select.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.hist .abas{grid-auto-flow:row;grid-template-columns:repeat(4,minmax(0,1fr))}.hist .abas button{font-size:12.5px;padding:6px 2px}
 .hist .lista li{padding:9px 4px}.hist .lista li.rev{opacity:.5}
 .form .hd{margin:-4px 0 0;color:var(--mut);font-size:13.5px;overflow-wrap:anywhere}
 .acoes button:disabled{opacity:.45;cursor:default}
