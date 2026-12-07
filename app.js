@@ -213,7 +213,7 @@ function rendaMensal() {
   const m = new Map();
   const add = (mes, k, v) => { if (!m.has(mes)) m.set(mes, { mes, acoes: 0, fiis: 0, eua: 0, receber: 0 }); m.get(mes)[k] += v; };
   for (const p of D.proventos) { if (!filtro(p.conta) || !p.dataPgto) continue; if (p.dataPgto > HOJE) add(p.dataPgto.slice(0, 7), 'receber', p.liquido); else add(p.dataPgto.slice(0, 7), p.ext ? 'eua' : D.ativos[p.ticker]?.classe === 'fii' ? 'fiis' : 'acoes', p.liquido); }
-  for (const f of D.rendimentosFII) if (filtro(f.conta)) add(f.mes, 'fiis', f.valor);
+  for (const f of D.rendimentosFII) if (filtro(f.conta)) add(f.mes, 'fiis', fiiVal(f));
   if (filtro('avenue')) for (const r of D.rendaMensal) if (r.usaBRL) add(r.mes, 'eua', r.usaBRL);
   const arr = [...m.values()].sort((a, b) => (a.mes < b.mes ? -1 : 1));
   arr.forEach(r => (r.total = r.acoes + r.fiis + r.eua));
@@ -634,10 +634,10 @@ async function detProvHTML(pref) {
     for (const f of D.rendimentosFII) { if (!(filtro(f.conta) && f.mes.startsWith(pref) && f.mes <= MES_ATUAL && f.valor)) continue;
       const w = W?.get(f.mes + '|' + f.conta), tw = w ? [...w.values()].reduce((t, x) => t + x, 0) : 0;
       if (!w || !W.ok.has(f.mes) || tw < f.valor * 0.5) { // mês em curso: o total digitado é previsão; mostra fundo a fundo o que já foi anunciado (pago ou a receber) e deixa o resto como previsto
-        if (f.mes === MES_ATUAL) { let s = 0; const ja = new Set(); for (const e of D.mercado?.agenda || []) { if (D.ativos[e.t]?.classe !== 'fii' || !e.pag?.startsWith(f.mes) || !(e.valor > 0) || !e.com) continue; const q = posicoes(e.com).find(p => p.ticker === e.t && p.conta === f.conta)?.qtd || 0; if (q > 0) { add(e.t, '🏢', dBR(e.pag).slice(0, 5), q * e.valor, e.pag > HOJE); s += q * e.valor; ja.add(e.t); } }
+        if (f.mes === MES_ATUAL) { let s = 0; const fv = fiiVal(f); const ja = new Set(); for (const e of D.mercado?.agenda || []) { if (D.ativos[e.t]?.classe !== 'fii' || !e.pag?.startsWith(f.mes) || !(e.valor > 0) || !e.com) continue; const q = posicoes(e.com).find(p => p.ticker === e.t && p.conta === f.conta)?.qtd || 0; if (q > 0) { add(e.t, '🏢', dBR(e.pag).slice(0, 5), q * e.valor, e.pag > HOJE); s += q * e.valor; ja.add(e.t); } }
           // fundos que ainda não anunciaram: a sobra do total previsto é repartida pelo último rendimento de cada um × cotas (estimativa)
-          if (f.valor - s > 1) { const ps = posicoes(HOJE).filter(p => p.conta === f.conta && p.qtd > 0 && D.ativos[p.ticker]?.classe === 'fii' && !ja.has(p.ticker)).map(p => { const ev = (D.mercado?.agenda || []).filter(e => e.t === p.ticker && e.tipo === 'RENDIMENTO' && e.valor > 0).sort((a, b) => (a.com < b.com ? 1 : -1))[0], m = D.mercado?.fiis?.[p.ticker]; return [p.ticker, p.qtd * (ev ? ev.valor : m?.dy > 0 ? m.dy * precoBRL(p.ticker) / 12 : 0)]; }).filter(x => x[1] > 0), tp = ps.reduce((t, x) => t + x[1], 0);
-            if (tp > 0) for (const [t, w] of ps) add(t, '🏢', 'estimado', (f.valor - s) * w / tp, true); else add('Outros FIIs', '🏢', 'previsto', f.valor - s, true); } continue; }
+          if (fv - s > 1) { const ps = posicoes(HOJE).filter(p => p.conta === f.conta && p.qtd > 0 && D.ativos[p.ticker]?.classe === 'fii' && !ja.has(p.ticker)).map(p => { const ev = (D.mercado?.agenda || []).filter(e => e.t === p.ticker && e.tipo === 'RENDIMENTO' && e.valor > 0).sort((a, b) => (a.com < b.com ? 1 : -1))[0], m = D.mercado?.fiis?.[p.ticker]; return [p.ticker, p.qtd * (ev ? ev.valor : m?.dy > 0 ? m.dy * precoBRL(p.ticker) / 12 : 0)]; }).filter(x => x[1] > 0), tp = ps.reduce((t, x) => t + x[1], 0);
+            if (tp > 0) for (const [t, w] of ps) add(t, '🏢', 'estimado', (fv - s) * w / tp, true); else add('Outros FIIs', '🏢', 'previsto', fv - s, true); } continue; }
         add('FIIs, total', '🏢', mBR(f.mes), f.valor); continue; }
       rep = true; for (const [t, x] of w) { const k = t + '|' + f.conta; porF.set(k, (porF.get(k) || 0) + f.valor * x / tw); } }
     for (const [k, v] of porF) add(k.split('|')[0], '🏢', porAno ? '' : mBR(pref), v); }
@@ -1365,6 +1365,11 @@ function abrirHist(id) {
 // ---------- lançamento rápido ----------
 const dlg = document.getElementById('dlg');
 const MAN = { get: () => { try { return JSON.parse(LS.getItem('manuais') || '[]'); } catch (_) { return []; } }, set: v => { try { LS.setItem('manuais', JSON.stringify(v)); } catch (_) {} } };
+// mês em curso: o total de FIIs digitado é previsão. Quando todos os fundos da conta já anunciaram o rendimento, vale a soma anunciada.
+const FIIVC = new Map();
+function fiiVal(f) { if (f.mes !== MES_ATUAL || f.auto || !f.valor) return f.valor; const k = f.conta + '|' + (D.mercado?.geradoEm || ''); if (FIIVC.has(k)) return FIIVC.get(k);
+  let s = 0; const ja = new Set(); for (const e of D.mercado?.agenda || []) { if (D.ativos[e.t]?.classe !== 'fii' || !e.pag?.startsWith(f.mes) || !(e.valor > 0) || !e.com) continue; const q = posicoes(e.com).find(p => p.ticker === e.t && p.conta === f.conta)?.qtd || 0; if (q > 0) { s += q * e.valor; ja.add(e.t); } }
+  const falta = posicoes(HOJE).some(p => p.conta === f.conta && p.qtd > 0 && D.ativos[p.ticker]?.classe === 'fii' && !ja.has(p.ticker)), v = s > 0 && !falta ? s : Math.max(f.valor, s); FIIVC.set(k, v); return v; }
 const temMesFII = (mes, conta) => D.rendimentosFII.some(f => f.mes === mes && f.conta === conta && !f.auto);
 function aplicaManuais() { D.ignorados = []; const vistos = new Set(); for (const m of MAN.get()) { if (!D[m.em]) continue; const k = m.o && m.o.auto; if (k) { if (vistos.has(k)) continue; vistos.add(k); if (D.ativos[m.o.ticker]?.classe === 'fii' && temMesFII((m.o.dataPgto || '').slice(0, 7), m.o.conta)) continue; } if (m.em === 'lancamentos' && m.o.ticker && !D.ativos[m.o.ticker]) { D.ativos[m.o.ticker] = { classe: m.o.classe || (m.o.precoUSD != null ? 'exterior' : /11$/.test(m.o.ticker) ? 'fii' : 'acao'), setor: '' }; if (m.o.precoUSD != null) D.cotacoes.usd[m.o.ticker] ||= m.o.precoUSD; else if (m.o.preco) D.cotacoes.brl[m.o.ticker] ||= m.o.preco; } D[m.em].push(m.o); } }
 // proventos anunciados que o robô trouxe: entram sozinhos para os ativos que estavam na carteira na data-com
@@ -1502,7 +1507,7 @@ function aporteMes(c, m) {
   for (const l of D.lancamentos) { if (l.conta !== c || l.data.slice(0, 7) !== m) continue; const u = l.precoUSD != null ? l.precoUSD * l.cambio : l.preco; if (l.tipo === 'compra' || l.tipo === 'subscricao') s += l.qtd * (u || 0); else if (l.tipo === 'venda') s -= l.qtd * (u || 0); }
   for (const r of D.rendaFixa) if (r.conta === c) { if ((r.dataAplic || '').slice(0, 7) === m) s += r.aporte; if ((r.vencimento || '').slice(0, 7) === m) s -= r.valorLiquido; }
   for (const p of D.proventos) if (p.conta === c && (p.dataPgto || '').slice(0, 7) === m && p.dataPgto <= HOJE) s -= p.liquido;
-  for (const f of D.rendimentosFII) if (f.conta === c && f.mes === m) s -= f.valor;
+  for (const f of D.rendimentosFII) if (f.conta === c && f.mes === m) s -= fiiVal(f);
   if (c === 'avenue') for (const r of D.rendaMensal) if (r.mes === m && r.usaBRL) s -= r.usaBRL;
   return { v: Math.max(0, Math.round(s * 100) / 100), est: true };
 }
@@ -1793,7 +1798,7 @@ function marca() {
   if (alvo && alvo.offsetParent) { ind.style.transform = `translateX(${alvo.offsetLeft + alvo.offsetWidth / 2 - 24}px)`; ind.style.opacity = 1; } else ind.style.opacity = 0;
   const b = seletor.querySelector('.on'); seletor.style.setProperty('--x', b.offsetLeft + 'px'); seletor.style.setProperty('--w', b.offsetWidth + 'px');
 }
-function mostrar() {
+function mostrar() { FIIVC.clear();
   const h = location.hash.slice(1) || 'inicio';
   const [v0, ...rest] = h.split('-'); const id = rest.join('-'); const v = V[v0] ? v0 : 'inicio';
   menu.querySelectorAll('a').forEach(a => a.classList.toggle('on', a.dataset.v === (v === 'ativo' ? 'carteira' : v === 'indicador' ? 'analise' : v)));
