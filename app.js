@@ -214,6 +214,7 @@ function rendaMensal() {
   const add = (mes, k, v) => { if (!m.has(mes)) m.set(mes, { mes, acoes: 0, fiis: 0, eua: 0, receber: 0 }); m.get(mes)[k] += v; };
   for (const p of D.proventos) { if (!filtro(p.conta) || !p.dataPgto) continue; if (p.dataPgto > HOJE) add(p.dataPgto.slice(0, 7), 'receber', p.liquido); else add(p.dataPgto.slice(0, 7), p.ext ? 'eua' : D.ativos[p.ticker]?.classe === 'fii' ? 'fiis' : 'acoes', p.liquido); }
   for (const f of D.rendimentosFII) if (filtro(f.conta)) add(f.mes, 'fiis', fiiVal(f));
+  for (const x of fiiEstMes()) if (filtro(x.conta)) add(MES_ATUAL, 'receber', x.v);
   if (filtro('avenue')) for (const r of D.rendaMensal) if (r.usaBRL) add(r.mes, 'eua', r.usaBRL);
   const arr = [...m.values()].sort((a, b) => (a.mes < b.mes ? -1 : 1));
   arr.forEach(r => (r.total = r.acoes + r.fiis + r.eua));
@@ -641,6 +642,7 @@ async function detProvHTML(pref) {
         add('FIIs, total', '🏢', mBR(f.mes), f.valor); continue; }
       rep = true; for (const [t, x] of w) { const k = t + '|' + f.conta; porF.set(k, (porF.get(k) || 0) + f.valor * x / tw); } }
     for (const [k, v] of porF) add(k.split('|')[0], '🏢', porAno ? '' : mBR(pref), v); }
+  if (quer('fiis') && MES_ATUAL.startsWith(pref)) for (const x of fiiEstMes()) if (filtro(x.conta)) add(x.t, '🏢', 'estimado', x.v, true);
   if (quer('exterior') && filtro('avenue')) for (const r of D.rendaMensal) if (r.usaBRL && r.mes.startsWith(pref) && r.mes <= MES_ATUAL) { if (EXTW?.rep.has(r.mes)) { repX = true; for (const p of EXTREP) if (p.mes === r.mes) add(p.ticker, '🌎', mBR(p.mes), p.liquido, false, p.usdLiq); } else add('Exterior, total', '🌎', mBR(r.mes), r.usaBRL, false, r.usaUSD); }
   const L = [...g.values()], rec = L.filter(o => !o.fut).sort((a, b) => b.v - a.v), pen = L.filter(o => o.fut).sort((a, b) => (a.dt < b.dt ? -1 : a.dt > b.dt ? 1 : b.v - a.v)), som = l => l.reduce((t, o) => t + o.v, 0);
   const col = (tit, l) => `<div class="colp"><div class="cab"><small>${tit}</small><b class="num">${fBRL.format(som(l))}</b></div>${l.length ? `<ul>${l.map(o => `<li><span class="n">${esc(o.nome)}</span><span class="v num">${N(o.v)}</span><span class="d num">${[porAno ? '' : esc(o.dt), o.usd > 0 ? fUSD.format(o.usd) : ''].filter(Boolean).join(' · ')}</span></li>`).join('')}</ul>` : '<p class="vazio">—</p>'}</div>`;
@@ -1370,6 +1372,10 @@ const FIIVC = new Map();
 function fiiVal(f) { if (f.mes !== MES_ATUAL || f.auto || !f.valor) return f.valor; const k = f.conta + '|' + (D.mercado?.geradoEm || ''); if (FIIVC.has(k)) return FIIVC.get(k);
   let s = 0; const ja = new Set(); for (const e of D.mercado?.agenda || []) { if (D.ativos[e.t]?.classe !== 'fii' || !e.pag?.startsWith(f.mes) || !(e.valor > 0) || !e.com) continue; const q = posicoes(e.com).find(p => p.ticker === e.t && p.conta === f.conta)?.qtd || 0; if (q > 0) { s += q * e.valor; ja.add(e.t); } }
   const falta = posicoes(HOJE).some(p => p.conta === f.conta && p.qtd > 0 && D.ativos[p.ticker]?.classe === 'fii' && !ja.has(p.ticker)), v = s > 0 && !falta ? s : Math.max(f.valor, s); FIIVC.set(k, v); return v; }
+// mês em curso sem total digitado: fundos que ainda não anunciaram entram como estimativa (último rendimento × cotas de hoje)
+function fiiEstMes() { if (FIIVC.has('est')) return FIIVC.get('est'); const ag = D.mercado?.agenda || [], ja = new Set(ag.filter(e => e.pag?.startsWith(MES_ATUAL) && e.valor > 0).map(e => e.t)), l = [];
+  for (const p of posicoes(HOJE)) { if (!(p.qtd > 0) || D.ativos[p.ticker]?.classe !== 'fii' || ja.has(p.ticker) || temMesFII(MES_ATUAL, p.conta)) continue; const ev = ag.filter(e => e.t === p.ticker && e.tipo === 'RENDIMENTO' && e.valor > 0).sort((a, b) => (a.com < b.com ? 1 : -1))[0], m = D.mercado?.fiis?.[p.ticker], u = ev ? ev.valor : m?.dy > 0 ? m.dy * precoBRL(p.ticker) / 12 : 0; if (u > 0) l.push({ t: p.ticker, conta: p.conta, v: u * p.qtd }); }
+  FIIVC.set('est', l); return l; }
 const temMesFII = (mes, conta) => D.rendimentosFII.some(f => f.mes === mes && f.conta === conta && !f.auto);
 function aplicaManuais() { D.ignorados = []; const vistos = new Set(); for (const m of MAN.get()) { if (!D[m.em]) continue; const k = m.o && m.o.auto; if (k) { if (vistos.has(k)) continue; vistos.add(k); if (D.ativos[m.o.ticker]?.classe === 'fii' && temMesFII((m.o.dataPgto || '').slice(0, 7), m.o.conta)) continue; } if (m.em === 'lancamentos' && m.o.ticker && !D.ativos[m.o.ticker]) { D.ativos[m.o.ticker] = { classe: m.o.classe || (m.o.precoUSD != null ? 'exterior' : /11$/.test(m.o.ticker) ? 'fii' : 'acao'), setor: '' }; if (m.o.precoUSD != null) D.cotacoes.usd[m.o.ticker] ||= m.o.precoUSD; else if (m.o.preco) D.cotacoes.brl[m.o.ticker] ||= m.o.preco; } D[m.em].push(m.o); } }
 // proventos anunciados que o robô trouxe: entram sozinhos para os ativos que estavam na carteira na data-com
