@@ -274,7 +274,7 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
 // CVM: último resultado divulgado por empresa (release ou ITR/DFP entregue). O arquivo da CVM é regerado de manhã com as entregas até a véspera. Uma vez por dia.
 {
   const ant = existsSync('mercado.json') ? JSON.parse(readFileSync('mercado.json', 'utf8')) : {}, hojeR = new Date().toISOString().slice(0, 10);
-  if (ant.resultados && ant.resultadosV === 2 && ant.resultadosEm === hojeR && !process.env.RESULTADOS) { saida.resultados = ant.resultados; saida.resultadosEm = hojeR; saida.resultadosV = 2; status.resultados = 'do dia (' + Object.keys(ant.resultados).length + ')'; }
+  if (ant.resultados && ant.resultadosV === 3 && ant.resultadosEm === hojeR && !process.env.RESULTADOS) { saida.resultados = ant.resultados; saida.resultadosEm = hojeR; saida.resultadosV = 3; status.resultados = 'do dia (' + Object.keys(ant.resultados).length + ')'; }
   else { if (ant.resultados) { saida.resultados = ant.resultados; saida.resultadosEm = ant.resultadosEm; saida.resultadosV = ant.resultadosV; } await tenta('resultados', async () => {
     const { execSync } = await import('node:child_process'); const an = new Date().getUTCFullYear(), dig = x => (x || '').replace(/\D/g, '');
     const baixa = async (url, arq) => { const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(180000) }); if (!r.ok) throw new Error(url + ' HTTP ' + r.status); writeFileSync(arq, Buffer.from(await r.arrayBuffer())); };
@@ -291,7 +291,7 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
     for (const [k, o] of ent) { const refs = Object.keys(o).sort(), u = refs[refs.length - 1]; if (!u) continue; let y = +u.slice(0, 4), m = +u.slice(5, 7) + 3; if (m > 12) { m -= 12; y++; }
       const antes = o[fimTri(y - 1, m)]; if (!antes) continue; const pd = (+antes.slice(0, 4) + 1) + antes.slice(4); if (pd < hojeR) continue;
       const x = melhor.get(k) || { d: null }; x.pr = `${m / 3}T${String(y).slice(2)}`; x.pd = pd; melhor.set(k, x); nPx++; }
-    const res = {}; for (const [k, o] of melhor) for (const t of tk.get(k)) res[t] = o; saida.resultadosV = 2;
+    const res = {}; for (const [k, o] of melhor) for (const t of tk.get(k)) res[t] = o; saida.resultadosV = 3;
     if (!Object.keys(res).length) throw new Error('nenhum resultado encontrado');
     saida.resultados = res; saida.resultadosEm = hojeR; const am = Object.entries(res).filter(x => x[1].d).sort((a, b) => (a[1].d < b[1].d ? 1 : -1)).slice(0, 3).map(([t, o]) => `${t} ${o.d} ${o.tipo} ${o.a}`);
     return `ok ${Object.keys(res).length} códigos de ${melhor.size} empresas, ${nPx} com próxima data estimada; ${am.join(' / ')}`;
