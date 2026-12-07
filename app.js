@@ -418,19 +418,47 @@ const fiisEsperados = () => carteira().itens.filter(i => i.cat === 'fiis' && i.q
 const cardEsperados = esp => esp.length ? `<section class="card"><details class="rec"><summary><h2>Previsão dos FIIs <span>por mês</span> <b class="num">${R(esp.reduce((t, x) => t + x.v, 0))}</b></h2></summary><div class="colh"><span>Último rendimento × cotas</span><span>Estimativa</span></div><ul class="lista">${esp.map(x => `<li data-id="${esc(x.t)}"><span class="n">🏢 ${esc(x.t)}</span><span class="v num">${R(x.v)}</span><span class="d">${fQ.format(x.q)} cotas × ${R(x.u)}</span><span class="p mut">${x.ref}</span></li>`).join('')}</ul></details></section>` : '';
 let catProv = 'tudo', recMes = true, recAno = false;
 document.addEventListener('toggle', e => { if (e.target.id === 'dMes') recMes = e.target.open; else if (e.target.id === 'dAno') recAno = e.target.open; }, true);
-function abrirDetProv(pref, rotulo) {
+// FIIs fundo a fundo: o total do mês (planilha) é mantido e repartido pelo rendimento por cota de cada fundo × cotas na data-com
+const FII_SPL = { BCFF11: ['2023-12-01', 8], XPSF11: ['2022-05-15', 10], GGRC11: ['2024-03-15', 10] }; // desdobramentos que as quantidades importadas já trazem embutidos
+let FIIW = null;
+async function pesosFII() {
+  if (FIIW) return FIIW;
+  const r = await fetch('fiihist.json'); if (!r.ok) throw 0; const H = (await r.json()).fiis || {};
+  const W = new Map(), cache = new Map(), pos = d => { if (!cache.has(d)) cache.set(d, new Map(posicoes(d).map(p => [p.conta + '|' + p.ticker, p]))); return cache.get(d); };
+  const evs = t => { const o = []; let ant = ''; for (let [com, pag, v, tp] of H[t] || []) { if (tp === 'A' || !(v > 0)) continue; const ch = com + '|' + v; if (ch === ant) continue; ant = ch; if (FII_SPL[t] && com < FII_SPL[t][0]) v /= FII_SPL[t][1]; o.push([com, (pag || com).slice(0, 7), v]); } return o; };
+  const soma = (k, t, x) => { if (!W.has(k)) W.set(k, new Map()); const m = W.get(k); m.set(t, (m.get(t) || 0) + x); };
+  for (const t in D.ativos) { if (D.ativos[t].classe !== 'fii') continue; for (const [com, mes, v] of evs(t)) for (const c of Object.keys(CONTAS)) { const q = pos(com).get(c + '|' + t)?.qtd || 0; if (q > 0) soma(mes + '|' + c, t, q * v); } }
+  // sobra persistente (meses seguidos em que o total digitado supera a reconstrução): procura o fundo, fora da base, cujo rendimento por cota a reproduz
+  const res = new Map(), porC = new Map();
+  for (const f of D.rendimentosFII) { if (f.auto || !f.valor) continue; const w = W.get(f.mes + '|' + f.conta), d = f.valor - (w ? [...w.values()].reduce((a, x) => a + x, 0) : 0); const o = res.get(f.mes) || { s: 0, d: 0 }; o.s += f.valor; o.d += d; res.set(f.mes, o); porC.set(f.mes + '|' + f.conta, d); }
+  const meses = [...res.keys()].sort(); let run = [], melhor = [];
+  for (const m of meses) { const o = res.get(m); if (o.d > 25 && o.d > o.s * 0.01 && (!run.length || addMes(run[run.length - 1], 1) === m)) run.push(m); else { if (run.length > melhor.length) melhor = run; run = o.d > 25 && o.d > o.s * 0.01 ? [m] : []; } }
+  if (run.length > melhor.length) melhor = run;
+  if (melhor.length >= 6) { const y = melhor.map(m => res.get(m).d), yy = y.reduce((a, x) => a + x * x, 0); let top = null;
+    for (const t in H) { if (D.ativos[t]) continue; const pm = {}; for (const [, mes, v] of evs(t)) pm[mes] = (pm[mes] || 0) + v; const x = melhor.map(m => pm[m] || 0), xx = x.reduce((a, v) => a + v * v, 0); if (!xx) continue; const q = x.reduce((a, v, i) => a + v * y[i], 0) / xx, e = y.reduce((a, v, i) => a + (v - q * x[i]) ** 2, 0) / yy; if (q >= 1 && (!top || e < top.e)) top = { t, q, e, x }; }
+    if (top && top.e < 0.1) { const cs = Object.keys(CONTAS), sc = c => melhor.reduce((a, m) => a + (porC.get(m + '|' + c) || 0), 0), c = cs.sort((a, b) => sc(b) - sc(a))[0]; melhor.forEach((m, i) => { if (top.x[i] > 0 && W.has(m + '|' + c)) soma(m + '|' + c, top.t + ' (estimado)', top.q * top.x[i]); }); } }
+  return (FIIW = W);
+}
+async function abrirDetProv(pref, rotulo) {
+  let W = null; try { W = await pesosFII(); } catch (_) {}
   const TP = { dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' }, g = new Map();
   const add = (nome, emoji, linha, v, fut) => { const o = g.get(nome) || { nome, emoji, v: 0, fut: 0, ls: [] }; if (fut) o.fut += v; else o.v += v; o.ls.push(linha); g.set(nome, o); };
   const quer = c => catProv === 'tudo' || catProv === c;
   for (const p of D.proventos) { if (!filtro(p.conta) || !p.dataPgto || !p.dataPgto.startsWith(pref)) continue; const fii = D.ativos[p.ticker]?.classe === 'fii'; if (!quer(fii ? 'fiis' : 'acoes')) continue; const fut = p.dataPgto > HOJE;
     add(p.ticker, fii ? '🏢' : '📈', `${dBR(p.dataPgto).slice(0, 5)} · ${TP[p.tipo] || p.tipo}${p.auto ? ' (automático)' : ''} · ${CONTAS[p.conta]} · <b class="num">${R(p.liquido)}</b>${fut ? ' · a receber' : ''}`, p.liquido, fut); }
-  if (quer('fiis')) for (const f of D.rendimentosFII) if (filtro(f.conta) && f.mes.startsWith(pref) && f.mes <= MES_ATUAL && f.valor) add('FIIs, total do mês', '🏢', `${mBR(f.mes)} · ${CONTAS[f.conta]} · <b class="num">${R(f.valor)}</b>`, f.valor);
+  let rep = false;
+  if (quer('fiis')) { const porF = new Map();
+    for (const f of D.rendimentosFII) { if (!(filtro(f.conta) && f.mes.startsWith(pref) && f.mes <= MES_ATUAL && f.valor)) continue;
+      const w = W?.get(f.mes + '|' + f.conta), tw = w ? [...w.values()].reduce((t, x) => t + x, 0) : 0;
+      if (!w || tw < f.valor * 0.5) { add('FIIs, total do mês', '🏢', `${mBR(f.mes)} · ${CONTAS[f.conta]} · <b class="num">${R(f.valor)}</b>`, f.valor); continue; }
+      rep = true; for (const [t, x] of w) { const k = t + '|' + f.conta; porF.set(k, (porF.get(k) || 0) + f.valor * x / tw); } }
+    for (const [k, v] of porF) { const [t, c] = k.split('|'); add(t, '🏢', `Rendimento · ${CONTAS[c]} · <b class="num">${R(v)}</b>`, v); } }
   if (quer('exterior') && filtro('avenue')) for (const r of D.rendaMensal) if (r.usaBRL && r.mes.startsWith(pref) && r.mes <= MES_ATUAL) add('Exterior, total do mês', '🌎', `${mBR(r.mes)} · <b class="num">${R(r.usaBRL)}</b>${r.usaUSD ? ' · ' + fUSD.format(r.usaUSD) : ''}`, r.usaBRL);
   const L = [...g.values()].sort((a, b) => b.v + b.fut - (a.v + a.fut)), tot = L.reduce((t, o) => t + o.v, 0), fut = L.reduce((t, o) => t + o.fut, 0);
   dlg.innerHTML = `<div class="form"><h3>Proventos de ${esc(rotulo)}</h3>
     <div class="vivo"><div><small>Recebido</small><b class="num">${R(tot)}</b></div>${fut > 0 ? `<div><small>A receber</small><b class="num">${R(fut)}</b></div>` : `<div><small>Ativos</small><b class="num">${L.length}</b></div>`}</div>
     ${L.length ? `<ul class="lista det">${L.map(o => `<li class="fixo"><span class="n">${o.emoji} ${esc(o.nome)}</span><span class="v num">${R(o.v + o.fut)}</span><span class="d">${o.ls.join('<br>')}</span></li>`).join('')}</ul>` : '<p class="vazio">Nenhum provento neste período.</p>'}
-    ${L.some(o => o.nome.startsWith('FIIs')) ? '<p class="vazio" style="font-size:11.5px">Os rendimentos dos FIIs vieram da planilha só como total do mês por conta, sem separar por fundo.</p>' : ''}
+    ${rep ? '<p class="vazio" style="font-size:11.5px">FIIs: total do mês da planilha, repartido entre os fundos pelo rendimento por cota de cada um.</p>' : L.some(o => o.nome.startsWith('FIIs')) ? '<p class="vazio" style="font-size:11.5px">FIIs sem divisão por fundo neste período.</p>' : ''}
     <div class="acoes" style="grid-template-columns:1fr"><button type="button" class="no" id="cx">Fechar</button></div></div>`;
   dlg.querySelector('#cx').onclick = fechar; dlg.showModal();
 }
@@ -1061,7 +1089,7 @@ function aplicaManuais() { const vistos = new Set(); for (const m of MAN.get()) 
 function autoProventos(M) {
   if (!Array.isArray(M.agenda) || !M.agenda.length) return;
   const TIPO = { 'DIVIDENDO': 'dividendo', 'JRS CAP PROPRIO': 'jcp', 'RENDIMENTO': 'rendimento' };
-  const cache = new Map(); const pos = d => { if (!cache.has(d)) cache.set(d, posicoes(d)); return cache.get(d); };
+  const cache = new Map(); const pos = d => { if (!cache.has(d)) cache.set(d, new Map(posicoes(d).map(p => [p.conta + '|' + p.ticker, p]))); return cache.get(d); };
   const dias = (a, b) => Math.abs(new Date(a) - new Date(b)) / 864e5;
   const guardar = []; const man = MAN.get(); const jaMan = new Set(man.map(m => m.o && m.o.auto).filter(Boolean));
   for (const e of M.agenda) {
