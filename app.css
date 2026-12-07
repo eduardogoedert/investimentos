@@ -578,3 +578,5 @@ details.hj.mais>summary .d{padding-left:0;color:var(--navy2)}
 h2.rc{cursor:pointer}h2.rc .seta{margin-left:auto}.card.fechado>h2.rc{margin-bottom:0}
 .legp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px 8px;font-size:11.5px;white-space:nowrap}.legp span{overflow:hidden;text-overflow:ellipsis}.legp i{width:9px;height:9px;margin-right:4px}
 .legp{font-size:11px;gap:5px 4px}.legp i{margin-right:3px}h2.rc .seta{font-size:13px;font-weight:400}
+.rosca-l{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px 4px}.rosca-l li{font-size:11px;gap:3px;padding:2px 0}.rosca-l li b{font-weight:600}
+.rosca-l.c2{grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 8px}.rosca-l.c2 li{font-size:12px;gap:5px}
