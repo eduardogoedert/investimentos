@@ -305,8 +305,8 @@ V.inicio = () => {
       <h2>Alocação <button class="mini" id="edAl">Editar faixas</button></h2>
       <div class="aloc">${(() => { const esc0 = Math.min(1, 1.12 * Math.max(...al.map(([k, a]) => Math.max(alvo[a][2], (c.cats[k]?.valor || 0) / base)))) || 1; const pc = x => Math.min(100, x / esc0 * 100);
         return al.map(([k, a]) => { const v = c.cats[k]?.valor || 0, f = v / base, [mi, id, ma] = alvo[a]; const st = f < mi - 1e-9 ? 'baixo' : f > ma + 1e-9 ? 'alto' : 'ok';
-        return `<div><div class="l"><span>${CAT[k].emoji} ${CAT[k].nome}</span><span class="num"><b class="${st}">${P(f)}</b> <span class="mut">alvo ${P0(mi)} a ${P0(ma)}</span></span></div><div class="trilho"><em style="left:${pc(mi)}%;width:${Math.max(0.6, pc(ma) - pc(mi))}%"></em><i class="${st}" data-w="${pc(f)}"></i><u style="left:${pc(id)}%"></u></div></div>`; }).join(''); })()}</div>
-      <div class="leg"><span><i class="ok"></i>Na faixa</span><span><i class="baixo"></i>Abaixo</span><span><i class="alto"></i>Acima</span><span><u></u>Ideal</span></div>
+        return `<div><div class="l"><span>${CAT[k].emoji} ${CAT[k].nome}</span><span class="num"><span class="mut">hoje</span> <b class="${st}">${P(f)}</b></span></div><div class="trilho"><i class="${st}" data-w="${pc(f)}"></i><s style="left:${pc(mi)}%"></s><s style="left:${pc(ma)}%"></s><u style="left:${pc(id)}%"></u></div><div class="alv num"><span><s></s>mínimo ${P0(mi)}</span><span><u></u>ideal ${P0(id)}</span><span><s></s>máximo ${P0(ma)}</span></div></div>`; }).join(''); })()}</div>
+      <div class="leg"><span><i class="ok"></i>Na faixa</span><span><i class="baixo"></i>Abaixo</span><span><i class="alto"></i>Acima</span></div>
     </section>`}
     <section class="card">
       <h2>Por categoria</h2>
