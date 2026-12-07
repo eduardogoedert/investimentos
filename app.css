@@ -473,3 +473,5 @@ details.rec[open]>summary{margin-bottom:10px}
 .anos summary .v{text-align:right;font-weight:700;white-space:nowrap}.anos summary .d,.anos summary .p{font-size:12.5px;white-space:nowrap}.anos summary .d{color:var(--ink3)}.anos summary .p{text-align:right}
 .anos .dest{margin:0 4px 4px 18px;font-size:12px;white-space:normal;overflow-wrap:anywhere}
 .anos details .lista{margin:0 0 8px 18px}.anos details .lista li{padding:6px 4px}.anos details .lista .n{font-weight:500}.anos details .lista .v{font-weight:600;font-size:13.5px}
+
+.card h2 .h2bt{margin-left:auto;display:flex;gap:6px;align-items:center;font:inherit}.card h2 .h2bt .mini{margin:0}

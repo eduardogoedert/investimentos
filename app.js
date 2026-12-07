@@ -2,11 +2,11 @@
 'use strict';
 // ---------- estado ----------
 // armazenamento: no app hospedado, as chaves de SYNC também vão para a nuvem
-const SYNC = ['manuais', 'edits', 'exig', 'alvo', 'meus', 'faixas', 'proj', 'despesa', 'hist'];
+const SYNC = ['manuais', 'edits', 'exig', 'alvo', 'meus', 'faixas', 'proj', 'despesa', 'hist', 'fechos'];
 const LS = {
   getItem: k => localStorage.getItem(k),
   // toda gravação passa por aqui: é o único ponto que alimenta o Histórico (nenhuma tela registra por conta própria)
-  setItem: (k, v) => { v = String(v); let ant = null; try { ant = localStorage.getItem(k); } catch (_) {} localStorage.setItem(k, v); try { if (k !== 'hist' && SYNC.includes(k) && ant !== v) histReg(k, ant, v); } catch (_) {} if (LS.sobe && SYNC.includes(k)) LS.sobe(k, v); },
+  setItem: (k, v) => { v = String(v); let ant = null; try { ant = localStorage.getItem(k); } catch (_) {} localStorage.setItem(k, v); try { if (k !== 'hist' && k !== 'fechos' && SYNC.includes(k) && ant !== v) histReg(k, ant, v); } catch (_) {} if (LS.sobe && SYNC.includes(k)) LS.sobe(k, v); },
   sobe: null,
 };
 let D = null;                 // dados importados
@@ -167,7 +167,7 @@ function carteira() {
 function rendaMensal() {
   const m = new Map();
   const add = (mes, k, v) => { if (!m.has(mes)) m.set(mes, { mes, acoes: 0, fiis: 0, eua: 0, receber: 0 }); m.get(mes)[k] += v; };
-  for (const p of D.proventos) { if (!filtro(p.conta) || !p.dataPgto) continue; if (p.dataPgto > HOJE) add(p.dataPgto.slice(0, 7), 'receber', p.liquido); else add(p.dataPgto.slice(0, 7), D.ativos[p.ticker]?.classe === 'fii' ? 'fiis' : 'acoes', p.liquido); }
+  for (const p of D.proventos) { if (!filtro(p.conta) || !p.dataPgto) continue; if (p.dataPgto > HOJE) add(p.dataPgto.slice(0, 7), 'receber', p.liquido); else add(p.dataPgto.slice(0, 7), p.ext ? 'eua' : D.ativos[p.ticker]?.classe === 'fii' ? 'fiis' : 'acoes', p.liquido); }
   for (const f of D.rendimentosFII) if (filtro(f.conta)) add(f.mes, 'fiis', f.valor);
   if (filtro('avenue')) for (const r of D.rendaMensal) if (r.usaBRL) add(r.mes, 'eua', r.usaBRL);
   const arr = [...m.values()].sort((a, b) => (a.mes < b.mes ? -1 : 1));
@@ -187,13 +187,13 @@ const resMedia = d => [[mBR(d.mes), R(d.valor)], ['Variação 1 ano', d.a12 ? `<
 // ---------- evolução (fechamentos) ----------
 function evolucao() {
   const m = new Map();
-  for (const f of D.fechamentos) { if (!filtro(f.conta)) continue; const r = m.get(f.mes) || { mes: f.mes, valor: 0, aporte: 0 }; r.valor += f.valor; r.aporte += f.aporte; m.set(f.mes, r); }
+  for (const f of fechs()) { if (!filtro(f.conta)) continue; const r = m.get(f.mes) || { mes: f.mes, valor: 0, aporte: 0 }; r.valor += f.valor; r.aporte += f.aporte; if (f.est) r.est = true; if (f.aj) r.aj = (r.aj || 0) + f.aj; m.set(f.mes, r); }
   return [...m.values()].sort((a, b) => (a.mes < b.mes ? -1 : 1));
 }
 
 function serieEvo(c) {
   const ev = evolucao(); const s = ev.map(x => ({ ...x, rot: x.mes.slice(0, 4) }));
-  if (s.length && s[s.length - 1].mes < MES_ATUAL) s.push({ mes: MES_ATUAL, valor: c.investido, aporte: aportesTab().filter(x => x.manual).reduce((t, x) => t + x.v, 0), hoje: true, rot: MES_ATUAL.slice(0, 4) });
+  if (s.length && s[s.length - 1].mes < MES_ATUAL) s.push({ mes: MES_ATUAL, valor: c.investido, aporte: aportesTab().filter(x => x.pos).reduce((t, x) => t + x.v, 0), est: aportesTab().some(x => x.pos && x.est), hoje: true, rot: MES_ATUAL.slice(0, 4) });
   return s;
 }
 // ---------- componentes ----------
@@ -288,7 +288,7 @@ const cvUSD = rows => rows.map(x => { const q = fxMes(x.mes), o = { ...x }; for 
 const comUSD = f => Object.assign((...a) => { USDF = true; try { return f(...a); } finally { USDF = false; } }, { usd: true });
 const btUSD = on => (on ? `<button class="mini" data-usd type="button">${emUSD ? 'Ver em R$' : 'Ver em US$'}</button>` : '');
 document.addEventListener('click', e => { if (!e.target.closest?.('[data-usd]')) return; e.preventDefault(); emUSD = !emUSD; const y = scrollY; mostrar(); scrollTo(0, y); });
-const resEvo = (d, a) => { const g = a ? d.valor - a.valor - d.aporte : null, sg = v => (v == null ? '—' : `<span class="${sinal(v)}">${v > 0 ? '+' : v < 0 ? '−' : ''}${N(Math.abs(v))}</span>`), pc = v => (v == null || !(a.valor > 0) ? '—' : `<span class="${sinal(v)}">${Ps(v / a.valor)}</span>`), ap = (d.aporte < 0 ? 'Resgate' : 'Aporte'), apos = d.hoje && a ? ' após ' + mBR(a.mes) : ''; return [[d.hoje ? 'Hoje' : mBR(d.mes), R(d.valor)], [ap + apos, N(Math.abs(d.aporte))], ['Variação líq.' + apos, sg(g)], ['Variação líq. em %', pc(g)]]; };
+const resEvo = (d, a) => { const g = a ? d.valor - a.valor - d.aporte - (d.aj || 0) : null, sg = v => (v == null ? '—' : `<span class="${sinal(v)}">${v > 0 ? '+' : v < 0 ? '−' : ''}${N(Math.abs(v))}</span>`), pc = v => (v == null || !(a.valor > 0) ? '—' : `<span class="${sinal(v)}">${Ps(v / a.valor)}</span>`), ap = (d.aporte < 0 ? 'Resgate' : 'Aporte') + (d.est && d.aporte ? ' estimado' : ''), apos = d.hoje && a ? (a.mes === addMes(MES_ATUAL, -1) ? ' no mês' : ' após ' + mBR(a.mes)) : ''; return [[d.hoje ? 'Hoje' : mBR(d.mes), R(d.valor)], [ap + apos, N(Math.abs(d.aporte))], ['Variação líq.' + apos, sg(g)], ['Variação líq. em %', pc(g)]]; };
 
 const PALETA = ['#2f7de1', '#00b89c', '#b146c2', '#e0a100', '#e5484d', '#7cb518', '#9a6b3f', '#3bb0c9', '#f2777a', '#8f5bd6', '#5b6b8c', '#9aa59d'];
 function rosca(el, itens) {
@@ -321,7 +321,7 @@ V.inicio = () => {
   const med = media12(r, ult); const medAnt = media12(r, addMes(ult, -12));
   const rent = c.custoAtivos ? c.varAtivos / c.custoAtivos : 0;
   const ytd = (() => { const ev = evolucao(), ano = MES_ATUAL.slice(0, 4); const ini = ev.filter(x => x.mes < ano + '-01').pop(); if (!ini) return null;
-    const ap = aportesTab().filter(x => x.mes.startsWith(ano)).reduce((t, x) => t + x.v, 0), g = c.investido - ini.valor - ap, b = ini.valor + ap / 2; return { ano, g, p: b > 0 ? g / b : 0 }; })();
+    const ap = aportesTab().filter(x => x.mes.startsWith(ano)).reduce((t, x) => t + x.v, 0), g = c.investido - ini.valor - ap - ev.filter(x => x.mes.startsWith(ano)).reduce((t, x) => t + (x.aj || 0), 0), b = ini.valor + ap / 2; return { ano, g, p: b > 0 ? g / b : 0 }; })();
   const alvo = D.alocacaoAlvo; const base = c.investido || 1;
   const al = [['rf', 'rendaFixa'], ['acoes', 'acoes'], ['fiis', 'fiis'], ['exterior', 'exterior'], ['caixa', 'caixa']];
   const podeU = conta === 'avenue', U = podeU && emUSD, rC = U ? cvUSD(r) : r, wr = f => (U ? comUSD(f) : f);
@@ -335,7 +335,7 @@ V.inicio = () => {
       ${conta === 'avenue' && D.cotacoes.usdbrl > 0 ? `<div class="emusd num"><small>Em dólar</small><b>${fUSD.format(c.investido / D.cotacoes.usdbrl)}</b><span>dólar a ${fCam.format(D.cotacoes.usdbrl)}${D.cotacoes.usdAuto ? ' · agora' : ''}</span></div>` : ''}
       <div class="sub"><span class="mut">Patrimônio total <b class="num">${R(c.total)}</b></span></div>
     </section>
-    <section class="card"><h2>Evolução <span>até hoje</span>${btUSD(podeU)}</h2><div class="fig baixa" id="gEvo"></div><div class="l2" style="justify-content:flex-start;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="mini" id="btAnos" type="button">Ano a ano</button></div></section>
+    <section class="card"><h2>Evolução<span class="h2bt">${btUSD(podeU)}<button class="mini" id="btAnos" type="button">🔍 Detalhes</button></span></h2><div class="fig baixa" id="gEvo"></div></section>
     <div class="duo">
       ${ytd ? `<div class="destaque t-${sinal(ytd.g)}"><div class="rot">Resultado em ${ytd.ano}</div><div class="v num ${sinal(ytd.g)}">${RG(ytd.g)}</div><div class="s num ${sinal(ytd.g)}">${Ps(ytd.p)} no ano</div></div>` : `<div class="destaque t-${sinal(c.varAtivos)}"><div class="rot">Valorização</div><div class="v num ${sinal(c.varAtivos)}">${RG(c.varAtivos)}</div><div class="s num ${sinal(rent)}">${Ps(rent)} sobre custo</div></div>`}
       <div class="destaque"><div class="rot">Proventos médios</div><div class="v num">${RG(med)}</div><div class="s num ${sinal(med - medAnt)}">${medAnt ? Ps(med / medAnt - 1) + ' em 1 ano' : '—'}</div></div>
@@ -495,8 +495,8 @@ async function abrirDetProv(pref, rotulo) {
   const TP = { dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' }, g = new Map();
   const add = (nome, emoji, linha, v, fut) => { const o = g.get(nome) || { nome, emoji, v: 0, fut: 0, ls: [] }; if (fut) o.fut += v; else o.v += v; o.ls.push(linha); g.set(nome, o); };
   const quer = c => catProv === 'tudo' || catProv === c;
-  for (const p of D.proventos) { if (!filtro(p.conta) || !p.dataPgto || !p.dataPgto.startsWith(pref)) continue; const fii = D.ativos[p.ticker]?.classe === 'fii'; if (!quer(fii ? 'fiis' : 'acoes')) continue; const fut = p.dataPgto > HOJE;
-    add(p.ticker, fii ? '🏢' : '📈', `${dBR(p.dataPgto).slice(0, 5)} · ${TP[p.tipo] || p.tipo}${p.auto ? ' (automático)' : ''} · ${CONTAS[p.conta]} · <b class="num">${R(p.liquido)}</b>${fut ? ' · a receber' : ''}`, p.liquido, fut); }
+  for (const p of D.proventos) { if (!filtro(p.conta) || !p.dataPgto || !p.dataPgto.startsWith(pref)) continue; const fii = D.ativos[p.ticker]?.classe === 'fii'; if (!quer(p.ext ? 'exterior' : fii ? 'fiis' : 'acoes')) continue; const fut = p.dataPgto > HOJE;
+    add(p.ticker, p.ext ? '🌎' : fii ? '🏢' : '📈', `${dBR(p.dataPgto).slice(0, 5)} · ${TP[p.tipo] || p.tipo}${p.auto ? ' (automático)' : ''} · ${CONTAS[p.conta]} · <b class="num">${R(p.liquido)}</b>${fut ? ' · a receber' : ''}`, p.liquido, fut); }
   let rep = false;
   if (quer('fiis')) { const porF = new Map();
     for (const f of D.rendimentosFII) { if (!(filtro(f.conta) && f.mes.startsWith(pref) && f.mes <= MES_ATUAL && f.valor)) continue;
@@ -515,7 +515,7 @@ async function abrirDetProv(pref, rotulo) {
 }
 V.proventos = () => {
   const KP = { acoes: 'acoes', fiis: 'fiis', exterior: 'eua' }, kp = KP[catProv], CLP = { acoes: 'acao', fiis: 'fii' }[catProv];
-  const daCat = t => catProv === 'tudo' || (CLP ? (D.ativos[t]?.classe === 'fii' ? 'fii' : 'acao') === CLP : false);
+  const daCat = t => catProv === 'tudo' || (D.ativos[t]?.classe === 'exterior' ? catProv === 'exterior' : CLP ? (D.ativos[t]?.classe === 'fii' ? 'fii' : 'acao') === CLP : false);
   let r = rendaMensal(); const ult = addMes(MES_ATUAL, -1);
   if (kp) { r = r.map(x => ({ mes: x.mes, acoes: 0, fiis: 0, eua: 0, receber: 0, [kp]: x[kp], total: x[kp] })); const i0 = r.findIndex(x => x.total > 0); r = i0 < 0 ? [] : r.slice(i0); }
   // FIIs: esperado por mês = último rendimento por cota × cotas de hoje (estimativa)
@@ -568,12 +568,12 @@ V.proventos = () => {
 // ano a ano, com os meses de cada ano recolhidos; reúne o que antes estava em "Mês a mês", "Fechamento por ano" e "Aportes"
 function abrirAnos() {
   const ev = serieEvo(carteira()), anos = new Map(), D2 = destinoAno(), nomeC = { acoes: 'Ações', fiis: 'FIIs', exterior: 'Exterior', rf: 'Renda fixa' };
-  const sg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + N(Math.abs(v)), ap = v => (v ? (v < 0 ? 'resgate ' : 'aporte ') + N(Math.abs(v)) : 'sem aporte');
-  ev.forEach((x, i) => { const a = x.mes.slice(0, 4), ant = ev[i - 1]; const o = anos.get(a) || { ano: a, aporte: 0, ganho: 0, ini: ant ? ant.valor : x.valor - x.aporte, fim: 0, ms: [] }; o.aporte += x.aporte; const g = ant ? x.valor - ant.valor - x.aporte : null; o.ganho += g || 0; o.fim = x.valor; if (ant) o.ms.push({ rot: x.hoje ? 'hoje' : mBR(x.mes), aporte: x.aporte, g, p: ant.valor > 0 ? g / ant.valor : 0 }); anos.set(a, o); });
-  dlg.innerHTML = `<div class="form"><h3>Ano a ano</h3><div class="colh"><span>Aporte</span><span>Variação sem o aporte</span></div><div class="anos">${[...anos.values()].reverse().map(o => { const d = D2.get(o.ano), dt = d ? d.acoes + d.fiis + d.exterior + d.rf : 0;
-    return `<details><summary><span class="n">${o.ano}</span><span class="v num">${R(o.fim)}</span><span class="d num">${ap(o.aporte)}</span><span class="p num ${sinal(o.ganho)}">${sg(o.ganho)} · ${Ps((o.ini + o.aporte / 2) > 0 ? o.ganho / (o.ini + o.aporte / 2) : 0)}</span></summary>
+  const sg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + N(Math.abs(v)), ap = (v, e) => (v ? (v < 0 ? 'resgate ' : e ? 'aporte estimado ' : 'aporte ') + N(Math.abs(v)) : 'sem aporte');
+  ev.forEach((x, i) => { const a = x.mes.slice(0, 4), ant = ev[i - 1]; const o = anos.get(a) || { ano: a, aporte: 0, ganho: 0, ini: ant ? ant.valor : x.valor - x.aporte, fim: 0, ms: [] }; o.aporte += x.aporte; if (x.est && x.aporte) o.est = true; const g = ant ? x.valor - ant.valor - x.aporte - (x.aj || 0) : null; o.ganho += g || 0; o.fim = x.valor; if (ant) o.ms.push({ rot: x.hoje ? 'hoje' : mBR(x.mes), est: x.est, aporte: x.aporte, g, p: ant.valor > 0 ? g / ant.valor : 0 }); anos.set(a, o); });
+  dlg.innerHTML = `<div class="form"><h3>Evolução ano a ano</h3><div class="colh"><span>Aporte</span><span>Variação sem o aporte</span></div><div class="anos">${[...anos.values()].reverse().map(o => { const d = D2.get(o.ano), dt = d ? d.acoes + d.fiis + d.exterior + d.rf : 0;
+    return `<details><summary><span class="n">${o.ano}</span><span class="v num">${R(o.fim)}</span><span class="d num">${ap(o.aporte, o.est)}</span><span class="p num ${sinal(o.ganho)}">${sg(o.ganho)} · ${Ps((o.ini + o.aporte / 2) > 0 ? o.ganho / (o.ini + o.aporte / 2) : 0)}</span></summary>
       ${dt > 0 ? `<p class="dest mut num">Compras: ${Object.keys(nomeC).filter(k => d[k] > 0).map(k => `${nomeC[k]} ${P0(d[k] / dt)}`).join(' · ')}</p>` : ''}
-      <ul class="lista">${o.ms.slice().reverse().map(m => `<li class="fixo"><span class="n">${m.rot}</span><span class="v num ${sinal(m.g)}">${sg(m.g)} · ${Ps(m.p)}</span><span class="d num">${ap(m.aporte)}</span></li>`).join('')}</ul></details>`; }).join('')}</div><div class="acoes" style="grid-template-columns:1fr"><button type="button" class="no" id="cx">Fechar</button></div></div>`;
+      <ul class="lista">${o.ms.slice().reverse().map(m => `<li class="fixo"><span class="n">${m.rot}</span><span class="v num ${sinal(m.g)}">${sg(m.g)} · ${Ps(m.p)}</span><span class="d num">${ap(m.aporte, m.est)}</span></li>`).join('')}</ul></details>`; }).join('')}</div><div class="acoes" style="grid-template-columns:1fr"><button type="button" class="no" id="cx">Fechar</button></div></div>`;
   dlg.querySelector('#cx').onclick = fechar; if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0;
 }
 V.evolucao = () => { location.replace('#inicio'); };
@@ -986,7 +986,7 @@ function indic(t) {
   const divs = Object.values(x.divAnos || {}); const divMed = divs.length ? divs.slice(-3).reduce((a, b) => a + b, 0) / Math.min(3, divs.length) : null;
   const mcap = x.acoes && preco ? (x.acoes / (x.unit || 1)) * preco : null;
   return { ...x, t, preco, lpa, teto, margem: teto && preco ? teto / preco - 1 : null, lpaP: lpa && preco ? lpa / preco : null,
-    auto: !!m, roe: m?.roe ?? x.roe, dividaEbit: x.dividaEbit ?? (m?.dlEbit || null), lpaPlan, dyAtual: m?.dy ?? null,
+    auto: !!m, roe: m?.roe ?? x.roe, dividaEbit: m?.dlEbit ?? x.dividaEbit ?? null, lpaPlan, dyAtual: m?.dy ?? null,
     pl: lpa && preco ? preco / lpa : null, pvp: m?.pvp ?? (mcap && x.plM ? mcap / (x.plM * 1e6) : null),
     meu, lpaAuto, tetoAuto, payout, payAuto: payAuto != null, dyProj: lpa && payout != null && preco ? (lpa * payout) / preco : null, bazin: divMed ? divMed / 0.06 : null, divMed };
 }
@@ -1090,7 +1090,7 @@ V.ir = () => {
     addBem('Renda fixa', r.tipo === 'Debênture' ? r.nome : r.tipo, `Aplicado em ${dBR(r.dataAplic)}`, vAn, vAt);
   }
   const ano = x => x && x.startsWith(anoIR);
-  const prov = D.proventos.filter(p => contasT.includes(p.conta) && ano(p.dataPgto) && p.dataPgto <= HOJE);
+  const prov = D.proventos.filter(p => !p.ext && contasT.includes(p.conta) && ano(p.dataPgto) && p.dataPgto <= HOJE);
   const agrupa = arr => { const m = new Map(); for (const p of arr) { const o = m.get(p.ticker) || { t: p.ticker, liq: 0, bruto: 0 }; o.liq += p.liquido; o.bruto += p.bruto || p.liquido; m.set(p.ticker, o); } return [...m.values()].sort((a, b) => b.liq - a.liq); };
   const divs = agrupa(prov.filter(p => p.tipo !== 'jcp')), jcp = agrupa(prov.filter(p => p.tipo === 'jcp'));
   const fii = D.rendimentosFII.filter(f => contasT.includes(f.conta) && f.mes.startsWith(anoIR)).reduce((s, f) => s + f.valor, 0);
@@ -1234,14 +1234,16 @@ function autoProventos(M) {
   const guardar = []; const man = MAN.get(); const jaMan = new Set(man.map(m => m.o && m.o.auto).filter(Boolean));
   for (const e of M.agenda) {
     const at = D.ativos[e.t], tipo = TIPO[e.tipo]; if (!at || !tipo || !e.com || !(e.valor > 0)) continue;
-    const fii = at.classe === 'fii';
+    const fii = at.classe === 'fii', ext = at.classe === 'exterior'; if (!!e.usd !== ext) continue;
+    if (ext && (!e.pag || D.rendaMensal.some(r => r.mes === e.pag.slice(0, 7) && r.usaBRL > 0))) continue; // mês que a planilha já trouxe fechado
     for (const c of Object.keys(CONTAS)) {
       const q = pos(e.com).get(c + '|' + e.t)?.qtd || 0; if (!(q > 0)) continue;
       const key = [e.t, c, e.tipo, e.com, e.pag, e.valor].join('|');
       if (fii) { if (!e.pag || temMesFII(e.pag.slice(0, 7), c)) continue; }
       if (D.proventos.some(p => p.ticker === e.t && p.conta === c && (p.auto === key || (p.tipo === tipo && (p.dataCom === e.com || (Math.abs(p.valorUnit - e.valor) / e.valor < 0.02 && (!p.dataPgto || !e.pag || dias(p.dataPgto, e.pag) <= 45))))))) continue;
-      const bruto = q * e.valor;
-      const o = { dataCom: e.com, dataPgto: e.pag, conta: c, ticker: e.t, tipo, valorUnit: e.valor, qtdBase: q, bruto, liquido: tipo === 'jcp' ? bruto * 0.85 : bruto, origem: 'Automático', auto: key };
+      const fx = ext ? fxMes(e.pag.slice(0, 7)) : 1, bruto = q * e.valor * fx;
+      // exterior: 30% de imposto retido nos EUA, convertido pelo dólar do mês do pagamento
+      const o = { dataCom: e.com, dataPgto: e.pag, conta: c, ticker: e.t, tipo, valorUnit: e.valor * fx, qtdBase: q, bruto, liquido: ext ? bruto * 0.7 : tipo === 'jcp' ? bruto * 0.85 : bruto, origem: 'Automático', auto: key, ...(ext ? { ext: true, usdLiq: q * e.valor * 0.7 } : {}) };
       D.proventos.push(o);
       if (e.pag && e.pag <= HOJE && !jaMan.has(key)) guardar.push({ em: 'proventos', o });
     }
@@ -1297,6 +1299,8 @@ const cxAdjUSD = (desde = 0) => {
   let s = 0;
   for (const a of D.aportes) if (a.conta === 'avenue' && (a.ts || 0) > desde) s += a.usd ?? a.valor / (a.cambio || D.cotacoes.usdbrl || 5.5);
   for (const l of D.lancamentos) if (l.cx && l.conta === 'avenue' && l.precoUSD != null && (l.ts || 0) > desde) s += (l.tipo === 'venda' ? 1 : -1) * l.qtd * l.precoUSD;
+  const d0 = desde ? new Date(desde - new Date(desde).getTimezoneOffset() * 6e4).toISOString().slice(0, 10) : CX_INI, ini = d0 > CX_INI ? d0 : CX_INI;
+  for (const p of D.proventos) if (p.ext && p.conta === 'avenue' && p.dataPgto > ini && p.dataPgto <= HOJE) s += p.usdLiq || 0;
   return s;
 };
 const saldoUSD = () => { const o = saldoItem('avenue'), fx = D.cotacoes.usdbrl || 5.5; return (o ? o.valorUSD ?? o.valor / fx : 0) + cxAdjUSD(o?.cxTs || 0); };
@@ -1315,12 +1319,68 @@ const saldoItem = c => D.outros.find(x => x.conta === c && x.tipo === 'saldo');
 const saldoDe = c => { const o = saldoItem(c); return (o?.valor || 0) + cxAdj(c, o?.cxTs || 0); };
 // aportes por mês e conta: fechamentos da planilha + aportes lançados nos meses seguintes
 function aportesTab() {
-  const ult = {}; for (const f of D.fechamentos) if (!ult[f.conta] || f.mes > ult[f.conta]) ult[f.conta] = f.mes;
+  const F = fechs(), ult = {}; for (const f of F) if (!ult[f.conta] || f.mes > ult[f.conta]) ult[f.conta] = f.mes;
   const linhas = [];
-  for (const f of D.fechamentos) if (filtro(f.conta) && f.aporte) linhas.push({ mes: f.mes, conta: f.conta, v: f.aporte });
-  for (const a of D.aportes) if (filtro(a.conta) && a.data.slice(0, 7) > (ult[a.conta] || '')) linhas.push({ mes: a.data.slice(0, 7), conta: a.conta, v: a.valor, manual: true });
+  for (const f of F) if (filtro(f.conta) && f.aporte) linhas.push({ mes: f.mes, conta: f.conta, v: f.aporte, est: f.est });
+  // depois do último mês fechado (o mês em curso): aportes lançados, ou a estimativa enquanto não houver nenhum
+  for (const c of Object.keys(CONTAS)) { if (!filtro(c)) continue; let m = ult[c] ? addMes(ult[c], 1) : MES_ATUAL; for (; m <= MES_ATUAL; m = addMes(m, 1)) { const a = aporteMes(c, m); if (a.v) linhas.push({ mes: m, conta: c, v: a.v, est: a.est, pos: true }); } }
   return linhas;
 }
+// ---------- fechamentos automáticos: depois do último mês da planilha, o app fecha cada mês sozinho ----------
+// valor = posições no fim do mês × cotação do último pregão (B3 e exterior, arquivo do robô) + renda fixa na curva naquela data + caixa
+let FECHOS = null; const FCACHE = new Map();
+const fimMes = m => `${m}-${new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate()}`;
+function rfLiqEm(r, b) {
+  if (r.dataAplic && r.dataAplic > b) return 0;
+  const B0 = r._b ?? r.valorBruto, L0 = r._l ?? r.valorLiquido, I = D.mercado?.indices; if (!I?.ipca || !I?.cdi) return L0;
+  const ult = Object.keys(I.ipca).sort().slice(-3).map(k => I.ipca[k]), ipcaPad = ult.reduce((x, y) => x + y, 0) / (ult.length || 1), cdiPad = Math.pow(1 + (I.selic || 0.1), 1 / 12) - 1;
+  const doInicio = !r.ref && r.dataAplic && (r.origem === 'manual' || (r.taxa != null && r.indexador !== 'SELIC' && r.indexador !== 'CDI' && !/deb/i.test(r.tipo + ' ' + r.nome)));
+  const a = r.ref || (doInicio ? r.dataAplic : D.rfRef || '2026-09-25'), fim = r.vencimento && r.vencimento < b ? r.vencimento : b;
+  if (!(a < fim)) return doInicio ? r.aporte : L0;
+  const anos = (new Date(fim) - new Date(a)) / 864e5 / 365.25, tx = r.taxa || 0;
+  const f = r.indexador === 'IPCA' ? fatorIdx(I.ipca, a, fim, ipcaPad) * Math.pow(1 + tx, anos) : r.indexador === 'SELIC' ? fatorIdx(I.cdi, a, fim, cdiPad) : r.indexador === 'CDI' ? (tx > 0.3 ? fatorIdx(I.cdi, a, fim, cdiPad, tx) : fatorIdx(I.cdi, a, fim, cdiPad) * Math.pow(1 + tx, anos)) : Math.pow(1 + tx, anos);
+  if (!doInicio) return L0 + (B0 * f - B0) * (1 - (r.ir || 0));
+  const dd = (new Date(fim) - new Date(r.dataAplic)) / 864e5, ir = r.ir > 0 ? (dd <= 180 ? 0.225 : dd <= 360 ? 0.2 : dd <= 720 ? 0.175 : 0.15) : 0, bruto = r.aporte * f;
+  return bruto - Math.max(0, bruto - r.aporte) * ir;
+}
+function fechoAuto(c, m) {
+  const F = FECHOS?.meses?.[m]; if (!F || !D.mercado?.indices) return null;
+  const fim = fimMes(m); let v = 0;
+  for (const p of posicoes(fim)) { if (p.conta !== c || p.qtd <= 1e-7) continue;
+    if (D.ativos[p.ticker]?.classe === 'exterior') { const px = F.usd?.[p.ticker] || D.cotacoes.usd[p.ticker] || 0, fx = D.mercado.indices.usd?.[m] || D.cotacoes.usdbrl || 0; v += p.qtd * px * fx; }
+    else v += p.qtd * (F.b3?.[p.ticker] || precoBRL(p.ticker) || 0); }
+  for (const r of D.rendaFixa) if (r.conta === c) v += rfLiqEm(r, fim);
+  for (const o of D.outros) if (o.conta === c && o.tipo !== 'emprestimo' && o.tipo !== 'poupanca') v += fim < CX_INI || o !== saldoItem(c) ? o.valor : saldoDe(c);
+  return v;
+}
+// aporte do mês: o que foi lançado; sem lançamento, estimativa = compras e aplicações − vendas − proventos recebidos (nunca negativa)
+function aporteMes(c, m) {
+  const man = D.aportes.filter(a => a.conta === c && a.data.slice(0, 7) === m); if (man.length) return { v: man.reduce((t, a) => t + a.valor, 0), est: false };
+  let s = 0;
+  for (const l of D.lancamentos) { if (l.conta !== c || l.data.slice(0, 7) !== m) continue; const u = l.precoUSD != null ? l.precoUSD * l.cambio : l.preco; if (l.tipo === 'compra' || l.tipo === 'subscricao') s += l.qtd * (u || 0); else if (l.tipo === 'venda') s -= l.qtd * (u || 0); }
+  for (const r of D.rendaFixa) if (r.conta === c) { if ((r.dataAplic || '').slice(0, 7) === m) s += r.aporte; if ((r.vencimento || '').slice(0, 7) === m) s -= r.valorLiquido; }
+  for (const p of D.proventos) if (p.conta === c && (p.dataPgto || '').slice(0, 7) === m && p.dataPgto <= HOJE) s -= p.liquido;
+  for (const f of D.rendimentosFII) if (f.conta === c && f.mes === m) s -= f.valor;
+  if (c === 'avenue') for (const r of D.rendaMensal) if (r.mes === m && r.usaBRL) s -= r.usaBRL;
+  return { v: Math.max(0, Math.round(s * 100) / 100), est: true };
+}
+// fechamentos da planilha + meses fechados pelo app; os mais antigos que três meses ficam guardados e não mudam mais
+function fechs() {
+  const k0 = [D.lancamentos.length, D.rendaFixa.length, D.aportes.length, D.proventos.length, FECHOS ? FECHOS.em : 0, D.mercado ? D.mercado.geradoEm : 0, HIST.pend.length, localStorage.getItem('edits')?.length || 0].join('|');
+  if (FCACHE.get('k') === k0) return FCACHE.get('v');
+  const out = [...D.fechamentos], ult = {}; for (const f of D.fechamentos) if (!ult[f.conta] || f.mes > ult[f.conta]) ult[f.conta] = f.mes;
+  let guard = {}; try { guard = JSON.parse(LS.getItem('fechos') || '{}') || {}; } catch (_) {} let mudou = false;
+  for (const c of Object.keys(ult)) { let prim = true; for (let m = addMes(ult[c], 1); m < MES_ATUAL; m = addMes(m, 1)) {
+    const k = c + '|' + m; let v = guard[k]; if (!(v > 0)) { v = fechoAuto(c, m); if (v == null) break; if (m < addMes(MES_ATUAL, -3)) { guard[k] = Math.round(v * 100) / 100; mudou = true; } }
+    const a = aporteMes(c, m), o = { mes: m, conta: c, valor: v, aporte: a.v, est: a.est, auto: true };
+    // troca de método: o último mês da planilha veio do extrato do banco e os seguintes são calculados pelo app; a diferença entre os dois métodos naquele mês não é ganho nem perda
+    if (prim) { prim = false; let aj = guard['aj|' + c]; if (typeof aj !== 'number') { const va = fechoAuto(c, ult[c]), vp = D.fechamentos.find(f => f.conta === c && f.mes === ult[c])?.valor; if (va != null && vp > 0) { aj = Math.round((va - vp) * 100) / 100; guard['aj|' + c] = aj; mudou = true; } } if (aj) o.aj = aj; }
+    out.push(o);
+  } }
+  if (mudou) try { LS.setItem('fechos', JSON.stringify(guard)); } catch (_) {}
+  FCACHE.set('k', k0); FCACHE.set('v', out); return out;
+}
+
 function destinoAno() {
   const m = new Map(); const add = (a, k, v) => { const o = m.get(a) || { acoes: 0, fiis: 0, exterior: 0, rf: 0 }; o[k] += v; m.set(a, o); };
   for (const l of D.lancamentos) { if (!filtro(l.conta) || !['compra', 'subscricao'].includes(l.tipo)) continue; const cl = D.ativos[l.ticker]?.classe; add(l.data.slice(0, 4), cl === 'fii' ? 'fiis' : cl === 'exterior' ? 'exterior' : 'acoes', l.qtd * (l.precoUSD != null ? l.precoUSD * l.cambio : l.preco)); }
@@ -1625,7 +1685,7 @@ try { const c = LS.getItem('conta'); if (c && (c === 'tudo' || CONTAS[c])) { con
 marca();
 let RAWJ = '';
 const reinicia = () => iniciar(JSON.parse(RAWJ));
-function iniciar(j) { RAWJ = JSON.stringify(j); HIST.base = { rf: JSON.parse(JSON.stringify(j.rendaFixa || [])), ou: JSON.parse(JSON.stringify(j.outros || [])) }; D = j; D.aportes ||= []; try { const m = JSON.parse(LS.getItem('exig') || '{}'); for (const k in m) if (D.indicadores[k]) D.indicadores[k].exigencia = m[k]; } catch (_) {} try { const a = JSON.parse(LS.getItem('alvo') || 'null'); if (a) D.alocacaoAlvo = { ...D.alocacaoAlvo, ...a }; } catch (_) {} aplicaEdits(); aplicaManuais(); mostrar(); mercado().then(dolar); FIIW = null; FIIREP = []; pesosFII().then(() => { if (FIIREP.length && /^#(ativo|metas)/.test(location.hash)) { const y = scrollY; mostrar(); scrollTo(0, y); } }).catch(() => {}); }
+function iniciar(j) { RAWJ = JSON.stringify(j); HIST.base = { rf: JSON.parse(JSON.stringify(j.rendaFixa || [])), ou: JSON.parse(JSON.stringify(j.outros || [])) }; D = j; D.aportes ||= []; try { const m = JSON.parse(LS.getItem('exig') || '{}'); for (const k in m) if (D.indicadores[k]) D.indicadores[k].exigencia = m[k]; } catch (_) {} try { const a = JSON.parse(LS.getItem('alvo') || 'null'); if (a) D.alocacaoAlvo = { ...D.alocacaoAlvo, ...a }; } catch (_) {} aplicaEdits(); aplicaManuais(); mostrar(); mercado().then(dolar); FCACHE.clear(); fetch('fechos.json').then(r => (r.ok ? r.json() : null)).then(j => { if (j && j.meses) { FECHOS = j; if (D && /^#(inicio|metas)?$/.test(location.hash)) { const y = scrollY; mostrar(); scrollTo(0, y); } } }).catch(() => {}); FIIW = null; FIIREP = []; pesosFII().then(() => { if (FIIREP.length && /^#(ativo|metas)/.test(location.hash)) { const y = scrollY; mostrar(); scrollTo(0, y); } }).catch(() => {}); }
 
 // ---------- nuvem (app hospedado): entrada com Google e dados no Firestore ----------
 const FB = { apiKey: 'AIzaSyBR5zdFtM-5U-LkO1mpkplRzsrhMvTtzi8', authDomain: 'investimentos-og.firebaseapp.com', projectId: 'investimentos-og', storageBucket: 'investimentos-og.firebasestorage.app', messagingSenderId: '643349323114', appId: '1:643349323114:web:78fc735a627b7395551913' };
