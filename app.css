@@ -475,3 +475,6 @@ details.rec[open]>summary{margin-bottom:10px}
 .anos details .lista{margin:0 0 8px 18px}.anos details .lista li{padding:6px 4px}.anos details .lista .n{font-weight:500}.anos details .lista .v{font-weight:600;font-size:13.5px}
 
 .card h2 .h2bt{margin-left:auto;display:flex;gap:6px;align-items:center;font:inherit}.card h2 .h2bt .mini{margin:0}
+
+.legp{flex-wrap:wrap;gap:6px 12px;white-space:normal}
+.legp b{color:var(--ink);font-weight:600}
