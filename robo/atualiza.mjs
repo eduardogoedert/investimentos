@@ -271,5 +271,17 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
     writeFileSync('fechos.json', JSON.stringify({ em: saida.geradoEm, tentouEm: hojeF, fonte: 'B3 COTAHIST mensal; Nasdaq', meses: fim }));
     return notas.join('; ');
   }); }
+// TESTE TEMPORÁRIO: a CVM avisa no mesmo dia quando uma empresa entrega resultado?
+try { const an = new Date().getUTCFullYear(), o = {};
+  const pega = async (url, arq) => { const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(180000) }); if (!r.ok) throw new Error('HTTP ' + r.status); writeFileSync(arq, Buffer.from(await r.arrayBuffer())); return r.headers.get('last-modified'); };
+  const le = (zip, nome) => { const ls = new TextDecoder('iso-8859-1').decode(execSync(`unzip -p ${zip} '${nome}'`, { maxBuffer: 1e9 })).split(/\r?\n/).filter(Boolean); return { cab: ls[0].split(';'), ls: ls.slice(1).map(l => l.split(';')) }; };
+  try { o.ipeMod = await pega(`https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/IPE/DADOS/ipe_cia_aberta_${an}.zip`, '/tmp/ipe.zip'); const f = le('/tmp/ipe.zip', `ipe_cia_aberta_${an}.csv`); o.ipeCab = f.cab.join(',');
+    const iE = f.cab.findIndex(c => /Data_Entrega/i.test(c)), iC = f.cab.findIndex(c => /^Categoria/i.test(c)), iT = f.cab.findIndex(c => /^Tipo$/i.test(c)), iN = f.cab.findIndex(c => /Nome_Companhia/i.test(c)), iR = f.cab.findIndex(c => /Data_Referencia/i.test(c)), iA = f.cab.findIndex(c => /Assunto/i.test(c));
+    o.ipeLinhas = f.ls.length; const dias = {}; for (const l of f.ls) { const d = (l[iE] || '').slice(0, 10); dias[d] = (dias[d] || 0) + 1; } o.ipeUltDias = Object.entries(dias).sort().slice(-6);
+    const cat = {}; for (const l of f.ls) { const k = l[iC] + ' / ' + l[iT]; cat[k] = (cat[k] || 0) + 1; } o.ipeCats = Object.entries(cat).sort((a, b) => b[1] - a[1]).slice(0, 25);
+    o.ipeResult = f.ls.filter(l => /Econ|Resultado|ITR|DFP|Press/i.test(l[iC] + l[iT] + l[iA])).sort((a, b) => (a[iE] < b[iE] ? 1 : -1)).slice(0, 12).map(l => [l[iN].slice(0, 22), l[iC], l[iT], (l[iA] || '').slice(0, 40), l[iR], l[iE]].join(' | ')); } catch (e) { o.ipeErro = e.message.slice(0, 120); }
+  try { o.itrMod = await pega(`https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/ITR/DADOS/itr_cia_aberta_${an}.zip`, '/tmp/itr.zip'); const f = le('/tmp/itr.zip', `itr_cia_aberta_${an}.csv`); o.itrCab = f.cab.join(','); const iD = f.cab.findIndex(c => /DT_RECEB/i.test(c)), iN = f.cab.findIndex(c => /DENOM/i.test(c)), iR = f.cab.findIndex(c => /DT_REFER/i.test(c));
+    const u = f.ls.slice().sort((a, b) => (a[iD] < b[iD] ? 1 : -1)); o.itrLinhas = f.ls.length; o.itrUlt = u.slice(0, 8).map(l => [l[iN].slice(0, 24), l[iR], l[iD]].join(' | ')); } catch (e) { o.itrErro = e.message.slice(0, 120); }
+  o.agora = new Date().toISOString(); status.testeCVM = o; } catch (e) { status.testeCVM = 'falhou ' + e.message.slice(0, 100); }
 writeFileSync('mercado.json', JSON.stringify(saida));
 console.log(JSON.stringify(status, null, 1));
