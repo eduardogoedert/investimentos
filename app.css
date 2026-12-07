@@ -506,3 +506,8 @@ details.hj>summary .n{font-weight:600}details.hj>summary .v{font-weight:700;text
 details.hj>summary .d,details.hj>summary .p{font-size:12.5px;color:var(--mut)}details.hj>summary .p{text-align:right}
 details.hj>summary i{font-style:normal;display:inline-block;transition:transform .2s}details.hj[open]>summary i{transform:rotate(180deg)}
 details.hj>.lista{padding-left:10px}
+#cHoje .colh{margin-top:12px}
+details.hj.mais>summary{border-bottom:0;padding:8px 0 0}
+#cHoje li[data-url]{cursor:pointer}
+details.hj.px>summary{border-bottom:0;border-top:1px solid var(--linha);margin-top:6px}
+details.hj.mais>summary .d{padding-left:4px}
