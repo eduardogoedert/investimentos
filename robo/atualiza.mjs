@@ -35,7 +35,7 @@ await tenta('b3', async () => {
   // BDRs e ETFs populares que o Fundamentus não lista (lista genérica)
   for (const t of ['AAPL34', 'MSFT34', 'GOGL34', 'AMZO34', 'NVDC34', 'TSLA34', 'M1TA34', 'MELI34', 'JBSS32', 'ROXO34', 'BERK34', 'IVVB11', 'BOVA11', 'SMAL11', 'HASH11', 'GOLD11']) if (!saida.acoes[t]) { saida.acoes[t] = {}; alvos.push(['acoes', t]); }
   let ok = 0, falhas = 0, hora = '', i = 0;
-  const um = async () => { while (i < alvos.length) { const [k, t] = alvos[i++]; try { const j = JSON.parse(await texto('https://cotacao.b3.com.br/mds/api/v1/instrumentQuotation/' + t)); const q = j.Trad?.[0]?.scty?.SctyQtn; if (q?.curPrc > 0) { saida[k][t].preco = q.curPrc; saida[k][t].var = q.prcFlcn != null ? q.prcFlcn / 100 : null; ok++; if (j.Msg?.dtTm > hora) hora = j.Msg.dtTm; } } catch (_) { falhas++; } } };
+  const um = async () => { while (i < alvos.length) { const [k, t] = alvos[i++]; try { const j = JSON.parse(await texto('https://cotacao.b3.com.br/mds/api/v1/instrumentQuotation/' + t)); const q = j.Trad?.[0]?.scty?.SctyQtn; if (q?.curPrc > 0) { const ds = (j.Trad[0].scty.desc || '').replace(/\s+/g, ' ').trim(); if (ds) saida[k][t].nome = ds; saida[k][t].preco = q.curPrc; saida[k][t].var = q.prcFlcn != null ? q.prcFlcn / 100 : null; ok++; if (j.Msg?.dtTm > hora) hora = j.Msg.dtTm; } } catch (_) { falhas++; } } };
   await Promise.all(Array.from({ length: 8 }, um));
   for (const t in saida.acoes) if (!(saida.acoes[t].preco > 0)) delete saida.acoes[t];
   if (ok) saida.b3Em = hora;
@@ -50,7 +50,7 @@ const usd = s => { const v = parseFloat(String(s ?? '').replace(/[$,]/g, '')); r
 await tenta('exterior', async () => { let ok = 0; const erros = new Set();
   for (const t of EXT) {
     try { const j = JSON.parse(await texto(`https://api.nasdaq.com/api/quote/${t.replace('-', '.')}/info?assetclass=${ETFS.has(t) ? 'etf' : 'stocks'}`)); const p = j.data.primaryData; const preco = usd(p.lastSalePrice), var_ = usd(p.netChange);
-      if (!preco) throw new Error('sem preço'); saida.exterior[t.replace('-', '.')] = { preco, anterior: var_ != null ? preco - var_ : null, hora: p.lastTradeTimestamp, fonte: 'nasdaq' }; ok++; continue; } catch (e) { erros.add('nasdaq: ' + e.message.slice(0, 60)); }
+      if (!preco) throw new Error('sem preço'); saida.exterior[t.replace('-', '.')] = { preco, anterior: var_ != null ? preco - var_ : null, hora: p.lastTradeTimestamp, fonte: 'nasdaq', nome: (j.data.companyName || '').replace(/\s+(Common Stock|Common Shares|Class [A-C].*|Ordinary Shares.*|ETF Shares|American Depositary.*)$/i, '').trim() || undefined }; ok++; continue; } catch (e) { erros.add('nasdaq: ' + e.message.slice(0, 60)); }
     try { const j = JSON.parse(await texto(`https://query2.finance.yahoo.com/v8/finance/chart/${t}?range=5d&interval=1d`)); const m = j.chart.result[0].meta; saida.exterior[t.replace('-', '.')] = { preco: m.regularMarketPrice, anterior: m.chartPreviousClose ?? null, hora: m.regularMarketTime, fonte: 'yahoo' }; ok++; } catch (e) { erros.add('yahoo: ' + e.message.slice(0, 60)); }
   }
   if (!ok) throw new Error([...erros].slice(0, 3).join(' | ')); return 'ok ' + ok + (erros.size ? ' (' + [...erros][0] + ')' : ''); });
@@ -308,13 +308,15 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
 // CVM: último resultado divulgado por empresa (release ou ITR/DFP entregue). O arquivo da CVM é regerado de manhã com as entregas até a véspera. Uma vez por dia.
 {
   const ant = existsSync('mercado.json') ? JSON.parse(readFileSync('mercado.json', 'utf8')) : {}, hojeR = new Date().toISOString().slice(0, 10);
-  if (ant.resultados && ant.resultadosV === 4 && ant.resultadosEm === hojeR && !process.env.RESULTADOS) { saida.resultados = ant.resultados; saida.resultadosEm = hojeR; saida.resultadosV = 4; status.resultados = 'do dia (' + Object.keys(ant.resultados).length + ')'; }
-  else { if (ant.resultados) { saida.resultados = ant.resultados; saida.resultadosEm = ant.resultadosEm; saida.resultadosV = ant.resultadosV; } await tenta('resultados', async () => {
+  if (ant.resultados && ant.resultadosV === 5 && ant.resultadosEm === hojeR && !process.env.RESULTADOS) { saida.resultados = ant.resultados; saida.nomes = ant.nomes; saida.resultadosEm = hojeR; saida.resultadosV = 5; status.resultados = 'do dia (' + Object.keys(ant.resultados).length + ')'; }
+  else { if (ant.resultados) { saida.resultados = ant.resultados; saida.nomes = ant.nomes; saida.resultadosEm = ant.resultadosEm; saida.resultadosV = ant.resultadosV; } await tenta('resultados', async () => {
     const { execSync } = await import('node:child_process'); const an = new Date().getUTCFullYear(), dig = x => (x || '').replace(/\D/g, '');
     const baixa = async (url, arq) => { const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(180000) }); if (!r.ok) throw new Error(url + ' HTTP ' + r.status); writeFileSync(arq, Buffer.from(await r.arrayBuffer())); };
     const csv = (zip, nome) => { const ls = new TextDecoder('iso-8859-1').decode(execSync(`unzip -p ${zip} '${nome}'`, { maxBuffer: 1e9 })).split(/\r?\n/).filter(Boolean); const cab = ls[0].split(';'); return { ls: ls.slice(1).map(l => l.split(';')), col: re => cab.findIndex(c => re.test(c)) }; };
     const tk = new Map();
-    for (const a of [an, an - 1]) { try { await baixa(`https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/FCA/DADOS/fca_cia_aberta_${a}.zip`, '/tmp/fcaR.zip'); const f = csv('/tmp/fcaR.zip', `fca_cia_aberta_valor_mobiliario_${a}.csv`), iC = f.col(/^CNPJ/i), iT = f.col(/Codigo_Negociacao/i); for (const c of f.ls) { const t = (c[iT] || '').trim().toUpperCase(); if (/^[A-Z]{4}\d{1,2}$/.test(t)) { const k = dig(c[iC]); if (!tk.has(k)) tk.set(k, new Set()); tk.get(k).add(t); } } } catch (e) { if (!tk.size && a === an - 1) throw e; } }
+    const nomesC = new Map();
+    for (const a of [an, an - 1]) { try { await baixa(`https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/FCA/DADOS/fca_cia_aberta_${a}.zip`, '/tmp/fcaR.zip'); const f = csv('/tmp/fcaR.zip', `fca_cia_aberta_valor_mobiliario_${a}.csv`), iC = f.col(/^CNPJ/i), iT = f.col(/Codigo_Negociacao/i); for (const c of f.ls) { const t = (c[iT] || '').trim().toUpperCase(); if (/^[A-Z]{4}\d{1,2}$/.test(t)) { const k = dig(c[iC]); if (!tk.has(k)) tk.set(k, new Set()); tk.get(k).add(t); } }
+      try { const g = csv('/tmp/fcaR.zip', `fca_cia_aberta_geral_${a}.csv`), gC = g.col(/^CNPJ/i), gN = g.col(/Nome_Empresarial$/i); if (gN >= 0) for (const c of g.ls) { const k = dig(c[gC]); if (c[gN] && !nomesC.has(k)) nomesC.set(k, c[gN].trim()); } } catch (_) {} } catch (e) { if (!tk.size && a === an - 1) throw e; } }
     const ent = new Map(), corte = new Date(Date.now() - 130 * 864e5).toISOString().slice(0, 10), melhor = new Map(), poe = (cnpj, d, tipo, ass, ref, link) => { const k = dig(cnpj); if (!tk.has(k) || !(d >= corte)) return; const o = melhor.get(k); if (!o || d > o.d || (d === o.d && tipo === 'release')) melhor.set(k, { d, tipo, a: (ass || '').replace(/\s+/g, ' ').trim().slice(0, 60), ref, l: link }); };
     for (const a of new Date().getUTCMonth() < 5 ? [an - 1, an] : [an]) { try { await baixa(`https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/IPE/DADOS/ipe_cia_aberta_${a}.zip`, '/tmp/ipe.zip'); const f = csv('/tmp/ipe.zip', `ipe_cia_aberta_${a}.csv`), iC = f.col(/^CNPJ/i), iK = f.col(/^Categoria/i), iT = f.col(/^Tipo$/i), iA = f.col(/Assunto/i), iR = f.col(/Data_Referencia/i), iE = f.col(/Data_Entrega/i), iL = f.col(/Link_Download/i);
       for (const c of f.ls) if (/Econ/i.test(c[iK] || '') && /Press/i.test(c[iT] || '') && /result|release|\dT\d\d|trimestr|earnings/i.test(c[iA] || '')) { const as = c[iA] || ''; if (/ingl[eê]s|english|\b(en|eng|us)\b/i.test(as) && !/portugu|\bpt\b/i.test(as)) continue; /* só a versão em português, sem dizer o idioma */ poe(c[iC], (c[iE] || '').slice(0, 10), 'release', as.replace(/[\s\-–(\[]*\b(vers[aã]o\s+)?(em\s+)?(portugu[eê]s|pt(-br)?)(\s*(e|\/|&)\s*(ingl[eê]s|en))?\b[)\]]*/gi, ' ').replace(/\s+/g, ' ').trim(), (c[iR] || '').slice(0, 10), c[iL]); } } catch (e) { if (a === an) throw e; } }
@@ -325,11 +327,40 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
     for (const [k, o] of ent) { const refs = Object.keys(o).sort(), u = refs[refs.length - 1]; if (!u) continue; let y = +u.slice(0, 4), m = +u.slice(5, 7) + 3; if (m > 12) { m -= 12; y++; }
       const antes = o[fimTri(y - 1, m)]; if (!antes) continue; const pd = (+antes.slice(0, 4) + 1) + antes.slice(4); if (pd < hojeR) continue;
       const x = melhor.get(k) || { d: null }; x.pr = `${m / 3}T${String(y).slice(2)}`; x.pd = pd; melhor.set(k, x); nPx++; }
-    const res = {}; for (const [k, o] of melhor) for (const t of tk.get(k)) res[t] = o; saida.resultadosV = 4;
+    const res = {}; for (const [k, o] of melhor) for (const t of tk.get(k)) res[t] = o; saida.resultadosV = 5; saida.nomes = {}; for (const [k, ts] of tk) if (nomesC.has(k)) for (const t of ts) saida.nomes[t] = nomesC.get(k);
     if (!Object.keys(res).length) throw new Error('nenhum resultado encontrado');
     saida.resultados = res; saida.resultadosEm = hojeR; const am = Object.entries(res).filter(x => x[1].d).sort((a, b) => (a[1].d < b[1].d ? 1 : -1)).slice(0, 3).map(([t, o]) => `${t} ${o.d} ${o.tipo} ${o.a}`);
     return `ok ${Object.keys(res).length} códigos de ${melhor.size} empresas, ${nPx} com próxima data estimada; ${am.join(' / ')}`;
   }); }
 }
+// histórico de cotações (cothist.json), uma vez por dia: fechamento diário dos últimos 13 meses e de fim de mês dos últimos 5 anos,
+// para a lista geral de papéis negociados (B3 COTAHIST mensal) e a lista genérica do exterior (Nasdaq). Desdobramentos e grupamentos são detectados pelo salto redondo de um dia para o outro.
+{ const antC = existsSync('cothist.json') ? JSON.parse(readFileSync('cothist.json', 'utf8')) : null; const hojeC = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+  if (antC?.v === 1 && antC.feito === hojeC && !process.env.COTHIST) status.cotHist = 'do dia';
+  else await tenta('cotHist', async () => {
+    const { execSync } = await import('node:child_process');
+    const quer = new Set([...Object.entries(saida.acoes).filter(([, a]) => a.liq2m >= 5e5 || a.pl === undefined).map(([t]) => t), ...Object.entries(saida.fiis).filter(([, f]) => f.liquidez >= 1e5).map(([t]) => t)]);
+    const mesesAlvo = []; { const d = new Date(hojeC + 'T12:00:00Z'); d.setUTCDate(1); for (let i = 0; i < 61; i++) { mesesAlvo.unshift(d.toISOString().slice(0, 7)); d.setUTCMonth(d.getUTCMonth() - 1); } }
+    const S = antC?.v === 1 ? antC : { v: 1, b3: {}, aj: {}, ext: {}, mesesOk: [] }; // b3[t] = { d: {data: fech}, m: {mes: fech} }
+    const corteD = mesesAlvo[mesesAlvo.length - 14] + '-01', notas = [], feitos = new Set(S.mesesOk || []), mesAtual = hojeC.slice(0, 7);
+    const baixar = mesesAlvo.filter(m => !feitos.has(m) || m === mesAtual || m === mesesAlvo[mesesAlvo.length - 2]); let okM = 0;
+    for (const m of baixar) { try { const r = await fetch(`https://bvmf.bmfbovespa.com.br/InstDados/SerHist/COTAHIST_M${m.slice(5)}${m.slice(0, 4)}.ZIP`, { headers: UA, signal: AbortSignal.timeout(180000) }); if (!r.ok) throw new Error('HTTP ' + r.status); writeFileSync('/tmp/coth.zip', Buffer.from(await r.arrayBuffer()));
+        const t = execSync('unzip -p /tmp/coth.zip', { maxBuffer: 2e9 }).toString('latin1'); const porT = new Map();
+        for (const l of t.split(/\r?\n/)) { if (l.slice(0, 2) !== '01' || l.slice(24, 27) !== '010') continue; const cod = l.slice(12, 24).trim(); if (!quer.has(cod)) continue; const p = +l.slice(108, 121) / 100; if (!(p > 0)) continue; const d = `${l.slice(2, 6)}-${l.slice(6, 8)}-${l.slice(8, 10)}`; if (!porT.has(cod)) porT.set(cod, []); porT.get(cod).push([d, p]); }
+        for (const [cod, arr] of porT) { arr.sort((a, b) => (a[0] < b[0] ? -1 : 1)); const o = (S.b3[cod] = S.b3[cod] || { d: {}, m: {}, u: null });
+          for (const [d, p] of arr) { if (o.u && d > o.u[0]) { const rz = p / o.u[1]; let k = 0; for (let n = 2; n <= 20; n++) { if (Math.abs(rz * n - 1) < 0.03) k = 1 / n; else if (Math.abs(rz / n - 1) < 0.03) k = n; } if (k) (S.aj[cod] = S.aj[cod] || []).push([d, +k.toFixed(6)]); }
+            if (!o.u || d >= o.u[0]) o.u = [d, p]; if (d >= corteD) o.d[d] = p; }
+          o.m[m] = arr[arr.length - 1][1]; }
+        if (m !== mesAtual) feitos.add(m); okM++; } catch (e) { notas.push(`${m} falhou ${String(e.message).slice(0, 30)}`); } }
+    for (const cod in S.b3) { const o = S.b3[cod]; for (const d in o.d) if (d < corteD) delete o.d[d]; for (const m in o.m) if (m < mesesAlvo[0]) delete o.m[m]; }
+    S.mesesOk = [...feitos].filter(m => m >= mesesAlvo[0]).sort();
+    // exterior: Nasdaq já entrega a série diária ajustada
+    let okX = 0; for (const t of EXT) { try { const j = JSON.parse(await texto(`https://api.nasdaq.com/api/quote/${t.replace('-', '.')}/historical?assetclass=${ETFS.has(t) ? 'etf' : 'stocks'}&fromdate=${mesesAlvo[0]}-01&todate=${hojeC}&limit=9999`)); const o = { d: {}, m: {} }, um = {};
+        for (const r of j.data?.tradesTable?.rows || []) { const k = /(\d{2})\/(\d{2})\/(\d{4})/.exec(r.date || ''), p = usd(r.close); if (!k || !(p > 0)) continue; const d = `${k[3]}-${k[1]}-${k[2]}`, m = d.slice(0, 7); if (d >= corteD) o.d[d] = p; if (!um[m] || d > um[m]) { um[m] = d; o.m[m] = p; } }
+        if (Object.keys(o.m).length) { S.ext[t.replace('-', '.')] = o; okX++; } } catch (_) {} }
+    S.feito = hojeC; S.em = saida.geradoEm; S.fonte = 'B3 COTAHIST mensal; Nasdaq historical';
+    writeFileSync('cothist.json', JSON.stringify(S));
+    return `ok ${okM} de ${baixar.length} meses, ${Object.keys(S.b3).length} papéis, ${Object.keys(S.aj).length} com ajuste, exterior ${okX}; ${notas.slice(0, 4).join('; ')}`;
+  }); }
 writeFileSync('mercado.json', JSON.stringify(saida));
 console.log(JSON.stringify(status, null, 1));
