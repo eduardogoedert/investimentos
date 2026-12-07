@@ -1341,7 +1341,7 @@ function hPartes(e) {
       else if (em === 'proventos') out.push({ pr: 2, k: 'pv', t: `Provento ${fim('o')}`, d: [x.ticker, fBRL.format(x.liquido || 0), CONTAS[x.conta], x.dataPgto ? dBR(x.dataPgto) : ''].filter(Boolean).join(' · ') });
       else if (em === 'rendaFixa') out.push({ pr: 1, k: 'rf', t: `Aplicação ${fim('a')}`, d: [x.nome || x.tipo, fBRL.format(x.aporte || 0), CONTAS[x.conta]].filter(Boolean).join(' · ') });
       else if (em === 'outros') out.push({ pr: 4, k: 'ct', t: `Item ${cria ? 'criado' : 'excluído'}`, d: [x.nome, fBRL.format(x.valor || 0), CONTAS[x.conta]].filter(Boolean).join(' · ') });
-      else if (em === 'corrProv') { const [t, c] = String(x.k || '').split('|'); out.push({ pr: 3, k: 'pv', t: cria ? 'Provento corrigido' : 'Correção desfeita', d: [t, CONTAS[c], x.del ? 'linha repetida' : x.set?.conta ? 'conta' : 'valor'].filter(Boolean).join(' · ') }); }
+      else if (em === 'corrProv') { const [t, c] = String(x.k || '').split('|'); out.push({ pr: 3, k: 'pv', t: cria ? 'Provento corrigido' : 'Correção desfeita', d: [t, CONTAS[c], x.del ? 'linha repetida' : x.set?.conta ? 'conta' : x.set?.dataPgto ? 'data de pagamento' : 'valor'].filter(Boolean).join(' · ') }); }
       else if (em === 'ignorados') { const [t, c, tp] = String(x.k || '').split('|'); out.push({ pr: 5, k: 'aj', t: cria ? 'Evento ignorado' : 'Evento reaberto', d: [EV_NOME[tp] || tp, t, CONTAS[c]].filter(Boolean).join(' · ') }); }
       else out.push({ pr: 5, k: 'aj', t: `Registro ${cria ? 'criado' : 'excluído'}`, d: em || '' });
       continue; }
@@ -1498,10 +1498,20 @@ const provK = p => [p.ticker, p.conta, p.dataCom, p.dataPgto, p.tipo, (+p.bruto 
 // provento anotado com pagamento futuro: se o anúncio existe mas a fonte não traz data de pagamento, a data anotada é estimativa de quem anotou
 let DTEST = null;
 async function datasEst() {
-  const fut = D.proventos.filter(p => !p.auto && !p.ext && p.dataCom && p.dataPgto > HOJE && !p.dtEst); if (!fut.length) return;
+  const lim = new Date(new Date(HOJE).getTime() - 400 * 864e5).toISOString().slice(0, 10);
+  const cand = D.proventos.filter(p => !p.auto && !p.ext && p.dataCom && p.dataCom >= lim && p.dataPgto && D.ativos[p.ticker]?.classe === 'acao'); if (!cand.length) return;
   if (!DTEST) { const r = await fetch('acoeshist.json'); if (!r.ok) return; DTEST = (await r.json()).acoes || {}; }
-  let mud = false;
-  for (const p of fut) { const ev = (DTEST[p.ticker] || []).filter(e => Math.abs(new Date(e[0]) - new Date(p.dataCom)) <= 3 * 864e5); if (ev.length && ev.every(e => !e[1])) { p.dtEst = true; mud = true; } }
+  const perto = (a, b) => Math.abs(new Date(a) - new Date(b)) <= 3 * 864e5, itens = []; let mud = false;
+  for (const p of cand) {
+    // anúncios do mesmo provento: mesma data-com (±3 dias) e mesmo valor por ação (±2%), na agenda do dia e no histórico
+    const ev = [...(D.mercado?.agenda || []).filter(e => e.t === p.ticker && e.com && perto(e.com, p.dataCom) && e.valor > 0).map(e => [e.com, e.pag, e.valor]), ...(DTEST[p.ticker] || []).filter(e => perto(e[0], p.dataCom))].filter(e => !(p.valorUnit > 0) || Math.abs(e[2] - p.valorUnit) / p.valorUnit < 0.02);
+    if (!ev.length) continue;
+    const of = ev.map(e => e[1]).find(Boolean);
+    if (!of) { if (p.dataPgto > HOJE && !p.dtEst) { p.dtEst = true; mud = true; } continue; }
+    // a data oficial saiu e é outra: troca a anotada (sem criar lançamento novo) e registra no Histórico
+    if (of !== p.dataPgto && (p.dataPgto > HOJE || of > HOJE)) { itens.push({ em: 'corrProv', o: { k: provK(p), set: { dataPgto: of } }, de: p.dataPgto, t: p.ticker }); Object.assign(p, { dataPgto: of, _c: 1 }); delete p.dtEst; mud = true; }
+  }
+  if (itens.length) { HIST.fixo = { t: itens.length > 1 ? 'Datas de pagamento confirmadas' : 'Data de pagamento confirmada', d: itens.map(x => `${x.t} · ${dBR(x.de).slice(0, 5)} → ${dBR(x.o.set.dataPgto).slice(0, 5)}`).join(' · ') }; MAN.set([...MAN.get(), ...itens.map(x => ({ em: x.em, o: x.o }))]); }
   if (mud && !dlg.open) mostrar();
 }
 async function corrigeProv() {
