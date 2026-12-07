@@ -179,7 +179,35 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
   for (const k of ['acoes', 'fiis', 'exterior']) if (!Object.keys(saida[k]).length && ant[k]) { saida[k] = ant[k]; status[k] += ' (mantido o anterior)'; } if (!saida.usdbrl) saida.usdbrl = ant.usdbrl;
   if (!Object.keys(saida.indices).length && ant.indices) saida.indices = ant.indices; if (!saida.tesouro.length && ant.tesouro) saida.tesouro = ant.tesouro;
   if (!saida.hist && ant.hist) { saida.hist = ant.hist; saida.histEm = ant.histEm; saida.histV = ant.histV; }
-  if (!saida.agenda.length && ant.agenda) { saida.agenda = ant.agenda; saida.agendaEm = ant.agendaEm; } }
+  if (!saida.agenda.length && ant.agenda) { saida.agenda = ant.agenda; saida.agendaEm = ant.agendaEm; }
+  // eventos societários (desdobramento, grupamento, bonificação) do mercado inteiro; o app só propõe os que tocam a carteira de quem o abre
+  const corteEv = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
+  saida.eventos = (ant.eventos || []).filter(e => e.com >= corteEv); saida.eventosEm = ant.eventosEm;
+  const temEv = new Set(saida.eventos.map(e => [e.t, e.tipo, e.com, e.fonte].join('|')));
+  const poeEv = e => { const k = [e.t, e.tipo, e.com, e.fonte].join('|'); if (!temEv.has(k)) { temEv.add(k); saida.eventos.push(e); } };
+  // 1) salto de cotação de um dia para o outro em proporção redonda (vale também para FIIs)
+  if (ant.geradoEm && dia(ant.geradoEm) !== dia(saida.geradoEm)) { let n = 0;
+    for (const [k, liq, min] of [['acoes', 'liq2m', 2e5], ['fiis', 'liquidez', 5e4]]) for (const t in saida[k]) { const a = ant[k]?.[t]?.preco, p = saida[k][t].preco; if (!(a > 0 && p > 0) || !(saida[k][t][liq] >= min)) continue; const r = a / p;
+      for (const c of [2, 3, 4, 5, 6, 8, 10, 15, 20, 25, 40, 50, 100]) { if (Math.abs(r / c - 1) < 0.04) { poeEv({ t, tipo: 'DESDOBRAMENTO', mult: c, com: dia(ant.geradoEm), fonte: 'cotacao' }); n++; break; } if (Math.abs(r * c - 1) < 0.04) { poeEv({ t, tipo: 'GRUPAMENTO', mult: 1 / c, com: dia(ant.geradoEm), fonte: 'cotacao' }); n++; break; } } }
+    status.saltos = 'ok ' + n; }
+  // 2) B3, uma vez por dia: eventos em ativos por empresa (código de 4 letras)
+  const hojeEv = dia(saida.geradoEm);
+  if (saida.eventosEm === hojeEv && !process.env.EVENTOS) status.eventos = 'do dia (' + saida.eventos.length + ')';
+  else await tenta('eventos', async () => {
+    const dbr = t => { const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(t || ''); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
+    const cs = [...new Set(Object.entries(saida.acoes).filter(([, a]) => a.liq2m >= 5e5).map(([t]) => t.slice(0, 4)))]; if (!cs.length) throw new Error('sem lista');
+    let falhas = 0, i = 0, n = 0, erro = ''; const amostra = [];
+    const um = async c => { try {
+      const j = JSON.parse(await texto('https://sistemaswebb3-listados.b3.com.br/listedCompaniesProxy/CompanyCall/GetListedSupplementCompany/' + Buffer.from(JSON.stringify({ issuingCompany: c, language: 'pt-br' })).toString('base64')));
+      const sd = (Array.isArray(j) ? j[0] : j)?.stockDividends || [];
+      if (['BBAS', 'MGLU', 'ITSA'].includes(c)) amostra.push(c + ':' + JSON.stringify(sd.slice(0, 2)));
+      for (const e of sd) { const com = dbr(e.lastDatePrior), fator = num(e.factor), tipo = String(e.label || '').toUpperCase(); if (!com || com < corteEv || !(fator > 0) || !/DESDOBRAMENTO|GRUPAMENTO|BONIFICACAO/.test(tipo)) continue; poeEv({ t: c, isin: e.isinCode || '', emitido: e.assetIssued || '', tipo, fator, com, fonte: 'b3' }); n++; }
+    } catch (e) { falhas++; erro = e.message; } };
+    await Promise.all(Array.from({ length: 4 }, async () => { while (i < cs.length) await um(cs[i++]); }));
+    if (falhas > cs.length / 2) throw new Error(falhas + ' de ' + cs.length + ' falharam: ' + erro);
+    saida.eventosEm = hojeEv;
+    return `ok ${n} eventos de ${cs.length} empresas, ${falhas} falhas; ${amostra.join(' ').slice(0, 1500)}`;
+  }); }
 // histórico de rendimentos por cota de todos os FIIs (Fundamentus), em arquivo à parte; refeito uma vez por mês
 { const antH = existsSync('fiihist.json') ? JSON.parse(readFileSync('fiihist.json', 'utf8')) : null;
   const idade = antH?.em ? (Date.now() - new Date(antH.em).getTime()) / 864e5 : 999;
