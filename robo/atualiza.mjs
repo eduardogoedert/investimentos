@@ -70,6 +70,14 @@ saida.agenda = [];
     };
     let k = 0; await Promise.all(Array.from({ length: 4 }, async () => { while (k < alvos.length) { await um(alvos[k++]); await new Promise(r => setTimeout(r, 150)); } }));
     if (falhas > alvos.length / 2) { saida.agenda = []; throw new Error(falhas + ' de ' + alvos.length + ' páginas falharam'); }
+    // exterior: dividendos anunciados da mesma lista genérica (Nasdaq), em dólar por ação; data-com = véspera da data ex
+    let extOk = 0;
+    for (const t of EXT) { try { const j = JSON.parse(await texto(`https://api.nasdaq.com/api/quote/${t.replace('-', '.')}/dividends?assetclass=${ETFS.has(t) ? 'etf' : 'stocks'}`));
+      const mdy = x => { const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(x || ''); return m ? `${m[3]}-${m[1]}-${m[2]}` : null; };
+      for (const r of j.data?.dividends?.rows || []) { const ex = mdy(r.exOrEffDate), v = usd(r.amount); if (!ex || !(v > 0) || !/cash/i.test(r.type || 'cash')) continue; const d = new Date(ex + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); const com = d.toISOString().slice(0, 10); if (com < corte) continue;
+        saida.agenda.push({ t: t.replace('-', '.'), tipo: 'DIVIDENDO', com, pag: mdy(r.paymentDate), valor: v, usd: true }); }
+      extOk++; } catch (_) {} }
+    status.agendaExt = 'ok ' + extOk + ' de ' + EXT.length;
     saida.agendaEm = hoje;
     return `ok ${saida.agenda.length} eventos de ${alvos.length} papéis, ${falhas} falhas; colunas: ${amostra}`;
   });
@@ -228,6 +236,29 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
     if (falhas > ts.length / 2 || !n) throw new Error(falhas + ' de ' + ts.length + ' páginas falharam');
     writeFileSync('fiihist.json', JSON.stringify({ em: saida.geradoEm, fonte: 'fundamentus.com.br/fii_proventos.php', fiis: out }));
     return `ok ${n} eventos de ${Object.keys(out).length} fundos, ${falhas} falhas`;
+  }); }
+// cotações do último pregão de cada mês (B3 e exterior), em arquivo à parte: com elas o app fecha cada mês sozinho, sem planilha
+{ const antF = existsSync('fechos.json') ? JSON.parse(readFileSync('fechos.json', 'utf8')) : {}; const meses = antF.meses || {};
+  const hojeF = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+  const alvo = []; { let [y, m] = hojeF.slice(0, 7).split('-').map(Number); for (let i = 0; i < 4; i++) { if (--m < 1) { m = 12; y--; } alvo.push(`${y}-${String(m).padStart(2, '0')}`); } }
+  const faltam = alvo.filter(m => !meses[m] || !Object.keys(meses[m].b3 || {}).length || !Object.keys(meses[m].usd || {}).length);
+  if (!faltam.length) status.fechos = 'em dia';
+  else if (antF.tentouEm === hojeF && !process.env.FECHOS) status.fechos = 'já tentado hoje, faltam ' + faltam.join(',');
+  else await tenta('fechos', async () => {
+    const { execSync } = await import('node:child_process'); const quer = new Set([...Object.keys(saida.acoes), ...Object.keys(saida.fiis)]); const notas = [];
+    for (const m of faltam) { const o = (meses[m] = meses[m] || { b3: {}, usd: {} });
+      if (!Object.keys(o.b3).length) try { const r = await fetch(`https://bvmf.bmfbovespa.com.br/InstDados/SerHist/COTAHIST_M${m.slice(5)}${m.slice(0, 4)}.ZIP`, { headers: UA, signal: AbortSignal.timeout(180000) }); if (!r.ok) throw new Error('HTTP ' + r.status); writeFileSync('/tmp/cotam.zip', Buffer.from(await r.arrayBuffer()));
+        const t = execSync('unzip -p /tmp/cotam.zip', { maxBuffer: 1e9 }).toString('latin1'), dt = new Map(); let ult = '';
+        for (const l of t.split(/\r?\n/)) { if (l.slice(0, 2) !== '01' || l.slice(24, 27) !== '010') continue; const cod = l.slice(12, 24).trim(), d = l.slice(2, 10), p = +l.slice(108, 121) / 100; if (!quer.has(cod) || !(p > 0)) continue; if (d > ult) ult = d; if (!dt.has(cod) || d >= dt.get(cod)) { dt.set(cod, d); o.b3[cod] = p; } }
+        o.dia = ult ? `${ult.slice(0, 4)}-${ult.slice(4, 6)}-${ult.slice(6, 8)}` : null; notas.push(`${m} b3 ${Object.keys(o.b3).length}`); } catch (e) { notas.push(`${m} b3 falhou ${e.message.slice(0, 40)}`); } }
+    const semUsd = faltam.filter(m => !Object.keys(meses[m].usd).length).sort();
+    if (semUsd.length) { let ok = 0; for (const t of EXT) { try { const j = JSON.parse(await texto(`https://api.nasdaq.com/api/quote/${t.replace('-', '.')}/historical?assetclass=${ETFS.has(t) ? 'etf' : 'stocks'}&fromdate=${semUsd[0]}-01&todate=${hojeF}&limit=9999`));
+        for (const r of j.data?.tradesTable?.rows || []) { const k = /(\d{2})\/(\d{2})\/(\d{4})/.exec(r.date || ''), p = usd(r.close); if (!k || !(p > 0)) continue; const m = `${k[3]}-${k[1]}`, d = `${k[3]}-${k[1]}-${k[2]}`; if (!semUsd.includes(m)) continue; const o = meses[m]; o._d = o._d || {}; if (!o._d[t] || d >= o._d[t]) { o._d[t] = d; o.usd[t.replace('-', '.')] = p; } }
+        ok++; } catch (_) {} }
+      for (const m of semUsd) delete meses[m]._d; notas.push('exterior ' + ok + ' de ' + EXT.length); }
+    const chaves = Object.keys(meses).sort().slice(-36), fim = {}; for (const m of chaves) fim[m] = meses[m];
+    writeFileSync('fechos.json', JSON.stringify({ em: saida.geradoEm, tentouEm: hojeF, fonte: 'B3 COTAHIST mensal; Nasdaq', meses: fim }));
+    return notas.join('; ');
   }); }
 writeFileSync('mercado.json', JSON.stringify(saida));
 console.log(JSON.stringify(status, null, 1));
