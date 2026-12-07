@@ -329,7 +329,7 @@ function linha(el, dados, resumo) {
   };
   new ResizeObserver(draw).observe(el);
 }
-const resRenda = d => [[mBR(d.mes) + (d.prev ? ' · previsto' : ''), R(d.total)], ['Ações', N(d.acoes)], ['FIIs', N(d.fiis)], d.receber ? ['A receber', N(d.receber)] : ['Exterior', N(d.eua)]];
+const resRenda = d => [[mBR(d.mes) + (d.prev ? ' prev.' : ''), R(d.total)], ['Ações', N(d.acoes)], ['FIIs', N(d.fiis)], d.receber ? ['A receber', N(d.receber)] : ['Exterior', N(d.eua)]];
 // gráficos em dólar (só com o seletor em Exterior): cada mês convertido pelo dólar daquele mês
 const fxMes = m => { const hoje = D.cotacoes.usdbrl || 5.5; if (m >= MES_ATUAL) return hoje; const o = D.mercado?.indices?.usd?.[m]; if (o > 1) return o; const r = D.rendaMensal.find(x => x.mes === m && x.usaUSD > 0 && x.usaBRL > 0); if (r) return r.usaBRL / r.usaUSD; const l = D.lancamentos.filter(x => x.cambio > 1 && x.data.slice(0, 7) <= m).pop(); return l ? l.cambio : hoje; };
 const cvUSD = rows => rows.map(x => { const q = fxMes(x.mes), o = { ...x }; for (const k of ['acoes', 'fiis', 'eua', 'total', 'receber', 'valor', 'aporte']) if (typeof o[k] === 'number') o[k] /= q; return o; });
