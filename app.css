@@ -592,3 +592,5 @@ h2.rc{cursor:pointer}h2.rc .seta{margin-left:auto}.card.fechado>h2.rc{margin-bot
 #cCot .abas{margin-bottom:8px}#cCot .fig{touch-action:pan-y;height:190px}
 #cInd .kv{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}#cInd .kv div:empty{display:none}
 .pano{margin-bottom:10px}.pano .l{font-size:13px}
+#cRF .conta4 li.tot b{font-size:16px}#cRF .conta4 li span span{color:inherit}
+.notaRF{margin:10px 4px 0;font-size:12px;line-height:1.45;color:var(--ink3)}#cRF .mtm{margin-top:14px}

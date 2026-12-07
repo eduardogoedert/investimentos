@@ -575,7 +575,7 @@ V.ativo = id => {
     <h2>${esc(it.nome)} <span>${esc(it.desc)}</span></h2>
     ${nmA && nmA.toLowerCase() !== String(it.nome).toLowerCase() ? `<div class="nomeA">${esc(nmA)}</div>` : ''}
     <div class="total num" data-v="${it.valor.toFixed(2)}">${RG(it.valor)}</div>
-    <div class="sub num"><span class="${sinal(v)}">${R(v)} · ${Ps(it.custo ? v / it.custo : 0)}</span>${it.cat === 'exterior' ? `<b>${fUSD.format(it.valorUSD)}</b>` : ''}</div>
+    <div class="sub num"><span class="${sinal(v)}">${R(v)} · ${Ps(it.custo ? v / it.custo : 0)}</span>${it.rf ? `<span class="mut">${it.rf.ir > 0 ? 'líquido de IR' : 'isento de IR'}</span>` : ''}${it.cat === 'exterior' ? `<b>${fUSD.format(it.valorUSD)}</b>` : ''}</div>
     ${it.qtd != null ? `<div class="cotbox num"><span class="rot">Cotação</span><b>${it.cat === 'exterior' ? fUSD.format(D.cotacoes.usd[it.id] || 0) : R(precoBRL(it.id))}</b>${varHB(it.id, it.cat === 'exterior')}<span class="q">${D.cotacoes.var?.[it.id] != null ? `Fech. anterior ${it.cat === 'exterior' ? fUSD.format(D.cotacoes.usd[it.id] / (1 + D.cotacoes.var[it.id])) : R(precoBRL(it.id) / (1 + D.cotacoes.var[it.id]))} · ` : ''}${DCOT()}</span></div>` : ''}
   </section>
   ${rv ? `<section class="card" id="cCot"><h2>Cotação${it.cat === 'exterior' ? ' <span>em dólar</span>' : ''}</h2><div class="abas" id="perC">${['1M', '6M', '1A', '5A'].map(k => `<button data-k="${k}" class="${k === perCot ? 'on' : ''}">${k}</button>`).join('')}</div><div class="fig" id="gCot-${esc(it.id)}"></div></section>` : ''}
@@ -583,12 +583,13 @@ V.ativo = id => {
     <div>Cotação<b class="num">${fUSD.format(D.cotacoes.usd[it.id] || 0)}</b></div><div>Preço médio<b class="num">${fUSD.format(it.qtd ? it.custoUSD / it.qtd : 0)}</b></div><div>Câmbio médio<b class="num">${fCam.format(it.custoUSD ? it.custo / it.custoUSD : 0)}</b></div>
     <div>Custo<b class="num">${fUSD.format(it.custoUSD)}</b></div><div>Resultado<b class="num ${sinal(it.valorUSD - it.custoUSD)}">${fUSD.format(it.valorUSD - it.custoUSD)}</b></div><div>Retorno<b class="num ${sinal(it.valorUSD - it.custoUSD)}">${P(it.custoUSD ? it.valorUSD / it.custoUSD - 1 : 0)}</b></div>
   </div></section>` : ''}
-  <section class="card">${it.cat === 'exterior' ? '<h2>Em real</h2>' : rv ? '<h2>Minha posição</h2>' : ''}<div class="kv">
+  ${it.rf ? rfCard(it.rf) : ''}
+  <section class="card">${it.cat === 'exterior' ? '<h2>Em real</h2>' : rv ? '<h2>Minha posição</h2>' : it.rf ? '<h2>O título</h2>' : ''}<div class="kv">
     ${it.qtd != null ? `<div>Quantidade<b class="num">${fQ.format(it.qtd)}</b></div><div>Preço médio<b class="num">${R(it.custo / it.qtd)}</b></div>` : ''}
     <div>Custo<b class="num">${R(it.custo)}</b></div>
     ${it.fiscal && Math.abs(it.fiscal - it.custo) > 1 ? `<div>PM fiscal<b class="num">${R(it.fiscal / it.qtd)}</b></div>` : ''}
     ${it.qtd != null ? `<div>Proventos 12m<b class="num">${R(p12)}</b></div><div>Yield on cost<b class="num">${P(it.custo ? p12 / it.custo : 0)}</b></div><div>Proventos recebidos<b class="num">${R(ptot)}</b></div><div>Retorno total<b class="num ${sinal(v + ptot)}">${Ps(it.custo ? (v + ptot) / it.custo : 0)}</b></div>` : ''}
-    ${it.rf ? `<div>Aplicação<b>${dBR(it.rf.dataAplic)}</b></div><div>Vencimento<b>${dBR(it.rf.vencimento)}</b></div><div>Valor bruto<b class="num">${R(it.rf.valorBruto)}</b></div><div>IR<b>${P(it.rf.ir)}</b></div>${it.rf.autoDesde ? `<div>Critério<b>Na curva</b></div>` : ''}${it.rf.mtm ? `<div>Taxa hoje<b class="num">${it.rf.indexador === 'IPCA' ? 'IPCA + ' : it.rf.indexador === 'SELIC' ? 'Selic + ' : ''}${fP.format(it.rf.mtm.taxa)}</b></div><div>A mercado<b class="num">${R(it.rf.mtm.liquido)}</b></div>` : ''}` : ''}
+    ${it.rf ? `<div>Aplicação<b>${dBR(it.rf.dataAplic)}</b></div><div>Vencimento<b>${dBR(it.rf.vencimento)}</b></div><div>Taxa contratada<b class="num">${it.rf.indexador === 'SELIC' ? 'Selic' : it.rf.taxa != null ? (it.rf.indexador === 'IPCA' ? 'IPCA + ' : it.rf.indexador === 'CDI' ? 'CDI + ' : '') + fP.format(it.rf.taxa) : 'não informada'}</b></div>${it.rf.mtm ? `<div>Taxa de mercado hoje<b class="num">${it.rf.indexador === 'IPCA' ? 'IPCA + ' : it.rf.indexador === 'SELIC' ? 'Selic + ' : ''}${fP.format(it.rf.mtm.taxa)}</b></div>` : ''}${it.rf.rating ? `<div>Rating<b>${esc(it.rf.rating)}</b></div>` : ''}` : ''}
   </div></section>
   ${rv ? `<section class="card" id="cInd"><h2>Indicadores</h2><div class="kv">${ind}<div id="m52a"></div><div id="m52b"></div></div></section>` : ''}
   ${Rs && it.cat === 'acoes' ? `<section class="card"><h2>Resultados</h2><ul class="lista comp">${Rs.d ? `<li data-doc="${esc(Rs.l || '')}" role="button"><span class="n">Último${Rs.ref ? ' · ' + Math.ceil(+Rs.ref.slice(5, 7) / 3) + 'T' + Rs.ref.slice(2, 4) : ''}</span><span class="v num">${dBR(Rs.d)} <i class="mut">›</i></span></li>` : ''}${Rs.pd ? `<li class="fixo"><span class="n">Próximo${Rs.pr ? ' · ' + esc(Rs.pr) : ''}</span><span class="v num mut">~${dBR(Rs.pd)}</span></li>` : ''}</ul></section>` : ''}
@@ -1563,6 +1564,24 @@ function aportesTab() {
 // valor = posições no fim do mês × cotação do último pregão (B3 e exterior, arquivo do robô) + renda fixa na curva naquela data + caixa
 let FECHOS = null; const FCACHE = new Map();
 const fimMes = m => `${m}-${new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate()}`;
+// renda fixa: do bruto ao líquido (tabela regressiva do IR sobre o rendimento)
+function rfCard(r) {
+  const pIR = v => (v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
+  const ganho = r.valorBruto - r.aporte, isento = !(r.ir > 0), imp = isento ? 0 : Math.max(0, ganho) * r.ir, dd = r.dataAplic ? diasDe(r.dataAplic, HOJE) : null, tes = /tesouro/i.test(r.nome + ' ' + r.tipo);
+  const prox = isento || dd == null ? null : [180, 360, 720].find(x => dd <= x), dProx = prox ? new Date(new Date(r.dataAplic).getTime() + (prox + 1) * 864e5).toISOString().slice(0, 10) : null;
+  const nota = isento ? 'Isento de imposto de renda para pessoa física' + (/deb/i.test(r.tipo + r.nome) ? ' (debênture incentivada).' : '.')
+    : prox ? `Alíquota de ${pIR(r.ir)} até ${dBR(dProx)}; a partir daí cai para ${pIR(faixaIR(prox + 1))}.` : 'Já está na menor alíquota (15%), por ter mais de 720 dias.';
+  const L = (t, v, c) => `<li${c ? ` class="${c}"` : ''}><span>${t}</span><b class="num">${v}</b></li>`;
+  return `<section class="card" id="cRF"><h2>Do bruto ao líquido <span>hoje</span></h2><ul class="conta4">
+    ${L('Valor aplicado', R(r.aporte))}${L('Rendimento bruto', `<span class="${sinal(ganho)}">${ganho >= 0 ? '+' : '−'}${R(Math.abs(ganho))}</span>`)}${L('Valor bruto', R(r.valorBruto))}
+    ${L(isento ? 'Imposto de renda (isento)' : `Imposto de renda (${pIR(r.ir)})`, isento ? R(0) : '−' + R(imp))}
+    ${L('Valor líquido', R(r.valorLiquido), 'tot')}</ul>
+    <p class="notaRF">${nota}${!isento && dd != null && dd < 30 ? ' Resgate antes de 30 dias também paga IOF, não incluído aqui.' : ''} Valores na curva, isto é, levando o título até o vencimento${r.autoDesde ? '' : ' (último valor informado)'}.</p>
+    ${r.mtm && Math.abs(r.mtm.liquido - r.valorLiquido) > 1 ? `<ul class="conta4 mtm">${L('Se vendesse hoje, bruto', R(r.mtm.bruto))}${L('Se vendesse hoje, líquido', R(r.mtm.liquido), 'tot')}</ul><p class="notaRF">Estimativa pela taxa de mercado de ${dBR(r.mtm.data)} (${esc(r.mtm.titulo)}).</p>` : ''}
+    ${tes ? `<p class="notaRF">Taxa de custódia da B3: 0,20% ao ano sobre o valor do título (cerca de ${R(r.valorBruto * 0.002)} por ano neste), cobrada à parte, em janeiro e julho ou no resgate. Não está descontada acima.${r.indexador === 'SELIC' ? ' No Tesouro Selic, os primeiros R$ 10 mil são isentos.' : ''}</p>` : ''}
+  </section>`;
+}
+const faixaIR = dd => (dd <= 180 ? 0.225 : dd <= 360 ? 0.2 : dd <= 720 ? 0.175 : 0.15), diasDe = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);
 function rfLiqEm(r, b) {
   if (r.dataAplic && r.dataAplic > b) return 0;
   const B0 = r._b ?? r.valorBruto, L0 = r._l ?? r.valorLiquido, I = D.mercado?.indices; if (!I?.ipca || !I?.cdi) return L0;
@@ -1572,6 +1591,7 @@ function rfLiqEm(r, b) {
   if (!(a < fim)) return doInicio ? r.aporte : L0;
   const anos = (new Date(fim) - new Date(a)) / 864e5 / 365.25, tx = r.taxa || 0;
   const f = r.indexador === 'IPCA' ? fatorIdx(I.ipca, a, fim, ipcaPad) * Math.pow(1 + tx, anos) : r.indexador === 'SELIC' ? fatorIdx(I.cdi, a, fim, cdiPad) : r.indexador === 'CDI' ? (tx > 0.3 ? fatorIdx(I.cdi, a, fim, cdiPad, tx) : fatorIdx(I.cdi, a, fim, cdiPad) * Math.pow(1 + tx, anos)) : Math.pow(1 + tx, anos);
+  if (!doInicio && !r.ref && r.ir > 0 && r.dataAplic && r.aporte > 0) { const br = B0 * f; return br - Math.max(0, br - r.aporte) * faixaIR(diasDe(r.dataAplic, fim)); }
   if (!doInicio) return L0 + (B0 * f - B0) * (1 - (r.ir || 0));
   const dd = (new Date(fim) - new Date(r.dataAplic)) / 864e5, ir = r.ir > 0 ? (dd <= 180 ? 0.225 : dd <= 360 ? 0.2 : dd <= 720 ? 0.175 : 0.15) : 0, bruto = r.aporte * f;
   return bruto - Math.max(0, bruto - r.aporte) * ir;
@@ -1832,6 +1852,7 @@ function autoRF(M) {
       const anos = (new Date(b) - new Date(a)) / 864e5 / 365.25, tx = r.taxa || 0;
       const f = r.indexador === 'IPCA' ? fatorIdx(I.ipca, a, b, ipcaPad) * Math.pow(1 + tx, anos) : r.indexador === 'SELIC' ? fatorIdx(I.cdi, a, b, cdiPad) : r.indexador === 'CDI' ? (tx > 0.3 ? fatorIdx(I.cdi, a, b, cdiPad, tx) : fatorIdx(I.cdi, a, b, cdiPad) * Math.pow(1 + tx, anos)) : Math.pow(1 + tx, anos);
       if (doInicio) { const dd = (new Date(b) - new Date(r.dataAplic)) / 864e5; if (r.ir > 0) r.ir = dd <= 180 ? 0.225 : dd <= 360 ? 0.2 : dd <= 720 ? 0.175 : 0.15; r.valorBruto = r.aporte * f; r.valorLiquido = r.valorBruto - Math.max(0, r.valorBruto - r.aporte) * (r.ir || 0); }
+      else if (!r.ref && r.ir > 0 && r.dataAplic && r.aporte > 0) { r.ir = faixaIR(diasDe(r.dataAplic, b)); r.valorBruto = r._b * f; r.valorLiquido = r.valorBruto - Math.max(0, r.valorBruto - r.aporte) * r.ir; }
       else { r.valorBruto = r._b * f; r.valorLiquido = r._l + (r.valorBruto - r._b) * (1 - (r.ir || 0)); }
       r.autoDesde = a;
     }
