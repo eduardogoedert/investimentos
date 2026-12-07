@@ -443,7 +443,7 @@ V.ativo = id => {
   </div></section>
   ${contas.length > 1 ? `<section class="card contas"><h2>Por conta</h2>${contas.map(([k, x]) => `<div class="l"><span>${CONTAS[k]}${x.qtd != null ? ' · ' + fQ.format(x.qtd) : ''}</span><span class="num">${R(x.valor)}</span></div><div class="trilho"><i data-w="${(x.valor / it.valor) * 100}"></i></div>`).join('')}</section>` : ''}
   ${movs.length ? `<section class="card"><h2>Movimentos <span>${movs.length}</span></h2><ul class="lista">${movs.map(m => `<li class="fixo"><span class="n">${NOMEMOV[m.tipo] || m.tipo}${m.tipo === 'conversao' ? ' → ' + esc(m.para) : m.tipo === 'entrada' ? ' de ' + esc(m.de) : ''}</span><span class="v num">${m.tipo === 'conversao' ? fQ.format(m.qtd) + ' → ' + fQ.format(m.qtdPara) : m.tipo === 'entrada' ? '+' + fQ.format(m.qtdPara) : m.qtdApos ? '→ ' + fQ.format(m.qtdApos) : m.fator ? '×' + m.fator : (m.tipo === 'venda' ? '−' : '+') + fQ.format(m.qtd)}</span><span class="d">${dBR(m.data)} · ${CONTAS[m.conta]}</span><span class="p num mut">${m.precoUSD != null ? fUSD.format(m.precoUSD) : m.preco ? R(m.preco) : ''}</span></li>`).join('')}</ul></section>` : ''}
-  ${prov.length ? `<section class="card"><h2>Proventos <span>${prov.length}</span></h2><ul class="lista">${prov.slice().reverse().map(p => `<li class="fixo"><span class="n">${{ dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' }[p.tipo]}</span><span class="v num">${R(p.liquido)}</span><span class="d">${p.rep ? mBR(p.mes) : dBR(p.dataPgto)} · ${CONTAS[p.conta]}</span><span class="p num mut">${p.rep ? 'parte do total do mês' : fQ.format(p.qtdBase) + ' × ' + R(p.valorUnit)}</span></li>`).join('')}</ul></section>` : ''}`;
+  ${prov.length ? `<section class="card"><h2>Proventos <span>${prov.length}</span></h2><ul class="lista">${prov.slice().reverse().map(p => `<li class="fixo"><span class="n">${{ dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' }[p.tipo]}</span><span class="v num">${vProv(p)}</span><span class="d">${p.rep ? mBR(p.mes) : dBR(p.dataPgto)} · ${CONTAS[p.conta]}</span><span class="p num mut">${p.rep ? 'parte do total do mês' : p.ext && p.usdLiq > 0 ? fQ.format(p.qtdBase) + ' × ' + fUSD.format(p.usdLiq / p.qtdBase) + ' líq.' : fQ.format(p.qtdBase) + ' × ' + R(p.valorUnit)}</span></li>`).join('')}</ul></section>` : ''}`;
   contaAnim(tela.querySelector('.total'));
   requestAnimationFrame(() => tela.querySelectorAll('.trilho i').forEach(i => (i.style.width = i.dataset.w + '%')));
   tela.querySelector('#volta').addEventListener('click', () => history.length > 1 ? history.back() : (location.hash = 'carteira'));
@@ -454,6 +454,8 @@ let periodoRenda = 24, visP = 'media';
 // FIIs: esperado por mês = último rendimento por cota × cotas de hoje (estimativa)
 const fiisEsperados = () => carteira().itens.filter(i => i.cat === 'fiis' && i.qtd > 0).map(i => { const evs = (D.mercado?.agenda || []).filter(e => e.t === i.id && e.tipo === 'RENDIMENTO' && e.valor > 0).sort((a, b) => (a.com < b.com ? 1 : -1)); const f = D.mercado?.fiis?.[i.id]; const u = evs[0] ? evs[0].valor : f?.dy > 0 ? (f.dy * precoBRL(i.id)) / 12 : 0; return { t: i.id, q: i.qtd, u, v: u * i.qtd, ref: evs[0] ? 'data-com ' + dBR(evs[0].com).slice(0, 5) : 'pela média de 12 meses' }; }).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
 const cardEsperados = esp => esp.length ? `<section class="card"><details class="rec"><summary><h2>Previsão dos FIIs <span>por mês</span> <b class="num">${R(esp.reduce((t, x) => t + x.v, 0))}</b></h2></summary><div class="colh"><span>Último rendimento × cotas</span><span>Estimativa</span></div><ul class="lista">${esp.map(x => `<li data-id="${esc(x.t)}"><span class="n">🏢 ${esc(x.t)}</span><span class="v num">${R(x.v)}</span><span class="d">${fQ.format(x.q)} cotas × ${R(x.u)}</span><span class="p mut">${x.ref}</span></li>`).join('')}</ul></details></section>` : '';
+// provento do exterior: em dólar, com o real estimado entre parênteses
+const vProv = (p, u = p.usdLiq, v = p.liquido) => (p.ext && u > 0 ? `${fUSD.format(u)} <small class="mut" style="font-weight:500">(${fBRL.format(v)})</small>` : R(v));
 let catProv = 'tudo', recMes = true, recAno = false;
 document.addEventListener('toggle', e => { if (e.target.id === 'dMes') recMes = e.target.open; else if (e.target.id === 'dAno') recAno = e.target.open; }, true);
 // FIIs fundo a fundo: o total do mês (planilha) é mantido e repartido pelo rendimento por cota de cada fundo × cotas na data-com
@@ -485,10 +487,10 @@ async function pesosFII() {
 async function abrirDetProv(pref, rotulo) {
   let W = null; try { W = await pesosFII(); } catch (_) {}
   const TP = { dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' }, g = new Map();
-  const add = (nome, emoji, linha, v, fut) => { const o = g.get(nome) || { nome, emoji, v: 0, fut: 0, ls: [] }; if (fut) o.fut += v; else o.v += v; o.ls.push(linha); g.set(nome, o); };
+  const add = (nome, emoji, linha, v, fut, usd) => { const o = g.get(nome) || { nome, emoji, v: 0, fut: 0, usd: 0, ls: [] }; if (fut) o.fut += v; else o.v += v; if (usd) { o.usd += usd; o.ext = true; } o.ls.push(linha); g.set(nome, o); };
   const quer = c => catProv === 'tudo' || catProv === c;
   for (const p of D.proventos) { if (!filtro(p.conta) || !p.dataPgto || !p.dataPgto.startsWith(pref)) continue; const fii = D.ativos[p.ticker]?.classe === 'fii'; if (!quer(p.ext ? 'exterior' : fii ? 'fiis' : 'acoes')) continue; const fut = p.dataPgto > HOJE;
-    add(p.ticker, p.ext ? '🌎' : fii ? '🏢' : '📈', `${dBR(p.dataPgto).slice(0, 5)} · ${TP[p.tipo] || p.tipo}${p.auto ? ' (automático)' : ''} · ${CONTAS[p.conta]} · <b class="num">${R(p.liquido)}</b>${fut ? ' · a receber' : ''}`, p.liquido, fut); }
+    add(p.ticker, p.ext ? '🌎' : fii ? '🏢' : '📈', `${dBR(p.dataPgto).slice(0, 5)} · ${TP[p.tipo] || p.tipo}${p.auto ? ' (automático)' : ''} · ${CONTAS[p.conta]} · <b class="num">${vProv(p)}</b>${fut ? ' · a receber' : ''}`, p.liquido, fut, p.ext ? p.usdLiq : 0); }
   let rep = false;
   if (quer('fiis')) { const porF = new Map();
     for (const f of D.rendimentosFII) { if (!(filtro(f.conta) && f.mes.startsWith(pref) && f.mes <= MES_ATUAL && f.valor)) continue;
@@ -500,7 +502,7 @@ async function abrirDetProv(pref, rotulo) {
   const L = [...g.values()].sort((a, b) => b.v + b.fut - (a.v + a.fut)), tot = L.reduce((t, o) => t + o.v, 0), fut = L.reduce((t, o) => t + o.fut, 0);
   dlg.innerHTML = `<div class="form"><h3>Proventos de ${esc(rotulo)}</h3>
     <div class="vivo"><div><small>Recebido</small><b class="num">${R(tot)}</b></div>${fut > 0 ? `<div><small>A receber</small><b class="num">${R(fut)}</b></div>` : `<div><small>Ativos</small><b class="num">${L.length}</b></div>`}</div>
-    ${L.length ? `<ul class="lista det">${L.map(o => `<li class="fixo"><span class="n">${o.emoji} ${esc(o.nome)}</span><span class="v num">${R(o.v + o.fut)}</span><span class="d">${o.ls.join('<br>')}</span></li>`).join('')}</ul>` : '<p class="vazio">Nenhum provento neste período.</p>'}
+    ${L.length ? `<ul class="lista det">${L.map(o => `<li class="fixo"><span class="n">${o.emoji} ${esc(o.nome)}</span><span class="v num">${vProv(o, o.usd, o.v + o.fut)}</span><span class="d">${o.ls.join('<br>')}</span></li>`).join('')}</ul>` : '<p class="vazio">Nenhum provento neste período.</p>'}
     ${rep ? '<p class="vazio" style="font-size:11.5px">FIIs: total do mês da planilha, repartido entre os fundos pelo rendimento por cota de cada um.</p>' : L.some(o => o.nome.startsWith('FIIs')) ? '<p class="vazio" style="font-size:11.5px">FIIs sem divisão por fundo neste período.</p>' : ''}
     <div class="acoes" style="grid-template-columns:1fr"><button type="button" class="no" id="cx">Fechar</button></div></div>`;
   dlg.querySelector('#cx').onclick = fechar; dlg.showModal();
@@ -543,7 +545,7 @@ V.proventos = () => {
   </section>
   </div><div>
   ${cardEsperados(esp)}
-  ${catProv === 'exterior' ? '' : `<section class="card"><h2>A receber <b class="num">${R(receber.reduce((s, p) => s + p.liquido, 0))}</b></h2>${receber.length ? `<ul class="lista">${receber.map(p => `<li data-id="${esc(p.ticker)}"><span class="n">${esc(p.ticker)}</span><span class="v num">${R(p.liquido)}</span><span class="d">${dBR(p.dataPgto)} · ${CONTAS[p.conta]}</span><span class="p mut">${{ dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' }[p.tipo]}${p.auto ? ' · auto' : ''}</span></li>`).join('')}</ul>` : '<p class="vazio">Nada anunciado</p>'}</section>`}
+  ${catProv === 'exterior' ? '' : `<section class="card"><h2>A receber <b class="num">${R(receber.reduce((s, p) => s + p.liquido, 0))}</b></h2>${receber.length ? `<ul class="lista">${receber.map(p => `<li data-id="${esc(p.ticker)}"><span class="n">${esc(p.ticker)}</span><span class="v num">${vProv(p)}</span><span class="d">${dBR(p.dataPgto)} · ${CONTAS[p.conta]}</span><span class="p mut">${{ dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' }[p.tipo]}${p.auto ? ' · auto' : ''}</span></li>`).join('')}</ul>` : '<p class="vazio">Nada anunciado</p>'}</section>`}
   ${rank.length ? `<section class="card"><h2>Por ativo <span>12 meses</span></h2><ul class="lista">${rank.map(([t, v]) => `<li data-id="${esc(t)}"><span class="n">${D.ativos[t]?.classe === 'fii' ? '🏢' : '📈'} ${esc(t)}</span><span class="v num">${R(v)}</span></li>`).join('')}</ul></section>` : ''}
   </div></div>`;
   let selP = null; const btDet = tela.querySelector('#btDet'); const cap = f => (d, a) => { selP = d; if (btDet) btDet.textContent = '🔍 Discriminar · ' + (porAno ? d.rot : mBR(d.mes)); return f(d, a); };
