@@ -297,5 +297,10 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
     return `ok ${Object.keys(res).length} códigos de ${melhor.size} empresas, ${nPx} com próxima data estimada; ${am.join(' / ')}`;
   }); }
 }
+// TESTE TEMPORÁRIO: como a CVM entrega o arquivo do release
+try { const o = {}, ex = Object.values(saida.resultados || {}).filter(x => /numProtocolo=/.test(x.l || '')).slice(0, 2);
+  for (const x of ex) { const pr = /numProtocolo=(\d+)/.exec(x.l)[1];
+    for (const [n, u] of [['down', x.l], ['exibir', `https://www.rad.cvm.gov.br/ENET/frmExibirArquivoIPEExterno.aspx?NumeroProtocoloEntrega=${pr}`]]) { try { const r = await fetch(u, { headers: UA, signal: AbortSignal.timeout(60000) }); const b = Buffer.from(await r.arrayBuffer()); o[n + pr] = { st: r.status, ct: r.headers.get('content-type'), cd: r.headers.get('content-disposition'), xfo: r.headers.get('x-frame-options'), n: b.length, ini: b.slice(0, 40).toString('latin1').replace(/[^\x20-\x7e]/g, '.'), html: /html/i.test(r.headers.get('content-type') || '') ? b.toString('latin1').replace(/\s+/g, ' ').match(/<(iframe|embed|object|script)[^>]{0,200}/gi)?.slice(0, 8) : undefined }; } catch (e) { o[n + pr] = e.message.slice(0, 80); } } }
+  status.testeLink = o; } catch (e) { status.testeLink = 'falhou ' + e.message.slice(0, 80); }
 writeFileSync('mercado.json', JSON.stringify(saida));
 console.log(JSON.stringify(status, null, 1));
