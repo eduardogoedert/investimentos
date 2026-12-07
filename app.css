@@ -447,3 +447,4 @@ details.rec[open]>summary{margin-bottom:10px}
 @keyframes chkP{from{transform:scale(0)}to{transform:scale(1)}}
 @keyframes chkT{to{stroke-dashoffset:0}}
 @media(prefers-reduced-motion:reduce){.chk circle,.chk path{animation:none;stroke-dashoffset:0}}
+.lista.det .d{grid-column:1/-1;white-space:normal;line-height:1.55;font-size:12.5px}.lista.det .d b{color:var(--ink)}

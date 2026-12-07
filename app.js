@@ -418,6 +418,22 @@ const fiisEsperados = () => carteira().itens.filter(i => i.cat === 'fiis' && i.q
 const cardEsperados = esp => esp.length ? `<section class="card"><details class="rec"><summary><h2>Previsão dos FIIs <span>por mês</span> <b class="num">${R(esp.reduce((t, x) => t + x.v, 0))}</b></h2></summary><div class="colh"><span>Último rendimento × cotas</span><span>Estimativa</span></div><ul class="lista">${esp.map(x => `<li data-id="${esc(x.t)}"><span class="n">🏢 ${esc(x.t)}</span><span class="v num">${R(x.v)}</span><span class="d">${fQ.format(x.q)} cotas × ${R(x.u)}</span><span class="p mut">${x.ref}</span></li>`).join('')}</ul></details></section>` : '';
 let catProv = 'tudo', recMes = true, recAno = false;
 document.addEventListener('toggle', e => { if (e.target.id === 'dMes') recMes = e.target.open; else if (e.target.id === 'dAno') recAno = e.target.open; }, true);
+function abrirDetProv(pref, rotulo) {
+  const TP = { dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' }, g = new Map();
+  const add = (nome, emoji, linha, v, fut) => { const o = g.get(nome) || { nome, emoji, v: 0, fut: 0, ls: [] }; if (fut) o.fut += v; else o.v += v; o.ls.push(linha); g.set(nome, o); };
+  const quer = c => catProv === 'tudo' || catProv === c;
+  for (const p of D.proventos) { if (!filtro(p.conta) || !p.dataPgto || !p.dataPgto.startsWith(pref)) continue; const fii = D.ativos[p.ticker]?.classe === 'fii'; if (!quer(fii ? 'fiis' : 'acoes')) continue; const fut = p.dataPgto > HOJE;
+    add(p.ticker, fii ? '🏢' : '📈', `${dBR(p.dataPgto).slice(0, 5)} · ${TP[p.tipo] || p.tipo}${p.auto ? ' (automático)' : ''} · ${CONTAS[p.conta]} · <b class="num">${R(p.liquido)}</b>${fut ? ' · a receber' : ''}`, p.liquido, fut); }
+  if (quer('fiis')) for (const f of D.rendimentosFII) if (filtro(f.conta) && f.mes.startsWith(pref) && f.mes <= MES_ATUAL && f.valor) add('FIIs, total do mês', '🏢', `${mBR(f.mes)} · ${CONTAS[f.conta]} · <b class="num">${R(f.valor)}</b>`, f.valor);
+  if (quer('exterior') && filtro('avenue')) for (const r of D.rendaMensal) if (r.usaBRL && r.mes.startsWith(pref) && r.mes <= MES_ATUAL) add('Exterior, total do mês', '🌎', `${mBR(r.mes)} · <b class="num">${R(r.usaBRL)}</b>${r.usaUSD ? ' · ' + fUSD.format(r.usaUSD) : ''}`, r.usaBRL);
+  const L = [...g.values()].sort((a, b) => b.v + b.fut - (a.v + a.fut)), tot = L.reduce((t, o) => t + o.v, 0), fut = L.reduce((t, o) => t + o.fut, 0);
+  dlg.innerHTML = `<div class="form"><h3>Proventos de ${esc(rotulo)}</h3>
+    <div class="vivo"><div><small>Recebido</small><b class="num">${R(tot)}</b></div>${fut > 0 ? `<div><small>A receber</small><b class="num">${R(fut)}</b></div>` : `<div><small>Ativos</small><b class="num">${L.length}</b></div>`}</div>
+    ${L.length ? `<ul class="lista det">${L.map(o => `<li class="fixo"><span class="n">${o.emoji} ${esc(o.nome)}</span><span class="v num">${R(o.v + o.fut)}</span><span class="d">${o.ls.join('<br>')}</span></li>`).join('')}</ul>` : '<p class="vazio">Nenhum provento neste período.</p>'}
+    ${L.some(o => o.nome.startsWith('FIIs')) ? '<p class="vazio" style="font-size:11.5px">Os rendimentos dos FIIs vieram da planilha só como total do mês por conta, sem separar por fundo.</p>' : ''}
+    <div class="acoes" style="grid-template-columns:1fr"><button type="button" class="no" id="cx">Fechar</button></div></div>`;
+  dlg.querySelector('#cx').onclick = fechar; dlg.showModal();
+}
 V.proventos = () => {
   const KP = { acoes: 'acoes', fiis: 'fiis', exterior: 'eua' }, kp = KP[catProv], CLP = { acoes: 'acao', fiis: 'fii' }[catProv];
   const daCat = t => catProv === 'tudo' || (CLP ? (D.ativos[t]?.classe === 'fii' ? 'fii' : 'acao') === CLP : false);
@@ -451,7 +467,7 @@ V.proventos = () => {
   <section class="card"><h2>Média de 12 meses${btUSD(podeU)}</h2><div class="fig" id="gP12"></div></section>
   <section class="card"><details class="rec" id="dMes"${recMes ? ' open' : ''}><summary><h2>${porAno ? 'Ano a ano' : 'Mês a mês'}${btUSD(podeU)}</h2></summary>
     <div class="abas" id="per">${[12, 24, 60, 0, -1].map(n => `<button data-n="${n}" class="${n === periodoRenda ? 'on' : ''}">${n < 0 ? 'Por ano' : n === 0 ? 'Tudo' : n === 60 ? '5 anos' : n + ' m'}</button>`).join('')}</div>
-    <div class="fig" id="gR"></div>
+    <div class="fig" id="gR"></div><button class="mini" id="btDet" type="button" style="margin-top:8px">Ver ativo por ativo</button>
     ${kp ? '' : `<div class="leg"><span><i style="background:${COR_RENDA.acoes}"></i>Ações</span><span><i style="background:${COR_RENDA.fiis}"></i>FIIs</span><span><i style="background:${COR_RENDA.eua}"></i>Exterior</span>${porAno ? `<span><i style="background:${COR_RENDA.receber}"></i>A receber</span>` : ''}</div>`}
   </details></section>
   </div><div>
@@ -459,9 +475,11 @@ V.proventos = () => {
   ${catProv === 'exterior' ? '' : `<section class="card"><h2>A receber <b class="num">${R(receber.reduce((s, p) => s + p.liquido, 0))}</b></h2>${receber.length ? `<ul class="lista">${receber.map(p => `<li data-id="${esc(p.ticker)}"><span class="n">${esc(p.ticker)}</span><span class="v num">${R(p.liquido)}</span><span class="d">${dBR(p.dataPgto)} · ${CONTAS[p.conta]}</span><span class="p mut">${{ dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' }[p.tipo]}${p.auto ? ' · auto' : ''}</span></li>`).join('')}</ul>` : '<p class="vazio">Nada anunciado</p>'}</section>`}
   ${rank.length ? `<section class="card"><h2>Por ativo <span>12 meses</span></h2><ul class="lista">${rank.map(([t, v]) => `<li data-id="${esc(t)}"><span class="n">${D.ativos[t]?.classe === 'fii' ? '🏢' : '📈'} ${esc(t)}</span><span class="v num">${R(v)}</span></li>`).join('')}</ul></section>` : ''}
   </div></div>`;
+  let selP = null; const btDet = tela.querySelector('#btDet'); const cap = f => (d, a) => { selP = d; btDet.textContent = 'Ver ativo por ativo · ' + (porAno ? d.rot : mBR(d.mes)); return f(d, a); };
+  btDet.addEventListener('click', () => selP && abrirDetProv(porAno ? selP.rot : selP.mes, porAno ? selP.rot : mBR(selP.mes)));
   if (porAno) { const m = new Map(); const anoH = MES_ATUAL.slice(0, 4); for (const x of (U ? cvUSD(r) : r).filter(x => x.mes <= anoH + '-12')) { const a = x.mes.slice(0, 4), o = m.get(a) || { mes: a + '-12', rot: a, forca: true, acoes: 0, fiis: 0, eua: 0, total: 0, receber: 0, n: 0 }; o.receber += x.receber || 0; if (x.mes > MES_ATUAL) { m.set(a, o); continue; } o.acoes += x.acoes; o.fiis += x.fiis; o.eua += x.eua; o.total += x.total; o.n = a === MES_ATUAL.slice(0, 4) ? +MES_ATUAL.slice(5) : 12; m.set(a, o); }
-    barras(tela.querySelector('#gR'), [...m.values()].sort((x, y) => (x.rot < y.rot ? -1 : 1)), kp ? [kp] : ['acoes', 'fiis', 'eua', 'receber'], wr((d, a) => [[d.rot, R(d.total)], ['Por mês', N(d.total / d.n)], d.receber > 0 ? ['A receber no ano', N(d.receber)] : d.n < 12 ? ['Ano em curso', d.n + ' meses'] : ['Sobre ' + (a ? a.rot : '—'), a && a.total > 0 ? `<span class="${sinal(d.total - a.total)}">${Ps(d.total / a.total - 1)}</span>` : '—']])); }
-  else barras(tela.querySelector('#gR'), U ? cvUSD(serie) : serie, kp ? [kp] : ['acoes', 'fiis', 'eua'], wr(kp ? d => [[mBR(d.mes), R(d.total)]] : resRenda));
+    barras(tela.querySelector('#gR'), [...m.values()].sort((x, y) => (x.rot < y.rot ? -1 : 1)), kp ? [kp] : ['acoes', 'fiis', 'eua', 'receber'], wr(cap((d, a) => [[d.rot, R(d.total)], ['Por mês', N(d.total / d.n)], d.receber > 0 ? ['A receber no ano', N(d.receber)] : d.n < 12 ? ['Ano em curso', d.n + ' meses'] : ['Sobre ' + (a ? a.rot : '—'), a && a.total > 0 ? `<span class="${sinal(d.total - a.total)}">${Ps(d.total / a.total - 1)}</span>` : '—']]))); }
+  else barras(tela.querySelector('#gR'), U ? cvUSD(serie) : serie, kp ? [kp] : ['acoes', 'fiis', 'eua'], wr(cap(kp ? d => [[mBR(d.mes), R(d.total)]] : resRenda)));
   tela.querySelectorAll('#catP button').forEach(b => b.addEventListener('click', () => { catProv = b.dataset.k; V.proventos(); }));
   barras(tela.querySelector('#gP12'), (U ? serieMedia12(cvUSD(r), ult) : h12).map(x => ({ ...x, rot: x.mes.endsWith('-01') ? x.rot : '', forca: true })), ['valor'], wr(resMedia));
   tela.querySelectorAll('#per button').forEach(b => b.addEventListener('click', () => { periodoRenda = +b.dataset.n; V.proventos(); }));
