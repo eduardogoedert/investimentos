@@ -637,3 +637,4 @@ html{-webkit-tap-highlight-color:transparent}
 .fams{margin-top:14px}.fam{border-top:1px solid var(--linha)}.fam>summary{display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:center;padding:9px 2px;list-style:none;cursor:pointer}.fam>summary::-webkit-details-marker{display:none}
 .fam .fM svg{width:38px;height:38px;display:block}.fam .fT{min-width:0}.fam .fT b{display:block;font-size:13.5px}.fam .fT small{display:block;font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fam .fN{font:700 14.5px var(--fd);color:var(--ink2,var(--ink))}.fam .fN::after{content:' ›';color:var(--mut);display:inline-block;transition:transform .3s var(--E)}.fam[open] .fN::after{transform:rotate(90deg)}.fam[open]>.medalhas{padding:4px 0 12px}
+.marco .mFr{font-size:12.5px;color:var(--mut);margin:-4px 0 8px;line-height:1.4}.marco .mFr b{color:var(--ink);font-weight:600}

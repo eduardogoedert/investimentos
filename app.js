@@ -880,7 +880,7 @@ function trilhas() {
   const M = [
     { id: 'patr', e: '🏛️', nome: 'Patrimônio', E: escada(ESC_PATR, c.investido), val: fGr(c.investido), falta: x => fGr(x.v - c.investido) },
     { id: 'renda', e: '💰', nome: 'Renda', E: escada(ESC_RENDA, renda), val: R(renda) + ' por mês', falta: x => R(x.v - renda) },
-    { id: 'indep', e: '🕊️', nome: 'Independência', E: escada(ESC_INDEP, dias), val: N(dias) + ' dias · ' + P(dias / 30), falta: x => R(x.v / 30 * INDEP * 2 - renda) },
+    { id: 'indep', e: '🕊️', nome: 'Independência', E: escada(ESC_INDEP, dias), frase: `Metade dos seus proventos já paga <b>${(Math.floor(dias * 10) / 10).toLocaleString('pt-BR')} dias</b> de um mês de R$ 50 mil. Independente = 30 dias.`, val: P(dias / 30) + ' da independência', falta: () => R(Math.max(0, INDEP * 2 - renda)) + ' na média', w: Math.min(100, (dias / 30) * 100) },
     { id: 'aporte', e: '🌱', nome: 'Aportes', E: escada(ESC_APORTE, apTot), val: fGr(apTot) + ' aportados', falta: x => fGr(x.v - apTot) },
   ];
   return { renda, hist, patr: c.investido, desp: despesa(), M, apTot };
@@ -942,9 +942,9 @@ V.metas = () => {
   const T = trilhas(), C = conquistas(), apAg = C.apM.get(MES_ATUAL) || 0, pxAp = MED_AP.find(([, v]) => apAg < v);
   tela.innerHTML = `
   <div class="colunas"><div>
-  ${T.M.map(x => { const E = x.E, w = E.prox ? Math.max(2, Math.min(100, ((E.atual - E.eu.v) / (E.prox.v - E.eu.v)) * 100)) : 100;
+  ${T.M.map(x => { const E = x.E, w = x.w != null ? Math.max(2, x.w) : E.prox ? Math.max(2, Math.min(100, ((E.atual - E.eu.v) / (E.prox.v - E.eu.v)) * 100)) : 100;
     return `<section class="card marco"><div class="grupo"><span class="t"><span>${x.e}</span>${x.nome}</span><span class="mut num">nível ${E.i + 1}</span></div>
-      <div class="mNome">${esc(E.eu.nome)}</div><div class="trilho ouro"><i data-w="${w}"></i></div>
+      <div class="mNome">${esc(E.eu.nome)}</div>${x.frase ? `<div class="mFr">${x.frase}</div>` : ''}<div class="trilho ouro"><i data-w="${w}"></i></div>
       <div class="l2"><span class="num">${x.val}</span>${E.prox ? `<span class="mut num">faltam ${x.falta(E.prox)}</span>` : ''}</div>
       ${E.prox ? `<div class="mProx">Próximo: <b>${esc(E.prox.nome)}</b></div>` : ''}</section>`; }).join('')}
   </div><div>
