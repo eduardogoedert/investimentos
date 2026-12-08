@@ -384,6 +384,20 @@ function rosca(el, itens) {
 // ---------- telas ----------
 const V = {};
 let modoRenda = 'mes'; try { modoRenda = LS.getItem('modoRenda') === 'media' ? 'media' : 'mes'; } catch (_) {}
+const exigPad = () => { try { const v = JSON.parse(LS.getItem('exig') || '{}')._pad; return v > 0 && v < 1 ? v : 0.15; } catch (_) { return 0.15; } };
+V.ajustes = () => {
+  const c = carteira(), pad = exigPad(), rot = t => `<div class="mut" style="font-size:12.5px;font-weight:600;margin-bottom:5px">${t}</div>`;
+  tela.innerHTML = `${c.investido ? cardAloc(c) : ''}
+  <section class="card"><h2>Análise</h2>${rot('Régua das ações que você incluir no acompanhamento')}
+    <div class="seg" id="ajEx">${[0.15, 0.12, 0.1].map(e => `<button data-e="${e}" class="${Math.abs(pad - e) < 1e-6 ? 'on' : ''}">${P(e).replace(',00', '')}</button>`).join('')}</div>
+    <p class="notaRF">Cada empresa continua com a própria régua no card Ajustes da tela dela.</p></section>
+  <section class="card"><h2>Tela</h2>${rot('Barra de seções')}
+    <div class="seg" id="ajNav"><button data-k="cima" class="${navEmbaixo ? '' : 'on'}">Em cima</button><button data-k="baixo" class="${navEmbaixo ? 'on' : ''}">Embaixo</button></div></section>`;
+  tela.querySelector('#edAl')?.addEventListener('click', editarFaixas);
+  requestAnimationFrame(() => tela.querySelectorAll('.aloc .trilho i').forEach(i => (i.style.width = i.dataset.w + '%')));
+  tela.querySelectorAll('#ajEx button').forEach(b => b.addEventListener('click', () => { const v = +b.dataset.e, ex = (() => { try { return JSON.parse(LS.getItem('exig') || '{}'); } catch (_) { return {}; } })(); ex._pad = v; try { LS.setItem('exig', JSON.stringify(ex)); } catch (_) {} for (const t in D.indicadores) if (D.indicadores[t].incluida && !(t in ex)) D.indicadores[t].exigencia = v; V.ajustes(); toast('Salvo'); }));
+  tela.querySelectorAll('#ajNav button').forEach(b => b.addEventListener('click', () => { navEmbaixo = b.dataset.k === 'baixo'; try { LS.setItem('navPos', navEmbaixo ? 'baixo' : 'cima'); } catch (_) {} document.body.classList.toggle('nav-cima', !navEmbaixo); marca(); V.ajustes(); }));
+};
 const AL = [['rf', 'rendaFixa'], ['acoes', 'acoes'], ['fiis', 'fiis'], ['exterior', 'exterior'], ['caixa', 'caixa']];
 function cardAloc(c) { const alvo = D.alocacaoAlvo, base = c.investido || 1, al = AL; return `<section class="card">
       <h2>Alocação <button class="mini" id="edAl">Editar faixas</button></h2>
@@ -518,7 +532,7 @@ V.carteira = () => {
   const rcH = (k, t) => `<h2 class="rc" data-rc="${k}" role="button" aria-expanded="${!recC.has(k)}">${t}<i class="seta">▾</i></h2><div class="dobraEvo${recC.has(k) ? '' : ' aberta'}"><div>`, rcS = k => `card${recC.has(k) ? ' fechado' : ''}`;
   const comp = `<section class="${rcS('comp')}">${rcH('comp', 'Composição')}${temSeg ? `<div class="abas" id="modoC"><button data-m="ativos" class="${modoComp === 'ativos' ? 'on' : ''}">${catSel === 'rf' ? 'Títulos' : 'Ativos'}</button><button data-m="seg" class="${modoComp === 'seg' ? 'on' : ''}">${catSel === 'rf' ? 'Indexador' : 'Segmento'}</button></div>` : ''}<div class="rosca" id="gComp-${catSel}-${modoComp}"></div></div></div></section>`;
   const depois = `${['acoes', 'fiis', 'exterior'].includes(catSel) ? `<section class="${rcS('pos')}" id="cPosC">${rcH('pos', 'Posições <span>a preço de hoje</span>')}<div class="fig alta" id="gPosC-${catSel}-${conta}"></div><div class="leg legp" id="legP"></div></div></div></section>` : ''}${catSel === 'fiis' ? cardEsperados(fiisEsperados()) : ''}`;
-  const comAl = catSel === 'geral' && conta === 'tudo';
+  const comAl = false; // a alocação foi para Ajustes
   tela.innerHTML = `<div class="chips" id="chips"><button data-g="geral" class="${catSel === 'geral' ? 'on' : ''}"><small>Resumo</small><b>Geral</b></button>${gs.map(g => `<button data-g="${g.id}" class="${g.id === catSel ? 'on' : ''}"><small>${g.e} ${g.nome}</small><b class="num">${curto2(g.valor)}</b></button>`).join('')}</div>` + `<div class="colunas"><div>${comp}</div><div>` +
   mostra.filter(k => c.cats[k]).map(k => { const x = c.cats[k];
     const geral = catSel === 'geral', fechado = geral ? !abertas.has(k) : recC.has('l' + k), fr = x.valor / (c.investido || 1);
@@ -617,6 +631,7 @@ V.ativo = id => {
     <div>Custo<b class="num">${fUSD.format(it.custoUSD)}</b></div><div>Resultado<b class="num ${sinal(it.valorUSD - it.custoUSD)}">${fUSD.format(it.valorUSD - it.custoUSD)}</b></div><div>Retorno<b class="num ${sinal(it.valorUSD - it.custoUSD)}">${P(it.custoUSD ? it.valorUSD / it.custoUSD - 1 : 0)}</b></div>
   </div></section>` : ''}
   ${it.rf ? rfCard(it.rf) : ''}
+  ${it.outro && it.outro === saldoItem(it.outro.conta) ? cxExtrato(it.outro) : ''}
   <section class="card"${it.outro ? ' hidden' : ''}>${it.cat === 'exterior' ? '<h2>Em real</h2>' : rv ? '<h2>Minha posição</h2>' : it.rf ? '<h2>O título</h2>' : ''}<div class="kv">
     ${it.qtd != null ? `<div>Quantidade<b class="num">${fQ.format(it.qtd)}</b></div><div>Preço médio<b class="num">${R(it.custo / it.qtd)}</b></div>` : ''}
     <div>Custo<b class="num">${R(it.custo)}</b></div>
@@ -1271,7 +1286,7 @@ function estrat(t) {
 const SIT = { ok: '✓ Passa', obs: '● Observação', fora: '✕ Fora', sem: '? Sem histórico' };
 // acompanhamento: ações que o usuário inclui (1) ou retira (0) da lista; as da planilha valem por padrão
 const ACOMP = { get: () => { try { const o = JSON.parse(LS.getItem('acomp') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (_) { return {}; } }, set: v => { try { LS.setItem('acomp', JSON.stringify(v)); } catch (_) {} } };
-function aplicaAcomp() { const a = ACOMP.get(); for (const t in a) if (a[t] === 1 && !D.indicadores[t] && D.mercado?.acoes?.[t]) D.indicadores[t] = { exigencia: 0.15, incluida: true }; }
+function aplicaAcomp() { const a = ACOMP.get(); for (const t in a) if (a[t] === 1 && !D.indicadores[t] && D.mercado?.acoes?.[t]) D.indicadores[t] = { exigencia: exigPad(), incluida: true }; }
 function incluirAcomp() {
   const ja = new Set(Object.keys(D.indicadores).filter(t => ACOMP.get()[t] !== 0)), todas = Object.keys(D.mercado?.acoes || {}).filter(t => !ja.has(t)).map(t => ({ t, n: nomeAtivo(t) || '' , l: D.mercado.acoes[t].liq2m || 0 }));
   dlg.innerHTML = `<form class="form" method="dialog"><h3>Incluir ação</h3><label>Código ou nome<input id="acQ" autocomplete="off" autocapitalize="characters" placeholder="Ex.: WEGE3 ou Weg"></label><ul class="lista" id="acR"></ul><div class="acoes"><button type="button" class="no" id="cx">Fechar</button></div></form>`;
@@ -1474,7 +1489,7 @@ function hPartes(e) {
     if (c === 'edits') { const rf = String(o.p[0]).startsWith('rf'), n = ops.find(y => y.n)?.n || {}; return { pr: 4, k: rf ? 'rf' : 'ct', t: rf ? 'Renda fixa editada' : n.saldo ? 'Saldo ajustado' : 'Item editado', d: [n.nome, (u => (u && typeof u.d === 'number' ? `${typeof hAnt(u) === 'number' ? fUSD.format(hAnt(u)) + ' → ' : ''}${fUSD.format(u.d)}` : hMud(ops, 1)))(ops.find(y => y.p[1] === 'valorUSD'))].filter(Boolean).join(' · ') }; }
     if (c === 'bens') return { pr: 4, k: 'ct', t: ops.every(y => !('a' in y)) ? 'Bem adicionado' : ops.every(y => !('d' in y)) ? 'Bem excluído' : 'Bem editado', d: hMud(ops, 1) };
     if (c === 'acomp') return { pr: 6, k: 'aj', t: o.d === 1 ? 'Ação incluída no acompanhamento' : 'Ação retirada do acompanhamento', d: String(o.p[0]) };
-    if (c === 'exig') return { pr: 6, k: 'aj', t: 'Retorno exigido alterado', d: `${o.p[0]} · ${hVal(o.a != null && o.a <= 1 ? [o.a] : o.a)} → ${hVal(o.d != null && o.d <= 1 ? [o.d] : o.d)}` };
+    if (c === 'exig') return { pr: 6, k: 'aj', t: 'Retorno exigido alterado', d: `${o.p[0] === '_pad' ? 'Régua padrão' : o.p[0]} · ${hVal(o.a != null && o.a <= 1 ? [o.a] : o.a)} → ${hVal(o.d != null && o.d <= 1 ? [o.d] : o.d)}` };
     if (c === 'meus') return { pr: 6, k: 'aj', t: ops.every(y => !('d' in y)) ? 'Indicador voltou ao automático' : 'Indicador ajustado', d: [o.p[0], hMud(ops, 1)].filter(Boolean).join(' · ') };
     if (c === 'alvo') return { pr: 6, k: 'mt', t: 'Faixa de alocação alterada', d: `${H_CAMPO[o.p[0]] || o.p[0]} · ${hVal(o.a)} → ${hVal(o.d)}` };
     if (c === 'faixas') return { pr: 6, k: 'mt', t: 'Faixas de aporte alteradas', d: hMud(ops, 0) };
@@ -1731,28 +1746,48 @@ document.addEventListener('click', e => {
   dlg.querySelector('form').onsubmit = ev => { ev.preventDefault(); const p = parseFloat(String(new FormData(ev.target).get('p') || '0').replace(/\./g, '').replace(',', '.')) || 0; fechar(); grava([{ em: 'lancamentos', o: { data: x.ex, conta: x.c, ticker: x.t, tipo: 'bonificacao', qtd: x.extra, preco: 0, custoFiscal: p, origem: 'detectado' } }], 'Aplicado'); };
   dlg.showModal();
 });
+function cxExtrato(o) {
+  const c = o.conta, usd = c === 'avenue', ms = cxMovs(c, o.cxTs || 0), fm = usd ? v => fUSD.format(v) : R, base = usd ? o.valorUSD ?? o.valor / (D.cotacoes.usdbrl || 5.5) : o.valor, desde = o.cxTs ? dLoc(o.cxTs) : CX_INI, ent = ms.filter(m => m.v > 0).reduce((t, m) => t + m.v, 0), sai = ms.filter(m => m.v < 0).reduce((t, m) => t - m.v, 0);
+  return `<section class="card"><h2>Extrato do caixa <span>desde ${dBR(desde)}</span></h2>
+    <div class="kv"><div>Saldo informado<b class="num">${fm(base)}</b></div><div>Saldo agora<b class="num">${fm(base + ent - sai)}</b></div><div>Entradas<b class="num">${fm(ent)}</b></div><div>Saídas<b class="num">${fm(sai)}</b></div></div>
+    ${ms.length ? `<ul class="lista">${ms.map(m => `<li class="fixo"><span class="n">${esc(m.n)}</span><span class="v num">${m.v >= 0 ? '+' : '−'} ${fm(Math.abs(m.v))}</span><span class="d">${dBR(m.d).slice(0, 5)}${m.q ? ' · ' + fQ.format(m.q) + ' cotas × ' + R(m.u) : ''}</span></li>`).join('')}</ul>` : `<p class="vazio">Nenhum movimento desde ${dBR(desde)}</p>`}
+    <p class="notaRF">Entram sozinhos os proventos pagos (${usd ? 'do exterior' : 'ações e FIIs'}), os aportes e as compras e vendas lançadas como pagas com o caixa. O saldo informado ${o.cxTs ? 'é o que você corrigiu em ' + dBR(desde) : 'veio da planilha'}; ao corrigi-lo em Editar, o extrato recomeça dali.</p></section>`;
+}
 // caixa da conta = saldo informado + aportes − compras + vendas lançados depois dele
 const CX_INI = '2026-12-06';
-// conta do Exterior: o caixa é mantido em dólar; o valor em real é só a conversão pelo dólar de agora
-const cxAdjUSD = (desde = 0) => {
-  let s = 0;
-  for (const a of D.aportes) if (a.conta === 'avenue' && (a.ts || 0) > desde) s += a.usd ?? a.valor / (a.cambio || D.cotacoes.usdbrl || 5.5);
-  for (const l of D.lancamentos) if (l.cx && l.conta === 'avenue' && l.precoUSD != null && (l.ts || 0) > desde) s += (l.tipo === 'venda' ? 1 : -1) * l.qtd * l.precoUSD;
-  const d0 = desde ? new Date(desde - new Date(desde).getTimezoneOffset() * 6e4).toISOString().slice(0, 10) : CX_INI, ini = d0 > CX_INI ? d0 : CX_INI;
-  for (const p of D.proventos) if (p.ext && p.conta === 'avenue' && p.dataPgto > ini && p.dataPgto <= HOJE) s += p.usdLiq || 0;
-  return s;
-};
+const dLoc = ts => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+let FIIH = null, FIIH_P = null;
+const fiiHist = () => (FIIH_P ||= fetch('fiihist.json').then(r => (r.ok ? r.json() : null)).then(j => { FIIH = j?.fiis || {}; }).catch(() => { FIIH = {}; }));
+// rendimentos de FII pagos em mês cujo total foi digitado (planilha): esse total não passa pelo caixa, então cada fundo entra aqui pelas cotas da data-com
+function fiiCx(c, ini) {
+  const o = [], vis = new Set(), cache = new Map(), pos = d => { if (!cache.has(d)) cache.set(d, new Map(posicoes(d).map(p => [p.conta + '|' + p.ticker, p]))); return cache.get(d); };
+  const evs = []; for (const e of D.mercado?.agenda || []) if (D.ativos[e.t]?.classe === 'fii') evs.push([e.t, e.com, e.pag, e.valor, /^AMORT/.test(e.tipo) ? 'A' : 'R']);
+  if (FIIH) for (const t in FIIH) if (D.ativos[t]?.classe === 'fii') for (const [com, pag, v, tp] of FIIH[t]) evs.push([t, com, pag, v, tp === 'A' ? 'A' : 'R']);
+  for (const [t, com, pag, v, tp] of evs) {
+    if (!com || !pag || !(v > 0) || pag <= ini || pag > HOJE) continue; const k = t + '|' + com + '|' + tp; if (vis.has(k)) continue; vis.add(k);
+    if (!temMesFII(pag.slice(0, 7), c)) continue; // mês sem total digitado: o rendimento já entra como provento automático
+    if (D.proventos.some(p => p.ticker === t && p.conta === c && p.dataCom === com)) continue;
+    const q = pos(com).get(c + '|' + t)?.qtd || 0; if (q > 0) o.push({ d: pag, n: (tp === 'A' ? 'Amortização ' : 'Rendimento ') + t, v: q * v, q, u: v });
+  }
+  return o;
+}
+// o que mexeu no caixa da conta desde o último saldo informado (no Exterior, em dólar), do mais novo ao mais antigo
+function cxMovs(c, desde = 0) {
+  const usd = c === 'avenue', fx = D.cotacoes.usdbrl || 5.5, o = [], TP = { dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' };
+  for (const a of D.aportes) if (a.conta === c && (a.ts || 0) > desde) o.push({ d: a.data || dLoc(a.ts), n: 'Aporte', v: usd ? a.usd ?? a.valor / (a.cambio || fx) : a.valor });
+  for (const l of D.lancamentos) if (l.cx && l.conta === c && (l.ts || 0) > desde && (!usd || l.precoUSD != null)) o.push({ d: l.data, n: (l.tipo === 'venda' ? 'Venda ' : 'Compra ') + l.ticker, v: (l.tipo === 'venda' ? 1 : -1) * l.qtd * (usd ? l.precoUSD : l.precoUSD != null ? l.precoUSD * l.cambio : l.preco) });
+  if (!usd) for (const r of D.rendaFixa) if (r.cx && r.conta === c && (r.ts || 0) > desde) o.push({ d: r.dataAplic || dLoc(r.ts), n: 'Aplicação ' + (r.nome || r.tipo || ''), v: -r.aporte });
+  // proventos pagos entram no caixa a partir de CX_INI (os anteriores já estão no saldo importado) ou do dia seguinte ao último ajuste manual do saldo
+  const d0 = desde ? dLoc(desde) : CX_INI, ini = d0 > CX_INI ? d0 : CX_INI;
+  for (const p of D.proventos) if (p.conta === c && p.dataPgto > ini && p.dataPgto <= HOJE && (!usd || p.ext)) o.push({ d: p.dataPgto, n: (TP[p.tipo] || 'Provento') + ' ' + p.ticker, v: usd ? p.usdLiq || 0 : p.liquido });
+  if (!usd) o.push(...fiiCx(c, ini));
+  return o.sort((x, y) => (x.d < y.d ? 1 : x.d > y.d ? -1 : 0));
+}
+const cxAdjUSD = (desde = 0) => cxMovs('avenue', desde).reduce((t, m) => t + m.v, 0);
 const saldoUSD = () => { const o = saldoItem('avenue'), fx = D.cotacoes.usdbrl || 5.5; return (o ? o.valorUSD ?? o.valor / fx : 0) + cxAdjUSD(o?.cxTs || 0); };
 const cxAdj = (c, desde = 0) => {
   if (c === 'avenue') { const o = saldoItem(c), fx = D.cotacoes.usdbrl || 5.5; return o ? ((o.valorUSD ?? o.valor / fx) + cxAdjUSD(desde)) * fx - o.valor : 0; }
-  let s = 0;
-  for (const a of D.aportes) if (a.conta === c && (a.ts || 0) > desde) s += a.valor;
-  for (const l of D.lancamentos) if (l.cx && l.conta === c && (l.ts || 0) > desde) s += (l.tipo === 'venda' ? 1 : -1) * l.qtd * (l.precoUSD != null ? l.precoUSD * l.cambio : l.preco);
-  for (const r of D.rendaFixa) if (r.cx && r.conta === c && (r.ts || 0) > desde) s -= r.aporte;
-  // proventos pagos entram no caixa a partir de CX_INI (os anteriores já estão no saldo importado) ou do dia seguinte ao último ajuste manual do saldo
-  const d0 = desde ? (() => { const d = new Date(desde); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })() : CX_INI, ini = d0 > CX_INI ? d0 : CX_INI;
-  for (const p of D.proventos) if (p.conta === c && p.dataPgto > ini && p.dataPgto <= HOJE) s += p.liquido;
-  return s;
+  return cxMovs(c, desde).reduce((t, m) => t + m.v, 0);
 };
 const saldoItem = c => D.outros.find(x => x.conta === c && x.tipo === 'saldo');
 const saldoDe = c => { const o = saldoItem(c); return (o?.valor || 0) + cxAdj(c, o?.cxTs || 0); };
@@ -2082,6 +2117,7 @@ async function mercado() {
     if (M.usdbrl > 1) { C.usdbrl = M.usdbrl; C.usdAuto = true; }
     try { autoProventos(M); } catch (_) {}
     setTimeout(() => datasEst().catch(() => {}), 1200);
+    { const cx0 = () => Object.keys(CONTAS).map(saldoDe).join('|'), a0 = cx0(); fiiHist().then(() => { if (cx0() !== a0 && !/^#(analise|indicador|projecoes|historico|bens|ir|metas)/.test(location.hash)) { const y = scrollY; mostrar(); scrollTo(0, y); } }); }
     divHist().then(() => { if (/^#(analise|indicador|projecoes)/.test(location.hash)) mostrar(); }).catch(() => {});
     setTimeout(() => corrigeProv().catch(() => {}), 6000);
     try { autoRF(M); } catch (_) {}
@@ -2134,8 +2170,7 @@ seletor.addEventListener('click', e => {
   if (D) mostrar(); else marca();
 });
 btnMais.addEventListener('click', () => {
-  dlg.innerHTML = `<div class="form mais">${[...menu.querySelectorAll('a.so-pc')].map(a => `<a href="${a.getAttribute('href')}">${a.querySelector('svg').outerHTML}<span>${a.textContent}</span></a>`).join('')}<button type="button" id="navPos"><svg viewBox="0 0 24 24"><path d="M12 4v16M6 ${navEmbaixo ? '10l6-6 6 6' : '14l6 6 6-6'}"/></svg><span>${navEmbaixo ? 'Barra em cima' : 'Barra embaixo'}</span></button></div>`;
-  dlg.querySelector('#navPos').addEventListener('click', () => { navEmbaixo = !navEmbaixo; try { LS.setItem('navPos', navEmbaixo ? 'baixo' : 'cima'); } catch (_) {} document.body.classList.toggle('nav-cima', !navEmbaixo); fechar(); marca(); });
+  dlg.innerHTML = `<div class="form mais">${[...menu.querySelectorAll('a.so-pc')].map(a => `<a href="${a.getAttribute('href')}">${a.querySelector('svg').outerHTML}<span>${a.textContent}</span></a>`).join('')}</div>`;
   dlg.querySelectorAll('a').forEach(a => a.addEventListener('click', fechar));
   dlg.showModal();
 });
