@@ -1336,7 +1336,7 @@ V.indicador = t => {
     ${linha('ROE', pct(x.roe))}${linha('CAGR lucro 5a', pct(x.cagrLucro))}
     ${linha('LPA planilha', r2(x.lpaPlan))}${linha('Preço previsto', r2(x.precoPrevisto))}
   </div></section>
-  <section class="card"><h2>Dividendos por ação <span>por ano da data-com</span></h2><div class="ind">${Object.entries(x.divAnos || {}).sort().reverse().slice(0, 6).map(([a, v]) => linha(a === HOJE.slice(0, 4) ? a + ' até agora' : a, r2(v))).join('')}</div></section>`;
+  <section class="card"><h2>Dividendos por ação <span>por ano da data-com</span></h2><div class="ind">${Object.entries(x.divAnos || {}).sort().reverse().slice(0, 6).map(([a, v]) => linha(a === HOJE.slice(0, 4) ? a + ' parcial' : a, r2(v))).join('')}</div></section>`;
   if (!DIVH) divHist().then(() => { if (location.hash === '#indicador-' + t) V.indicador(t); });
   tela.querySelector('#volta').addEventListener('click', () => (location.hash = 'analise'));
   tela.querySelectorAll('.passo.exp').forEach(ps => { const ab = () => ps.setAttribute('aria-expanded', ps.classList.toggle('ab')); ps.addEventListener('click', ab); ps.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ab(); } }); });
