@@ -627,3 +627,4 @@ html{-webkit-tap-highlight-color:transparent}
 #pMed i{font-style:normal;display:inline-block;transition:transform .45s var(--E);margin-left:2px}#pMed[aria-expanded=true] i{transform:rotate(180deg)}
 .dobraP.aberta{margin-bottom:12px}
 .destaque .v,.bloq .v,.card.sec .bloq .v{font-size:clamp(18px,5.6vw,23px);line-height:1.15}
+#gR+.resumo>div:first-child b{font:800 16px/1.2 var(--fd);letter-spacing:-.01em}
