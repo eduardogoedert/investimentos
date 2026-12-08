@@ -1213,6 +1213,16 @@ V.projecoes = () => {
 
 // ---------- análise (indicadores e preço teto) ----------
 const MEUS = { get: () => { try { return JSON.parse(LS.getItem('meus') || '{}'); } catch (_) { return {}; } }, set: v => { try { LS.setItem('meus', JSON.stringify(v)); } catch (_) {} } };
+// dividendos por ação de cada ano (ano da data-com): de 2024 em diante vêm dos anúncios (acoeshist.json do robô), ajustados por desdobramentos e bonificações; antes disso valem os anos já conferidos da planilha
+let DIVH = null, DIVH_P = null;
+const divHist = () => (DIVH_P ||= Promise.all([fetch('acoeshist.json').then(r => (r.ok ? r.json() : null)).catch(() => null), cotHist()]).then(([a, c]) => { DIVH = { ev: a?.acoes || {}, aj: c?.aj || {} }; }));
+function divAnosDe(t, plan) {
+  const ev = DIVH?.ev?.[t]; if (!ev?.length) return { ...(plan || {}) };
+  const aj = DIVH.aj[t] || [], bon = (D.mercado?.eventos || []).filter(e => e.tipo === 'BONIFICACAO' && e.t === t.slice(0, 4) && e.fator > 0 && e.fator < 100), s = {};
+  for (const [com, , v] of ev) { let f = 1; for (const [d, k] of aj) if (com < d) f *= k; for (const b of bon) if (com <= b.com) f /= 1 + b.fator / 100; const a = com.slice(0, 4); s[a] = (s[a] || 0) + v * f; }
+  const out = {}; for (const a of new Set([...Object.keys(plan || {}), ...Object.keys(s)])) { const v = a >= '2024' ? s[a] ?? plan?.[a] : plan?.[a] ?? s[a]; if (v > 0) out[a] = v; }
+  return out;
+}
 function indic(t) {
   const meu = MEUS.get()[t] || {};
   const x = D.indicadores[t]; if (!x) return null;
@@ -1234,9 +1244,9 @@ function indic(t) {
   const lpaMeio = !lpaN ? null : lpaUlt != null && lpaRef != null ? [Math.max(0, lpaUlt), Math.max(0, lpaRef), lpaN].sort((a, b) => a - b)[1] : lpaRef != null ? (Math.max(0, lpaRef) + lpaN) / 2 : lpaN, lpaProx = lpaMeio ? lpaMeio * (1 + gRet) : null;
   const lpaBase = meu.lpa > 0 ? meu.lpa : lpaProx ?? lpa;
   const tetoAuto = (lpaProx ?? lpaAuto) ? (lpaProx ?? lpaAuto) / x.exigencia : null; const teto = meu.teto > 0 ? meu.teto : lpaBase ? lpaBase / x.exigencia : null;
-  const divs = Object.values(x.divAnos || {}); const divMed = divs.length ? divs.slice(-3).reduce((a, b) => a + b, 0) / Math.min(3, divs.length) : null;
+  const divAnos = divAnosDe(t, x.divAnos), divs = Object.keys(divAnos).filter(a => a < HOJE.slice(0, 4)).sort().slice(-3).map(a => divAnos[a]); const divMed = divs.length ? divs.reduce((a, b) => a + b, 0) / divs.length : null; // média dos 3 últimos anos fechados
   const mcap = x.acoes && preco ? (x.acoes / (x.unit || 1)) * preco : null;
-  return { ...x, t, preco, lpa, teto, margem: teto && preco ? teto / preco - 1 : null, lpaP: lpa && preco ? lpa / preco : null,
+  return { ...x, divAnos, t, preco, lpa, teto, margem: teto && preco ? teto / preco - 1 : null, lpaP: lpa && preco ? lpa / preco : null,
     auto: !!m, roe: m?.roe ?? x.roe, dividaEbit: m?.dlEbit ?? x.dividaEbit ?? null, lpaPlan, dyAtual: m?.dy ?? null,
     pl: lpa && preco ? preco / lpa : null, pvp: m?.pvp ?? (mcap && x.plM ? mcap / (x.plM * 1e6) : null),
     meu, lpaAuto, tetoAuto, roeM, gRet, lpaN, lpaMeio, lpaProx, payC, vpa: m?.vpa ?? null, nAc, lpaRef, lpaUlt, nRec, refAno: refAno && nAc ? refAno : null, lpaBase, baseP: lpaBase && preco ? lpaBase / preco : null, payout, payAuto: payAuto != null, dyProj: lpa && payout != null && preco ? (lpa * payout) / preco : null, bazin: divMed ? divMed / 0.06 : null, divMed };
@@ -1326,7 +1336,8 @@ V.indicador = t => {
     ${linha('ROE', pct(x.roe))}${linha('CAGR lucro 5a', pct(x.cagrLucro))}
     ${linha('LPA planilha', r2(x.lpaPlan))}${linha('Preço previsto', r2(x.precoPrevisto))}
   </div></section>
-  <section class="card"><h2>Dividendos por ação</h2><div class="ind">${Object.entries(x.divAnos || {}).sort().reverse().map(([a, v]) => linha(a, r2(v))).join('')}</div></section>`;
+  <section class="card"><h2>Dividendos por ação <span>por ano da data-com</span></h2><div class="ind">${Object.entries(x.divAnos || {}).sort().reverse().slice(0, 6).map(([a, v]) => linha(a === HOJE.slice(0, 4) ? a + ' até agora' : a, r2(v))).join('')}</div></section>`;
+  if (!DIVH) divHist().then(() => { if (location.hash === '#indicador-' + t) V.indicador(t); });
   tela.querySelector('#volta').addEventListener('click', () => (location.hash = 'analise'));
   tela.querySelectorAll('.passo.exp').forEach(ps => { const ab = () => ps.setAttribute('aria-expanded', ps.classList.toggle('ab')); ps.addEventListener('click', ab); ps.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ab(); } }); });
   const gravaMeu = v => { const m = MEUS.get(); if (v) m[t] = v; else delete m[t]; MEUS.set(m); };
