@@ -622,3 +622,7 @@ h2 .evoP{display:inline-grid;margin:0;padding:3px;border-radius:10px;font:inheri
 .passo .tiraG p.nt{text-align:left;font-size:11.5px;margin-top:8px}
 .seg .segIn{display:flex;align-items:center;justify-content:center;gap:2px;border-radius:9px;min-height:36px;padding:0 6px;color:var(--mut);font-size:13.5px;font-weight:600}.seg .segIn input{width:52px;border:0;background:none;font:inherit;color:inherit;text-align:right;padding:6px 0;outline:0;min-width:0}.seg .segIn input::placeholder{color:var(--mut);opacity:.8;font-weight:500}.seg .segIn.on,.seg .segIn:focus-within{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0 / .12)}
 .hb .meio{color:inherit;font-weight:600}.hb .meio i b{opacity:.75}.passo .tiraG .hb p.hbS{grid-column:auto;margin:2px 0 0;padding-top:6px;border-top:1px dashed var(--linha);font-size:11.5px;text-align:left;color:var(--mut)}
+
+html{-webkit-tap-highlight-color:transparent}
+#pMed i{font-style:normal;display:inline-block;transition:transform .45s var(--E);margin-left:2px}#pMed[aria-expanded=true] i{transform:rotate(180deg)}
+.dobraP.aberta{margin-bottom:12px}
