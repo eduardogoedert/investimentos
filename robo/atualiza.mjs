@@ -192,6 +192,8 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
   const dia = iso => new Date(new Date(iso).getTime() - 3 * 3600e3).toISOString().slice(0, 10);
   if (ant.geradoEm && dia(ant.geradoEm) !== dia(saida.geradoEm)) { saida.anterior = { data: dia(ant.geradoEm), precos: {} }; for (const k of ['acoes', 'fiis']) for (const t in ant[k] || {}) saida.anterior.precos[t] = ant[k][t].preco; }
   else if (ant.anterior) saida.anterior = ant.anterior;
+  // índices do Banco Central: série que falhou (vazia ou ausente) fica com a da execução anterior, para a renda fixa não despencar no app
+  for (const k of ['ipca', 'cdi', 'selic', 'usd', 'usdDia']) { const v = saida.indices?.[k]; if ((v == null || (typeof v === 'object' && Object.keys(v).length < (k === 'usdDia' ? 1 : 12))) && ant.indices?.[k] != null) { saida.indices[k] = ant.indices[k]; status.bcb = (status.bcb || '') + ' (' + k + ' mantido)'; } }
   for (const k of ['acoes', 'fiis', 'exterior']) if (!Object.keys(saida[k]).length && ant[k]) { saida[k] = ant[k]; status[k] += ' (mantido o anterior)'; } if (!saida.usdbrl) saida.usdbrl = ant.usdbrl;
   if (!Object.keys(saida.indices).length && ant.indices) saida.indices = ant.indices; if (!saida.tesouro.length && ant.tesouro) saida.tesouro = ant.tesouro;
   if (!saida.hist && ant.hist) { saida.hist = ant.hist; saida.histEm = ant.histEm; saida.histV = ant.histV; }

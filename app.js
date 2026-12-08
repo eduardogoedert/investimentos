@@ -2011,7 +2011,10 @@ function fatorIdx(tab, a, b, padrao, mult = 1) {
   return f;
 }
 function autoRF(M) {
-  const I = M.indices; if (!I || !I.ipca || !I.cdi) return;
+  // índice incompleto (falha do Banco Central no robô): usa a última série boa guardada neste aparelho
+  const okI = x => x && Object.keys(x.ipca || {}).length >= 60 && Object.keys(x.cdi || {}).length >= 12; let I = M.indices;
+  try { if (okI(I)) localStorage.setItem('idxOK', JSON.stringify({ ipca: I.ipca, cdi: I.cdi, selic: I.selic })); else { const g = JSON.parse(localStorage.getItem('idxOK') || 'null'); if (okI(g)) I = { ...I, ...g, ...(I.selic ? { selic: I.selic } : {}) }; } } catch (_) {}
+  if (!okI(I)) return;
   for (const a of new Set(Object.keys(I.ipca).map(k => k.slice(0, 4)))) { const ms = Object.keys(I.ipca).filter(k => k.startsWith(a)); if (ms.length === 12) IPCA[a] = ms.reduce((f, k) => f * (1 + I.ipca[k]), 1) - 1; }
   const ult = Object.keys(I.ipca).sort().slice(-3).map(k => I.ipca[k]); const ipcaPad = ult.reduce((x, y) => x + y, 0) / (ult.length || 1), cdiPad = Math.pow(1 + (I.selic || 0.1), 1 / 12) - 1;
   const base0 = D.rfRef || '2026-09-25'; // data em que os valores da planilha foram atualizados pela última vez (estimada pela própria curva)
