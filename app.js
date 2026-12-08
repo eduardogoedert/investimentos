@@ -1218,9 +1218,9 @@ function indic(t) {
   const lpaAuto = m?.lpa > 0 ? m.lpa : lpaPlan;
   const lpa = meu.lpa > 0 ? meu.lpa : lpaAuto;
   const payAuto = m?.dy > 0 && m?.pl > 0 ? m.dy * m.pl : null; const payout = payAuto ?? x.payout;
-  // lucro esperado para o ano que vem: retorno médio histórico (CVM) × patrimônio por ação, crescido pela parte do lucro que fica na empresa
+  // lucro estimado para o ano que vem; lucro normal = retorno médio histórico (CVM) × patrimônio por ação
   const hh = D.mercado?.hist?.[t], roeM = hh?.roeMedio10 ?? hh?.roeMedio ?? null, payC = payout != null ? Math.max(0, Math.min(1, payout)) : null;
-  const gRet = roeM > 0 ? Math.min(0.2, roeM * (1 - (payC ?? 0.5))) : null, lpaN = roeM > 0 && m?.vpa > 0 ? roeM * m.vpa : null, lpaProx = lpaN ? lpaN * (1 + gRet) : null;
+  const gRet = roeM > 0 ? Math.min(0.2, roeM * (1 - (payC ?? 0.5))) : null, lpaN = roeM > 0 && m?.vpa > 0 ? roeM * m.vpa : null, lpaProx = lpaN ? (lpaAuto > 0 ? (lpaAuto + lpaN) / 2 : lpaN) : null; // estimativa prudente: meio do caminho entre o lucro de 12 meses e o lucro normal
   const lpaBase = meu.lpa > 0 ? meu.lpa : lpaProx ?? lpa;
   const tetoAuto = (lpaProx ?? lpaAuto) ? (lpaProx ?? lpaAuto) / x.exigencia : null; const teto = meu.teto > 0 ? meu.teto : lpaBase ? lpaBase / x.exigencia : null;
   const divs = Object.values(x.divAnos || {}); const divMed = divs.length ? divs.slice(-3).reduce((a, b) => a + b, 0) / Math.min(3, divs.length) : null;
@@ -1271,11 +1271,11 @@ V.indicador = t => {
   tela.innerHTML = `
   <div class="cab"><button class="voltar" id="volta">‹ Análise</button><span class="mut">${{ LL: 'Lucro líquido', LLA: 'Lucro líquido ajustado' }[x.criterio] || ''}</span></div>
   ${(() => { const e = estrat(t), mi = v => (Math.abs(v) >= 1000 ? 'R$ ' + N(v / 1000) + ' bi' : 'R$ ' + fQ.format(v) + ' mi'), pa = (q, r, d) => `<div class="passo"><b>${q}</b><span>${r}</span><p>${d}</p></div>`, na = e.anos.length, ex = P(x.exigencia).replace(',00', '');
-    const rb = x.meu.lpa > 0 ? 'Meu lucro' : x.lpaProx ? 'Lucro do ano que vem' : 'Lucro atual';
+    const rb = x.meu.lpa > 0 ? 'Meu lucro' : x.lpaProx ? 'Lucro estimado ano que vem' : 'Lucro atual';
     return `<section class="card" id="cEst"><h2>${esc(t)} <span>Minha estratégia</span></h2>
     ${pa('1. Lucra sempre?', SIT[e.sit], na ? `${na - e.prej} de ${na} anos com lucro${e.prej ? ' · prejuízo em ' + e.anos.filter(a => e.luc[a] < 0).join(', ') : ''}` : 'Sem balanços na CVM')}
-    ${pa('2. O lucro cresce?', e.cagr == null ? '—' : `<span class="num ${sinal(e.cagr)}">${Ps(e.cagr)} ao ano</span>`, (na ? `${e.anos[0]} a ${e.anos[na - 1]} · ` : '') + (e.dy > 0 ? `proventos de ${P(e.dy)} ao ano` : 'sem proventos'))}
-    ${pa('3. ' + rb, x.lpaBase ? `<span class="num">${r2(x.lpaBase)} por ação</span>` : '—', x.meu.lpa > 0 ? 'Informado por você' : x.lpaProx ? `Retorno médio de ${P(x.roeM)} sobre o patrimônio · hoje ${r2(x.lpa)}` : 'Sem histórico para projetar: vale o lucro de 12 meses')}
+    ${pa('2. O lucro cresce?', e.cagr == null ? '—' : `<span class="num ${sinal(e.cagr)}">${Ps(e.cagr)} ao ano</span>`, (na ? `De ${mi(e.vs[0])} em ${e.anos[0]} para ${mi(e.vs[na - 1])} em ${e.anos[na - 1]}` : 'Sem histórico') + (e.dy > 0 ? ` · proventos ${P(e.dy)}` : ''))}
+    ${pa('3. ' + rb, x.lpaBase ? `<span class="num">${r2(x.lpaBase)}</span>` : '—', x.meu.lpa > 0 ? 'Informado por você' : x.lpaProx ? `Meio do caminho entre o atual (${r2(x.lpaAuto)}) e o normal (${r2(x.lpaN)})` : 'Sem histórico para projetar: vale o lucro de 12 meses')}
     ${pa('4. O preço está atrativo?', x.baseP == null ? '—' : `<span class="num">${P(x.baseP)} do preço</span>`, x.teto ? `Régua de ${ex} · teto ${r2(x.teto)} · cotação ${r2(x.preco)}` : 'Sem lucro para comparar')}
     ${x.lpaProx ? `<details class="comoCalc"><summary>Como foi calculado</summary><div class="ind">
       ${linha('Lucro atual', r2(x.lpa))}${linha('Lucro/preço hoje', pct(x.lpaP))}
