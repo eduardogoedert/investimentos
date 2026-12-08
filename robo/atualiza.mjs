@@ -97,7 +97,7 @@ await tenta('bcb', async () => {
   saida.indices.ipca = await serie(433); saida.indices.cdi = await serie(4391);
   const u = JSON.parse(await texto('https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados/ultimos/1?formato=json')); saida.indices.selic = parseFloat(u[0].valor) / 100;
   try { const us = await serie(3696); saida.indices.usd = Object.fromEntries(Object.entries(us).map(([m, v]) => [m, +(v * 100).toFixed(4)])); } catch (_) {} // dólar de fim de mês (PTAX venda)
-  try { const j = JSON.parse(await texto('https://api.bcb.gov.br/dados/serie/bcdata.sgs.1/dados/ultimos/45?formato=json')); const o = {}; for (const x of j) { const [d, m, y] = x.data.split('/'); o[`${y}-${m}-${d}`] = +parseFloat(x.valor).toFixed(4); } if (Object.keys(o).length) saida.indices.usdDia = o; } catch (_) {} // dólar de cada dia (PTAX venda), para a evolução diária
+  try { const j = JSON.parse(await texto(`https://api.bcb.gov.br/dados/serie/bcdata.sgs.1/dados?formato=json&dataInicial=${br(new Date(Date.now() - 50 * 864e5))}&dataFinal=${br(new Date())}`)); const o = {}; for (const x of j) { const [d, m, y] = x.data.split('/'); o[`${y}-${m}-${d}`] = +parseFloat(x.valor).toFixed(4); } if (Object.keys(o).length) saida.indices.usdDia = o; } catch (_) {} // dólar de cada dia (PTAX venda), para a evolução diária
   const k = Object.keys(saida.indices.ipca); if (k.length < 60) throw new Error('série curta');
   return `ok IPCA até ${k[k.length - 1]}, CDI até ${Object.keys(saida.indices.cdi).pop()}, Selic ${saida.indices.selic}`;
 });
