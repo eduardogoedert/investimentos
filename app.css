@@ -626,3 +626,4 @@ h2 .evoP{display:inline-grid;margin:0;padding:3px;border-radius:10px;font:inheri
 html{-webkit-tap-highlight-color:transparent}
 #pMed i{font-style:normal;display:inline-block;transition:transform .45s var(--E);margin-left:2px}#pMed[aria-expanded=true] i{transform:rotate(180deg)}
 .dobraP.aberta{margin-bottom:12px}
+.destaque .v,.bloq .v,.card.sec .bloq .v{font-size:clamp(18px,5.6vw,23px);line-height:1.15}
