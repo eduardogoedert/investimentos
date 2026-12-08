@@ -628,3 +628,5 @@ html{-webkit-tap-highlight-color:transparent}
 .dobraP.aberta{margin-bottom:12px}
 .destaque .v,.bloq .v,.card.sec .bloq .v{font-size:clamp(18px,5.6vw,23px);line-height:1.15}
 #gR+.resumo>div:first-child b{font:800 16px/1.2 var(--fd);letter-spacing:-.01em}
+#pAc{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px;margin:10px 0 0}#pAc .mini{width:100%;justify-content:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#gR+.resumo>div:first-child{flex:1.75}
