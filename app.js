@@ -880,7 +880,7 @@ function trilhas() {
   const M = [
     { id: 'patr', e: '🏛️', nome: 'Patrimônio', E: escada(ESC_PATR, c.investido), val: fGr(c.investido), falta: x => fGr(x.v - c.investido) },
     { id: 'renda', e: '💰', nome: 'Renda', E: escada(ESC_RENDA, renda), val: R(renda) + ' por mês', falta: x => R(x.v - renda) },
-    { id: 'indep', e: '🕊️', nome: 'Independência', E: escada(ESC_INDEP, dias), frase: `Metade dos seus proventos já paga <b>${(Math.floor(dias * 10) / 10).toLocaleString('pt-BR')} dias</b> de um mês de R$ 50 mil. Independente = 30 dias.`, val: P(dias / 30) + ' da independência', falta: () => R(Math.max(0, INDEP * 2 - renda)) + ' na média', w: Math.min(100, (dias / 30) * 100) },
+    { id: 'indep', e: '🕊️', nome: 'Independência', E: escada(ESC_INDEP, dias), val: `${(Math.floor(dias * 10) / 10).toLocaleString('pt-BR')} de 30 dias pagos`, falta: () => R(Math.max(0, INDEP * 2 - renda)), w: Math.min(100, (dias / 30) * 100) },
     { id: 'aporte', e: '🌱', nome: 'Aportes', E: escada(ESC_APORTE, apTot), val: fGr(apTot) + ' aportados', falta: x => fGr(x.v - apTot) },
   ];
   return { renda, hist, patr: c.investido, desp: despesa(), M, apTot };
