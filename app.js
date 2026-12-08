@@ -388,9 +388,8 @@ const exigPad = () => { try { const v = JSON.parse(LS.getItem('exig') || '{}')._
 V.ajustes = () => {
   const c = carteira(), pad = exigPad(), rot = t => `<div class="mut" style="font-size:12.5px;font-weight:600;margin-bottom:5px">${t}</div>`;
   tela.innerHTML = `${c.investido ? cardAloc(c) : ''}
-  <section class="card"><h2>Análise</h2>${rot('Régua das ações que você incluir no acompanhamento')}
-    <div class="seg" id="ajEx">${[0.15, 0.12, 0.1].map(e => `<button data-e="${e}" class="${Math.abs(pad - e) < 1e-6 ? 'on' : ''}">${P(e).replace(',00', '')}</button>`).join('')}</div>
-    <p class="notaRF">Cada empresa continua com a própria régua no card Ajustes da tela dela.</p></section>
+  <section class="card"><h2>Análise</h2>${rot('Régua das ações incluídas')}
+    <div class="seg" id="ajEx">${[0.15, 0.12, 0.1].map(e => `<button data-e="${e}" class="${Math.abs(pad - e) < 1e-6 ? 'on' : ''}">${P(e).replace(',00', '')}</button>`).join('')}</div></section>
   <section class="card"><h2>Tela</h2>${rot('Barra de seções')}
     <div class="seg" id="ajNav"><button data-k="cima" class="${navEmbaixo ? '' : 'on'}">Em cima</button><button data-k="baixo" class="${navEmbaixo ? 'on' : ''}">Embaixo</button></div></section>`;
   tela.querySelector('#edAl')?.addEventListener('click', editarFaixas);
@@ -1750,8 +1749,7 @@ function cxExtrato(o) {
   const c = o.conta, usd = c === 'avenue', ms = cxMovs(c, o.cxTs || 0), fm = usd ? v => fUSD.format(v) : R, base = usd ? o.valorUSD ?? o.valor / (D.cotacoes.usdbrl || 5.5) : o.valor, desde = o.cxTs ? dLoc(o.cxTs) : CX_INI, ent = ms.filter(m => m.v > 0).reduce((t, m) => t + m.v, 0), sai = ms.filter(m => m.v < 0).reduce((t, m) => t - m.v, 0);
   return `<section class="card"><h2>Extrato do caixa <span>desde ${dBR(desde)}</span></h2>
     <div class="kv"><div>Saldo informado<b class="num">${fm(base)}</b></div><div>Saldo agora<b class="num">${fm(base + ent - sai)}</b></div><div>Entradas<b class="num">${fm(ent)}</b></div><div>Saídas<b class="num">${fm(sai)}</b></div></div>
-    ${ms.length ? `<ul class="lista">${ms.map(m => `<li class="fixo"><span class="n">${esc(m.n)}</span><span class="v num">${m.v >= 0 ? '+' : '−'} ${fm(Math.abs(m.v))}</span><span class="d">${dBR(m.d).slice(0, 5)}${m.q ? ' · ' + fQ.format(m.q) + ' cotas × ' + R(m.u) : ''}</span></li>`).join('')}</ul>` : `<p class="vazio">Nenhum movimento desde ${dBR(desde)}</p>`}
-    <p class="notaRF">Entram sozinhos os proventos pagos (${usd ? 'do exterior' : 'ações e FIIs'}), os aportes e as compras e vendas lançadas como pagas com o caixa. O saldo informado ${o.cxTs ? 'é o que você corrigiu em ' + dBR(desde) : 'veio da planilha'}; ao corrigi-lo em Editar, o extrato recomeça dali.</p></section>`;
+    ${ms.length ? `<ul class="lista">${ms.map(m => `<li class="fixo"><span class="n">${esc(m.n)}</span><span class="v num">${m.v >= 0 ? '+' : '−'} ${fm(Math.abs(m.v))}</span><span class="d">${dBR(m.d).slice(0, 5)}${m.q ? ' · ' + fQ.format(m.q) + ' cotas × ' + R(m.u) : ''}</span></li>`).join('')}</ul>` : `<p class="vazio">Nenhum movimento desde ${dBR(desde)}</p>`}</section>`;
 }
 // caixa da conta = saldo informado + aportes − compras + vendas lançados depois dele
 const CX_INI = '2026-12-06';
