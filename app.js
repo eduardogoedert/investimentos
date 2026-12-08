@@ -1229,7 +1229,7 @@ function indic(t) {
   return { ...x, t, preco, lpa, teto, margem: teto && preco ? teto / preco - 1 : null, lpaP: lpa && preco ? lpa / preco : null,
     auto: !!m, roe: m?.roe ?? x.roe, dividaEbit: m?.dlEbit ?? x.dividaEbit ?? null, lpaPlan, dyAtual: m?.dy ?? null,
     pl: lpa && preco ? preco / lpa : null, pvp: m?.pvp ?? (mcap && x.plM ? mcap / (x.plM * 1e6) : null),
-    meu, lpaAuto, tetoAuto, roeM, gRet, lpaN, lpaProx, payC, vpa: m?.vpa ?? null, lpaBase, baseP: lpaBase && preco ? lpaBase / preco : null, payout, payAuto: payAuto != null, dyProj: lpa && payout != null && preco ? (lpa * payout) / preco : null, bazin: divMed ? divMed / 0.06 : null, divMed };
+    meu, lpaAuto, tetoAuto, roeM, gRet, lpaN, lpaProx, payC, vpa: m?.vpa ?? null, nAc: m?.patrimonio > 0 && m?.vpa > 0 ? m.patrimonio / m.vpa / 1e6 : null, lpaBase, baseP: lpaBase && preco ? lpaBase / preco : null, payout, payAuto: payAuto != null, dyProj: lpa && payout != null && preco ? (lpa * payout) / preco : null, bazin: divMed ? divMed / 0.06 : null, divMed };
 }
 // a estratégia em quatro perguntas: lucra sempre? o lucro cresce? o preço está atrativo? qual lucro esperar (lucro normal = retorno médio × patrimônio)?
 function estrat(t) {
@@ -1275,14 +1275,16 @@ V.indicador = t => {
   <div class="cab"><button class="voltar" id="volta">‹ Análise</button><span class="mut">${{ LL: 'Lucro líquido', LLA: 'Lucro líquido ajustado' }[x.criterio] || ''}</span></div>
   ${(() => { const e = estrat(t), mi = v => (Math.abs(v) >= 1000 ? 'R$ ' + N(v / 1000) + ' bi' : 'R$ ' + fQ.format(v) + ' mi'), pa = (q, r, d, x2 = '') => `<div class="passo"><b>${q}</b><span>${r}</span><p>${d}</p>${x2}</div>`, na = e.anos.length, ex = P(x.exigencia).replace(',00', '');
     // quadradinhos ano a ano: toque abre o valor logo abaixo
-    const tira = its => (its.length ? `<div class="tira" style="grid-template-columns:repeat(${Math.max(5, its.length)},1fr)">${its.map(i => `<button type="button" class="${i.c}" data-x="${esc(i.x)}"><i>${i.s}</i><small>${i.a.slice(2)}</small></button>`).join('')}</div><p class="tiraX"></p>` : '');
-    const t1 = tira(e.anos.map(a => ({ a, s: e.luc[a] < 0 ? '✕' : '✓', c: e.luc[a] < 0 ? 'neg' : 'pos', x: `${a}: ${e.luc[a] < 0 ? 'prejuízo' : 'lucro'} de ${mi(Math.abs(e.luc[a]))}` })));
-    const t2 = tira(e.anos.slice(1).map((a, i) => { const v = e.vs[i + 1], v0 = e.vs[i], d = v0 > 0 ? v / v0 - 1 : null; return { a, s: v > v0 ? '▲' : v < v0 ? '▼' : '＝', c: v > v0 ? 'pos' : v < v0 ? 'neg' : '', x: `${a}: ${v < 0 ? 'prejuízo de ' + mi(-v) : mi(v)}, ${d == null ? 'vindo de prejuízo' : Ps(d) + ' sobre ' + e.anos[i]}` }; }));
+    const tira = (its, leg, fmt, teto) => { if (!its.length) return ''; const col = `grid-template-columns:repeat(${Math.max(5, its.length)},1fr)`, mx = Math.min(teto || Infinity, Math.max(...its.map(i => Math.abs(i.v))) || 1), temNeg = its.some(i => i.v < 0);
+      return `<div class="tira" style="${col}" role="button" tabindex="0" aria-expanded="false">${its.map(i => `<span class="${i.c}"><i>${i.s}</i><small>${i.a.slice(2)}</small></span>`).join('')}</div><div class="tiraG"><div><div class="tiraB${temNeg ? ' cn' : ''}" style="${col}">${its.map(i => `<span class="${i.v < 0 ? 'neg' : 'pos'}"><em>${fmt(i.v)}</em><b style="height:${Math.max(2, Math.round((Math.min(Math.abs(i.v), mx) / mx) * 38))}px"></b></span>`).join('')}</div><p>${leg}</p></div></div>`; };
+    const mxL = Math.max(0, ...e.vs.map(Math.abs)), bi = mxL >= 1000, fL = v => { const u = bi ? v / 1000 : v, a = Math.abs(u); return (u < 0 ? '−' : '') + a.toLocaleString('pt-BR', { maximumFractionDigits: bi ? (a < 10 ? 2 : 1) : 0 }); };
+    const t1 = tira(e.anos.map(a => ({ a, v: e.luc[a], s: e.luc[a] < 0 ? '✕' : '✓', c: e.luc[a] < 0 ? 'neg' : 'pos' })), `Lucro de cada ano, em R$ ${bi ? 'bilhões' : 'milhões'}`, fL);
+    const t2 = tira(e.anos.slice(1).map((a, i) => { const v = e.vs[i + 1], v0 = e.vs[i], d = v0 > 0 ? Math.max(-1, Math.min(9.99, v / v0 - 1)) * 100 : v > v0 ? 100 : -100; return { a, v: d, s: v > v0 ? '▲' : v < v0 ? '▼' : '＝', c: v > v0 ? 'pos' : v < v0 ? 'neg' : '' }; }), 'Variação do lucro sobre o ano anterior, em %', v => (v > 0 ? '+' : v < 0 ? '−' : '') + (Math.abs(v) > 300 ? '300+' : Math.round(Math.abs(v))), 100);
     const rb = x.meu.lpa > 0 ? 'Meu lucro' : x.lpaProx ? 'Lucro estimado ano que vem' : 'Lucro atual';
     return `<section class="card" id="cEst"><h2>${esc(t)} <span>Minha estratégia</span></h2>
     ${pa('1. Lucra sempre?', SIT[e.sit], na ? `${na - e.prej} de ${na} anos com lucro${e.prej ? ' · prejuízo em ' + e.anos.filter(a => e.luc[a] < 0).join(', ') : ''}` : 'Sem balanços na CVM', t1)}
     ${pa('2. O lucro cresce?', e.cagr == null ? '—' : `<span class="num ${sinal(e.cagr)}">${Ps(e.cagr)} ao ano</span>`, (na > 1 ? `Tendência de ${e.anos[0]} a ${e.anos[na - 1]} · subiu em ${e.altas} de ${na - 1} anos` : 'Sem histórico') + (e.dy > 0 ? ` · proventos ${P(e.dy)}` : ''), t2)}
-    ${pa('3. ' + rb, x.lpaBase ? `<span class="num">${r2(x.lpaBase)}</span>` : '—', x.meu.lpa > 0 ? 'Informado por você' : x.lpaProx ? `Meio do caminho entre o atual (${r2(x.lpaAuto)}) e o normal (${r2(x.lpaN)})` : 'Sem histórico para projetar: vale o lucro de 12 meses')}
+    ${pa('3. ' + rb, !x.lpaBase ? '—' : `<span class="num">${x.nAc ? mi(x.lpaBase * x.nAc) : r2(x.lpaBase) + ' por ação'}</span>`, !x.lpaBase ? 'Sem lucro para estimar' : (x.nAc ? `${r2(x.lpaBase)} por ação · ` : '') + (x.meu.lpa > 0 ? 'informado por você' : x.lpaProx ? (x.nAc ? `entre o atual (${mi(x.lpaAuto * x.nAc)}) e o normal (${mi(x.lpaN * x.nAc)})` : `entre o atual (${r2(x.lpaAuto)}) e o normal (${r2(x.lpaN)})`) : 'sem histórico: vale o lucro de 12 meses'))}
     ${pa('4. O preço está atrativo?', x.baseP == null ? '—' : `<span class="num">${P(x.baseP)} do preço</span>`, x.teto ? `Régua de ${ex} · teto ${r2(x.teto)} · cotação ${r2(x.preco)}` : 'Sem lucro para comparar')}
     ${x.lpaProx ? `<details class="comoCalc"><summary>Como foi calculado</summary><div class="ind">
       ${linha('Lucro atual', r2(x.lpa))}${linha('Lucro/preço hoje', pct(x.lpaP))}
@@ -1313,7 +1315,7 @@ V.indicador = t => {
   </div></section>
   <section class="card"><h2>Dividendos por ação</h2><div class="ind">${Object.entries(x.divAnos || {}).sort().reverse().map(([a, v]) => linha(a, r2(v))).join('')}</div></section>`;
   tela.querySelector('#volta').addEventListener('click', () => (location.hash = 'analise'));
-  tela.querySelectorAll('.tira').forEach(tr => tr.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; const px = tr.nextElementSibling, ja = b.classList.contains('on'); tr.querySelectorAll('button').forEach(o => o.classList.remove('on')); if (ja) { px.classList.remove('ab'); return; } b.classList.add('on'); px.textContent = b.dataset.x; px.classList.add('ab'); }));
+  tela.querySelectorAll('.tira').forEach(tr => { const ab = () => { const on = tr.nextElementSibling.classList.toggle('ab'); tr.setAttribute('aria-expanded', on); }; tr.addEventListener('click', ab); tr.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ab(); } }); });
   const gravaMeu = v => { const m = MEUS.get(); if (v) m[t] = v; else delete m[t]; MEUS.set(m); };
   tela.querySelectorAll('#base button').forEach(b => b.addEventListener('click', () => { baseEd[t] = b.dataset.b; if (b.dataset.b === 'auto') gravaMeu(null); V.indicador(t); }));
   tela.querySelector('#meuV')?.addEventListener('change', e => { const v = parseFloat(e.target.value.replace(/\./g, '').replace(',', '.')); gravaMeu(v > 0 ? { [modoB]: v } : null); V.indicador(t); });
