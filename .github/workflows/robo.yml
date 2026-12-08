@@ -20,7 +20,7 @@ jobs:
       - run: node robo/atualiza.mjs
       - run: |
           git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for f in mercado.json fiihist.json fechos.json exthist.json acoeshist.json cothist.json; do [ -f $f ] && git add $f; done;  (git diff --cached --quiet || git commit -m "mercado: atualização automática") && git pull --rebase && git push
+          for f in mercado.json fiihist.json fechos.json exthist.json acoeshist.json cothist.json intradia.json; do [ -f $f ] && git add $f; done;  (git diff --cached --quiet || git commit -m "mercado: atualização automática") && git pull --rebase && git push
   # o agendamento do GitHub falha com frequência; por isso cada execução espera e aciona a próxima
   proximo:
     needs: atualiza

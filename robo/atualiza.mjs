@@ -373,5 +373,22 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
     writeFileSync('cothist.json', JSON.stringify(S));
     return `ok ${okM} de ${baixar.length} meses, ${Object.keys(S.b3).length} papéis, ${Object.keys(S.aj).length} com ajuste, exterior ${okX}; ${notas.slice(0, 4).join('; ')}`;
   }); }
+// Gráfico do dia: um ponto por execução com a cotação já lida acima (sem pedidos novos). Mercado inteiro, não de uma carteira.
+await tenta('intradia', async () => {
+  let I = {}; try { I = JSON.parse(readFileSync('intradia.json', 'utf8')); } catch (_) {}
+  const notas = [];
+  const poe = (chave, dia, hm, precos) => { let o = I[chave]; if (!o || o.dia !== dia) o = I[chave] = { dia, h: [], p: {} }; if (o.h.length && hm <= o.h[o.h.length - 1]) return 'sem ponto novo'; const n = o.h.length; o.h.push(hm);
+    for (const [t, v] of precos) { if (!o.p[t]) o.p[t] = Array(n).fill(null); o.p[t].push(v); } for (const t in o.p) if (o.p[t].length < o.h.length) o.p[t].push(null); return o.h.length + ' pontos'; };
+  // B3: a hora é a da própria cotação (horário de Brasília), só dentro do pregão
+  const m = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})/.exec(saida.b3Em || '');
+  if (m && m[2] >= '10:00' && m[2] <= '18:30' && ![0, 6].includes(new Date(m[1] + 'T12:00:00Z').getUTCDay())) notas.push('b3 ' + poe('b3', m[1], m[2], [...Object.entries(saida.acoes), ...Object.entries(saida.fiis)].filter(([, a]) => a.preco > 0 && a.var != null).map(([t, a]) => [t, a.preco])));
+  // Exterior: pregão de Nova York (9h30 às 16h de lá), hora mostrada em Brasília
+  const ny = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', weekday: 'short' }).formatToParts(new Date()).reduce((o, x) => (o[x.type] = x.value, o), {});
+  const hmNY = ny.hour + ':' + ny.minute, sp = new Date(Date.now() - 3 * 3600e3).toISOString().slice(11, 16);
+  if (!['Sat', 'Sun'].includes(ny.weekday) && hmNY >= '09:30' && hmNY <= '16:20') notas.push('ext ' + poe('ext', `${ny.year}-${ny.month}-${ny.day}`, sp, Object.entries(saida.exterior).filter(([, a]) => a.preco > 0 && a.fonte === 'nasdaq').map(([t, a]) => [t, a.preco])));
+  if (!notas.length) return 'fora do pregão';
+  I.em = saida.geradoEm; I.fonte = 'B3 (15 min de atraso) e Nasdaq, um ponto por atualização do robô';
+  writeFileSync('intradia.json', JSON.stringify(I)); return 'ok ' + notas.join(', ');
+});
 writeFileSync('mercado.json', JSON.stringify(saida));
 console.log(JSON.stringify(status, null, 1));
