@@ -2,7 +2,7 @@
 'use strict';
 // ---------- estado ----------
 // armazenamento: no app hospedado, as chaves de SYNC também vão para a nuvem
-const SYNC = ['manuais', 'edits', 'exig', 'alvo', 'meus', 'faixas', 'proj', 'despesa', 'hist', 'fechos', 'bens'];
+const SYNC = ['manuais', 'edits', 'exig', 'alvo', 'meus', 'faixas', 'proj', 'despesa', 'hist', 'fechos', 'bens', 'acomp'];
 const LS = {
   getItem: k => localStorage.getItem(k),
   // toda gravação passa por aqui: é o único ponto que alimenta o Histórico (nenhuma tela registra por conta própria)
@@ -1228,8 +1228,8 @@ function divAnosDe(t, plan) {
 function indic(t) {
   const meu = MEUS.get()[t] || {};
   const x = D.indicadores[t]; if (!x) return null;
-  const preco = precoBRL(t) || x.preco || 0;
   const m = D.mercado?.acoes?.[t];
+  const preco = precoBRL(t) || m?.preco || x.preco || 0;
   const lpaPlan = x.lucroM && x.acoes ? (x.lucroM * 1e6 / x.acoes) * (x.unit || 1) : null;
   const lpaAuto = m?.lpa > 0 ? m.lpa : lpaPlan;
   const lpa = meu.lpa > 0 ? meu.lpa : lpaAuto;
@@ -1269,12 +1269,28 @@ function estrat(t) {
   return { t, x, anos, luc, vs, prej, quedas, altas, sit, cagr, nRoe, dy: m?.dy ?? null };
 }
 const SIT = { ok: '✓ Passa', obs: '● Observação', fora: '✕ Fora', sem: '? Sem histórico' };
+// acompanhamento: ações que o usuário inclui (1) ou retira (0) da lista; as da planilha valem por padrão
+const ACOMP = { get: () => { try { const o = JSON.parse(LS.getItem('acomp') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (_) { return {}; } }, set: v => { try { LS.setItem('acomp', JSON.stringify(v)); } catch (_) {} } };
+function aplicaAcomp() { const a = ACOMP.get(); for (const t in a) if (a[t] === 1 && !D.indicadores[t] && D.mercado?.acoes?.[t]) D.indicadores[t] = { exigencia: 0.15, incluida: true }; }
+function incluirAcomp() {
+  const ja = new Set(Object.keys(D.indicadores).filter(t => ACOMP.get()[t] !== 0)), todas = Object.keys(D.mercado?.acoes || {}).filter(t => !ja.has(t)).map(t => ({ t, n: nomeAtivo(t) || '' , l: D.mercado.acoes[t].liq2m || 0 }));
+  dlg.innerHTML = `<form class="form" method="dialog"><h3>Incluir ação</h3><label>Código ou nome<input id="acQ" autocomplete="off" autocapitalize="characters" placeholder="Ex.: WEGE3 ou Weg"></label><ul class="lista" id="acR"></ul><div class="acoes"><button type="button" class="no" id="cx">Fechar</button></div></form>`;
+  const q = dlg.querySelector('#acQ'), r = dlg.querySelector('#acR');
+  const lista = () => { const s = q.value.trim().toUpperCase(); const L = (s ? todas.filter(o => o.t.startsWith(s) || o.n.toUpperCase().includes(s)) : todas).sort((a, b) => (s && b.t.startsWith(s) ? 1 : 0) - (s && a.t.startsWith(s) ? 1 : 0) || b.l - a.l).slice(0, 8);
+    r.innerHTML = L.length ? L.map(o => `<li data-t="${esc(o.t)}" role="button"><span class="n">📈 ${esc(o.t)}</span><span class="v mut" style="font-weight:500">incluir</span><span class="d">${esc(o.n)}</span><span class="p"></span></li>`).join('') : '<li class="fixo"><span class="d">Nenhuma ação encontrada com esse código ou nome.</span></li>'; };
+  q.addEventListener('input', lista); lista();
+  r.addEventListener('click', ev => { const li = ev.target.closest('li[data-t]'); if (!li) return; const t = li.dataset.t, a = ACOMP.get(), ant = a[t]; a[t] = 1; ACOMP.set(a); aplicaAcomp(); abaAnalise = 'acomp'; fechar(); mostrar();
+    toast(t + ' incluída no acompanhamento', () => { const b = ACOMP.get(); if (ant == null) delete b[t]; else b[t] = ant; ACOMP.set(b); if (D.indicadores[t]?.incluida && ant !== 1) delete D.indicadores[t]; mostrar(); }); });
+  dlg.querySelector('#cx').onclick = fechar; dlg.showModal(); q.focus();
+}
+function retirarAcomp(t) { const a = ACOMP.get(), ant = a[t]; a[t] = 0; ACOMP.set(a); location.hash = 'analise'; toast(t + ' retirada do acompanhamento', () => { const b = ACOMP.get(); if (ant == null) delete b[t]; else b[t] = ant; ACOMP.set(b); mostrar(); }); }
 let abaAnalise = 'carteira';
 V.analise = () => {
   const c = carteira(); const meus = new Set(c.itens.filter(i => i.cat === 'acoes').map(i => i.id));
-  const todos = Object.keys(D.indicadores).map(indic).filter(x => x && x.teto).map(x => ({ ...x, e: estrat(x.t) }));
+  aplicaAcomp(); const ac = ACOMP.get();
+  const todos = Object.keys(D.indicadores).map(indic).filter(x => x && (x.teto || ac[x.t] === 1)).map(x => ({ ...x, e: estrat(x.t) }));
   const ord = { ok: 0, obs: 1, sem: 2, fora: 3 };
-  const lista = todos.filter(x => (abaAnalise === 'carteira' ? meus.has(x.t) : !meus.has(x.t))).sort((a, b) => ord[a.e.sit] - ord[b.e.sit] || (b.margem ?? -9) - (a.margem ?? -9));
+  const lista = todos.filter(x => (abaAnalise === 'carteira' ? meus.has(x.t) : !meus.has(x.t) && ac[x.t] !== 0)).sort((a, b) => ord[a.e.sit] - ord[b.e.sit] || (b.margem ?? -9) - (a.margem ?? -9));
   const passam = lista.filter(x => x.e.sit === 'ok'), abaixo = lista.filter(x => x.margem > 0 && x.e.sit !== 'fora');
   tela.innerHTML = `
   <div class="duo">
@@ -1283,14 +1299,16 @@ V.analise = () => {
   </div>
   <section class="card">
     <div class="abas" id="abA"><button data-a="carteira" class="${abaAnalise === 'carteira' ? 'on' : ''}">Carteira</button><button data-a="acomp" class="${abaAnalise !== 'carteira' ? 'on' : ''}">Acompanhamento</button></div>
-    <ul class="lista">${lista.map(x => `<li data-id="${esc(x.t)}"><span class="n">📈 ${esc(x.t)}</span><span class="v num">${R(x.preco)}</span><span class="d num">${SIT[x.e.sit]}${x.e.anos.length ? ' · ' + (x.e.anos.length - x.e.prej) + ' de ' + x.e.anos.length + ' anos' : ''}<br>${x.meu.teto > 0 ? 'Meu teto' : x.meu.lpa > 0 ? 'Teto (meu lucro)' : 'Teto'} ${R(x.teto)} · LPA/P ${P(x.baseP)}</span><span class="p num ${sinal(x.margem)}">${x.margem > 0 ? 'margem ' + Ps(x.margem) : P(-x.margem) + ' acima'}</span></li>`).join('')}</ul>
+    <ul class="lista">${lista.map(x => `<li data-id="${esc(x.t)}"><span class="n">📈 ${esc(x.t)}</span><span class="v num">${R(x.preco)}</span><span class="d num">${SIT[x.e.sit]}${x.e.anos.length ? ' · ' + (x.e.anos.length - x.e.prej) + ' de ' + x.e.anos.length + ' anos' : ''}<br>${x.teto ? `${x.meu.teto > 0 ? 'Meu teto' : x.meu.lpa > 0 ? 'Teto (meu lucro)' : 'Teto'} ${R(x.teto)} · LPA/P ${P(x.baseP)}` : 'Sem lucro para calcular o teto'}</span><span class="p num ${sinal(x.margem)}">${x.margem == null ? '' : x.margem > 0 ? 'margem ' + Ps(x.margem) : P(-x.margem) + ' acima'}</span></li>`).join('')}</ul>
+    ${abaAnalise === 'carteira' ? '' : `<div class="bensAc"><button type="button" class="botao" id="acNovo">Incluir ação</button></div>`}
   </section>`;
+  tela.querySelector('#acNovo')?.addEventListener('click', incluirAcomp);
   tela.querySelectorAll('#abA button').forEach(b => b.addEventListener('click', () => { abaAnalise = b.dataset.a; V.analise(); }));
   tela.querySelectorAll('li[data-id]').forEach(li => li.addEventListener('click', () => (location.hash = 'indicador-' + li.dataset.id)));
 };
 const baseEd = {};
 V.indicador = t => {
-  const x = indic(t); if (!x) { location.hash = 'analise'; return; }
+  aplicaAcomp(); const x = indic(t); if (!x) { location.hash = 'analise'; return; }
   const ok = (v, bom, ruim, inv) => v == null ? '' : (inv ? (v <= bom ? 'pos' : v >= ruim ? 'neg' : '') : (v >= bom ? 'pos' : v <= ruim ? 'neg' : ''));
   const modoB = baseEd[t] || (x.meu.teto > 0 ? 'teto' : x.meu.lpa > 0 ? 'lpa' : 'auto');
   const linha = (n, v, cls = '') => `<div><span>${n}</span><span class="num ${cls}">${v}</span></div>`;
@@ -1330,6 +1348,7 @@ V.indicador = t => {
     <div style="margin-top:10px"><div class="mut" style="font-size:12.5px;font-weight:600;margin-bottom:5px">Lucro usado na conta</div>
     <div class="seg" id="base">${[['auto', 'Estimado'], ['lpa', 'Meu lucro'], ['teto', 'Meu teto']].map(([k, n]) => `<button data-b="${k}" class="${modoB === k ? 'on' : ''}">${n}</button>`).join('')}</div>
     ${modoB === 'auto' ? '' : `<div class="form" style="padding:8px 0 0"><div class="g2"><label>${modoB === 'lpa' ? 'Lucro por ação (LPA)' : 'Preço teto'}<input id="meuV" inputmode="decimal" placeholder="0,00" value="${x.meu[modoB] ? N(x.meu[modoB]) : ''}"></label><label>Automático<input disabled value="${N(modoB === 'lpa' ? x.lpaProx ?? x.lpaAuto : x.tetoAuto)}"></label></div></div>`}</div>
+    ${carteira().itens.some(i => i.id === t && i.qtd > 0) ? '' : `<div class="bensAc"><button type="button" class="mini" id="acSai">Retirar do acompanhamento</button></div>`}
   </section>
   <section class="card"><h2>Indicadores <span>${x.meu.teto > 0 ? 'meu teto' : x.meu.lpa > 0 ? 'meu lucro' : x.auto ? 'automático · ' + DCOT() : 'planilha'}</span></h2><div class="ind">
     ${linha('LPA', r2(x.lpa))}${linha('LPA/P', pct(x.lpaP), ok(x.lpaP, 0.15, 0.08))}
@@ -1343,6 +1362,7 @@ V.indicador = t => {
   </div></section>
   <section class="card"><h2>Dividendos por ação <span>por ano da data-com</span></h2><div class="ind">${Object.entries(x.divAnos || {}).sort().reverse().slice(0, 6).map(([a, v]) => linha(a === HOJE.slice(0, 4) ? a + ' parcial' : a, r2(v))).join('')}</div></section>`;
   tela.querySelector('#volta').addEventListener('click', () => (location.hash = 'analise'));
+  tela.querySelector('#acSai')?.addEventListener('click', () => retirarAcomp(t));
   tela.querySelectorAll('.passo.exp').forEach(ps => { const ab = () => ps.setAttribute('aria-expanded', ps.classList.toggle('ab')); ps.addEventListener('click', ab); ps.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ab(); } }); });
   const gravaMeu = v => { const m = MEUS.get(); if (v) m[t] = v; else delete m[t]; MEUS.set(m); };
   tela.querySelectorAll('#base button').forEach(b => b.addEventListener('click', () => { baseEd[t] = b.dataset.b; if (b.dataset.b === 'auto') gravaMeu(null); V.indicador(t); }));
@@ -1447,12 +1467,13 @@ function hPartes(e) {
       else if (em === 'ignorados') { const [t, c, tp] = String(x.k || '').split('|'); out.push({ pr: 5, k: 'aj', t: cria ? 'Evento ignorado' : 'Evento reaberto', d: [EV_NOME[tp] || tp, t, CONTAS[c]].filter(Boolean).join(' · ') }); }
       else out.push({ pr: 5, k: 'aj', t: `Registro ${cria ? 'criado' : 'excluído'}`, d: em || '' });
       continue; }
-    const g = o.c === 'edits' || o.c === 'meus' || o.c === 'bens' || o.c === 'exig' || o.c === 'alvo' ? o.c + '|' + o.p[0] : o.c === 'proj' && o.p[0] === 'emp' ? 'proj|emp|' + o.p[1] : o.c;
+    const g = o.c === 'edits' || o.c === 'meus' || o.c === 'bens' || o.c === 'exig' || o.c === 'acomp' || o.c === 'alvo' ? o.c + '|' + o.p[0] : o.c === 'proj' && o.p[0] === 'emp' ? 'proj|emp|' + o.p[1] : o.c;
     if (!grupos.has(g)) { grupos.set(g, []); out.push({ g }); } grupos.get(g).push(o);
   }
   return out.map(x => { if (!x.g) return x; const ops = grupos.get(x.g), o = ops[0], c = o.c;
     if (c === 'edits') { const rf = String(o.p[0]).startsWith('rf'), n = ops.find(y => y.n)?.n || {}; return { pr: 4, k: rf ? 'rf' : 'ct', t: rf ? 'Renda fixa editada' : n.saldo ? 'Saldo ajustado' : 'Item editado', d: [n.nome, (u => (u && typeof u.d === 'number' ? `${typeof hAnt(u) === 'number' ? fUSD.format(hAnt(u)) + ' → ' : ''}${fUSD.format(u.d)}` : hMud(ops, 1)))(ops.find(y => y.p[1] === 'valorUSD'))].filter(Boolean).join(' · ') }; }
     if (c === 'bens') return { pr: 4, k: 'ct', t: ops.every(y => !('a' in y)) ? 'Bem adicionado' : ops.every(y => !('d' in y)) ? 'Bem excluído' : 'Bem editado', d: hMud(ops, 1) };
+    if (c === 'acomp') return { pr: 6, k: 'aj', t: o.d === 1 ? 'Ação incluída no acompanhamento' : 'Ação retirada do acompanhamento', d: String(o.p[0]) };
     if (c === 'exig') return { pr: 6, k: 'aj', t: 'Retorno exigido alterado', d: `${o.p[0]} · ${hVal(o.a != null && o.a <= 1 ? [o.a] : o.a)} → ${hVal(o.d != null && o.d <= 1 ? [o.d] : o.d)}` };
     if (c === 'meus') return { pr: 6, k: 'aj', t: ops.every(y => !('d' in y)) ? 'Indicador voltou ao automático' : 'Indicador ajustado', d: [o.p[0], hMud(ops, 1)].filter(Boolean).join(' · ') };
     if (c === 'alvo') return { pr: 6, k: 'mt', t: 'Faixa de alocação alterada', d: `${H_CAMPO[o.p[0]] || o.p[0]} · ${hVal(o.a)} → ${hVal(o.d)}` };
@@ -2130,7 +2151,7 @@ try { const c = LS.getItem('conta'); if (c && (c === 'tudo' || CONTAS[c])) { con
 marca();
 let RAWJ = '';
 const reinicia = () => iniciar(JSON.parse(RAWJ));
-function iniciar(j) { RAWJ = JSON.stringify(j); HIST.base = { rf: JSON.parse(JSON.stringify(j.rendaFixa || [])), ou: JSON.parse(JSON.stringify(j.outros || [])) }; D = j; D.aportes ||= []; try { const m = JSON.parse(LS.getItem('exig') || '{}'); for (const k in m) if (D.indicadores[k]) D.indicadores[k].exigencia = m[k]; } catch (_) {} try { const a = JSON.parse(LS.getItem('alvo') || 'null'); if (a) D.alocacaoAlvo = { ...D.alocacaoAlvo, ...a }; } catch (_) {} aplicaEdits(); aplicaManuais(); mostrar(); mercado().then(dolar); FCACHE.clear(); fetch('fechos.json').then(r => (r.ok ? r.json() : null)).then(j => { if (j && j.meses) { FECHOS = j; if (D && /^(#(inicio|metas)?)?$/.test(location.hash)) { const y = scrollY; mostrar(); scrollTo(0, y); } } }).catch(() => {}); FIIW = null; FIIREP = []; EXTW = null; EXTREP = []; Promise.allSettled([pesosFII(), pesosEXT()]).then(() => { if ((FIIREP.length || EXTREP.length) && /^#(ativo|metas|proventos)/.test(location.hash)) { const y = scrollY; mostrar(); scrollTo(0, y); } }).catch(() => {}); }
+function iniciar(j) { RAWJ = JSON.stringify(j); HIST.base = { rf: JSON.parse(JSON.stringify(j.rendaFixa || [])), ou: JSON.parse(JSON.stringify(j.outros || [])) }; D = j; D.aportes ||= []; aplicaAcomp(); try { const m = JSON.parse(LS.getItem('exig') || '{}'); for (const k in m) if (D.indicadores[k]) D.indicadores[k].exigencia = m[k]; } catch (_) {} try { const a = JSON.parse(LS.getItem('alvo') || 'null'); if (a) D.alocacaoAlvo = { ...D.alocacaoAlvo, ...a }; } catch (_) {} aplicaEdits(); aplicaManuais(); mostrar(); mercado().then(dolar); FCACHE.clear(); fetch('fechos.json').then(r => (r.ok ? r.json() : null)).then(j => { if (j && j.meses) { FECHOS = j; if (D && /^(#(inicio|metas)?)?$/.test(location.hash)) { const y = scrollY; mostrar(); scrollTo(0, y); } } }).catch(() => {}); FIIW = null; FIIREP = []; EXTW = null; EXTREP = []; Promise.allSettled([pesosFII(), pesosEXT()]).then(() => { if ((FIIREP.length || EXTREP.length) && /^#(ativo|metas|proventos)/.test(location.hash)) { const y = scrollY; mostrar(); scrollTo(0, y); } }).catch(() => {}); }
 
 // ---------- nuvem (app hospedado): entrada com Google e dados no Firestore ----------
 const FB = { apiKey: 'AIzaSyBR5zdFtM-5U-LkO1mpkplRzsrhMvTtzi8', authDomain: 'investimentos-og.firebaseapp.com', projectId: 'investimentos-og', storageBucket: 'investimentos-og.firebasestorage.app', messagingSenderId: '643349323114', appId: '1:643349323114:web:78fc735a627b7395551913' };
