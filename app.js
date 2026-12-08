@@ -1217,14 +1217,18 @@ function indic(t) {
   const lpaPlan = x.lucroM && x.acoes ? (x.lucroM * 1e6 / x.acoes) * (x.unit || 1) : null;
   const lpaAuto = m?.lpa > 0 ? m.lpa : lpaPlan;
   const lpa = meu.lpa > 0 ? meu.lpa : lpaAuto;
-  const tetoAuto = lpa ? lpa / x.exigencia : null; const teto = meu.teto > 0 ? meu.teto : tetoAuto;
   const payAuto = m?.dy > 0 && m?.pl > 0 ? m.dy * m.pl : null; const payout = payAuto ?? x.payout;
+  // lucro esperado para o ano que vem: retorno médio histórico (CVM) × patrimônio por ação, crescido pela parte do lucro que fica na empresa
+  const hh = D.mercado?.hist?.[t], roeM = hh?.roeMedio10 ?? hh?.roeMedio ?? null, payC = payout != null ? Math.max(0, Math.min(1, payout)) : null;
+  const gRet = roeM > 0 ? Math.min(0.2, roeM * (1 - (payC ?? 0.5))) : null, lpaN = roeM > 0 && m?.vpa > 0 ? roeM * m.vpa : null, lpaProx = lpaN ? lpaN * (1 + gRet) : null;
+  const lpaBase = meu.lpa > 0 ? meu.lpa : lpaProx ?? lpa;
+  const tetoAuto = (lpaProx ?? lpaAuto) ? (lpaProx ?? lpaAuto) / x.exigencia : null; const teto = meu.teto > 0 ? meu.teto : lpaBase ? lpaBase / x.exigencia : null;
   const divs = Object.values(x.divAnos || {}); const divMed = divs.length ? divs.slice(-3).reduce((a, b) => a + b, 0) / Math.min(3, divs.length) : null;
   const mcap = x.acoes && preco ? (x.acoes / (x.unit || 1)) * preco : null;
   return { ...x, t, preco, lpa, teto, margem: teto && preco ? teto / preco - 1 : null, lpaP: lpa && preco ? lpa / preco : null,
     auto: !!m, roe: m?.roe ?? x.roe, dividaEbit: m?.dlEbit ?? x.dividaEbit ?? null, lpaPlan, dyAtual: m?.dy ?? null,
     pl: lpa && preco ? preco / lpa : null, pvp: m?.pvp ?? (mcap && x.plM ? mcap / (x.plM * 1e6) : null),
-    meu, lpaAuto, tetoAuto, payout, payAuto: payAuto != null, dyProj: lpa && payout != null && preco ? (lpa * payout) / preco : null, bazin: divMed ? divMed / 0.06 : null, divMed };
+    meu, lpaAuto, tetoAuto, roeM, gRet, lpaN, lpaProx, payC, vpa: m?.vpa ?? null, lpaBase, baseP: lpaBase && preco ? lpaBase / preco : null, payout, payAuto: payAuto != null, dyProj: lpa && payout != null && preco ? (lpa * payout) / preco : null, bazin: divMed ? divMed / 0.06 : null, divMed };
 }
 // a estratégia em quatro perguntas: lucra sempre? o lucro cresce? o preço está atrativo? qual lucro esperar (lucro normal = retorno médio × patrimônio)?
 function estrat(t) {
@@ -1233,10 +1237,8 @@ function estrat(t) {
   const prej = vs.filter(v => v < 0).length, quedas = vs.filter((v, i) => i && v < vs[i - 1]).length;
   const sit = anos.length < 3 ? 'sem' : prej === 0 ? 'ok' : prej === 1 && anos.length >= 4 ? 'obs' : 'fora';
   const cagr = n > 0 && vs[0] > 0 && vs[n] > 0 ? Math.pow(vs[n] / vs[0], 1 / n) - 1 : null;
-  const nRoe = h?.roe ? (h.roeMedio10 ? Object.keys(h.roe).length : Math.min(5, Object.keys(h.roe).length)) : 0, roeM = h?.roeMedio10 ?? h?.roeMedio ?? null;
-  const preco = x?.preco || precoBRL(t) || 0, ex = x?.exigencia || 0.15, lpaN = roeM > 0 && m?.vpa > 0 ? roeM * m.vpa : null;
-  const pay = x?.payout != null ? Math.max(0, Math.min(1, x.payout)) : null, g = roeM > 0 ? Math.min(0.2, roeM * (1 - (pay ?? 0.5))) : null;
-  return { t, x, anos, luc, vs, prej, quedas, sit, cagr, roeM, nRoe, vpa: m?.vpa ?? null, lpaN, lpaNP: lpaN && preco ? lpaN / preco : null, tetoN: lpaN ? lpaN / ex : null, margemN: lpaN && preco ? lpaN / ex / preco - 1 : null, pay, g, dy: m?.dy ?? null, ex, preco };
+  const nRoe = h?.roe ? (h.roeMedio10 ? Object.keys(h.roe).length : Math.min(5, Object.keys(h.roe).length)) : 0;
+  return { t, x, anos, luc, vs, prej, quedas, sit, cagr, nRoe, dy: m?.dy ?? null };
 }
 const SIT = { ok: '✓ Passa', obs: '● Observação', fora: '✕ Fora', sem: '? Sem histórico' };
 let abaAnalise = 'carteira';
@@ -1253,7 +1255,7 @@ V.analise = () => {
   </div>
   <section class="card">
     <div class="abas" id="abA"><button data-a="carteira" class="${abaAnalise === 'carteira' ? 'on' : ''}">Carteira</button><button data-a="acomp" class="${abaAnalise !== 'carteira' ? 'on' : ''}">Acompanhamento</button></div>
-    <ul class="lista">${lista.map(x => `<li data-id="${esc(x.t)}"><span class="n">📈 ${esc(x.t)}</span><span class="v num">${R(x.preco)}</span><span class="d num">${SIT[x.e.sit]}${x.e.anos.length ? ' · lucro em ' + (x.e.anos.length - x.e.prej) + ' de ' + x.e.anos.length + ' anos' : ''}<br>${x.meu.teto > 0 ? 'Meu teto' : x.meu.lpa > 0 ? 'Teto (meu lucro)' : 'Teto'} ${R(x.teto)} · LPA/P ${P(x.lpaP)}</span><span class="p num ${sinal(x.margem)}">${x.margem > 0 ? 'margem ' + Ps(x.margem) : P(-x.margem) + ' acima'}</span></li>`).join('')}</ul>
+    <ul class="lista">${lista.map(x => `<li data-id="${esc(x.t)}"><span class="n">📈 ${esc(x.t)}</span><span class="v num">${R(x.preco)}</span><span class="d num">${SIT[x.e.sit]}${x.e.anos.length ? ' · ' + (x.e.anos.length - x.e.prej) + ' de ' + x.e.anos.length + ' anos' : ''}<br>${x.meu.teto > 0 ? 'Meu teto' : x.meu.lpa > 0 ? 'Teto (meu lucro)' : 'Teto'} ${R(x.teto)} · LPA/P ${P(x.baseP)}</span><span class="p num ${sinal(x.margem)}">${x.margem > 0 ? 'margem ' + Ps(x.margem) : P(-x.margem) + ' acima'}</span></li>`).join('')}</ul>
   </section>`;
   tela.querySelectorAll('#abA button').forEach(b => b.addEventListener('click', () => { abaAnalise = b.dataset.a; V.analise(); }));
   tela.querySelectorAll('li[data-id]').forEach(li => li.addEventListener('click', () => (location.hash = 'indicador-' + li.dataset.id)));
@@ -1268,22 +1270,29 @@ V.indicador = t => {
   const big = v => (v == null ? '—' : Math.abs(v) >= 1e9 ? 'R$ ' + (v / 1e9).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' bi' : 'R$ ' + (v / 1e6).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' mi'); const r2 = v => (v == null ? '—' : R(v)); const n2 = v => (v == null ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   tela.innerHTML = `
   <div class="cab"><button class="voltar" id="volta">‹ Análise</button><span class="mut">${{ LL: 'Lucro líquido', LLA: 'Lucro líquido ajustado' }[x.criterio] || ''}</span></div>
-  ${(() => { const e = estrat(t), mi = v => (Math.abs(v) >= 1000 ? 'R$ ' + N(v / 1000) + ' bi' : 'R$ ' + fQ.format(v) + ' mi'), pa = (q, r, d) => `<div class="passo"><b>${q}</b><span>${r}</span><p>${d}</p></div>`, per = e.anos.length ? `${e.anos[0]} a ${e.anos[e.anos.length - 1]}` : '';
+  ${(() => { const e = estrat(t), mi = v => (Math.abs(v) >= 1000 ? 'R$ ' + N(v / 1000) + ' bi' : 'R$ ' + fQ.format(v) + ' mi'), pa = (q, r, d) => `<div class="passo"><b>${q}</b><span>${r}</span><p>${d}</p></div>`, na = e.anos.length, ex = P(x.exigencia).replace(',00', '');
+    const rb = x.meu.lpa > 0 ? 'Meu lucro' : x.lpaProx ? 'Lucro do ano que vem' : 'Lucro atual';
     return `<section class="card" id="cEst"><h2>${esc(t)} <span>Minha estratégia</span></h2>
-    ${pa('1. Lucra sempre?', SIT[e.sit], e.anos.length ? `Lucro em ${e.anos.length - e.prej} de ${e.anos.length} anos (${per})${e.prej ? ', com prejuízo em ' + e.anos.filter(a => e.luc[a] < 0).join(', ') : ''}. O lucro caiu de um ano para o outro ${e.quedas} ${e.quedas === 1 ? 'vez' : 'vezes'}.` : 'Sem balanços anuais desta empresa na CVM.')}
-    ${pa('2. O lucro cresce?', e.cagr == null ? '—' : `<span class="num ${sinal(e.cagr)}">${Ps(e.cagr)} ao ano</span>`, (e.cagr == null ? 'Não dá para calcular o crescimento (lucro inicial ou final negativo, ou histórico curto).' : `De ${mi(e.vs[0])} em ${e.anos[0]} para ${mi(e.vs[e.vs.length - 1])} em ${e.anos[e.anos.length - 1]}.`) + (e.dy > 0 ? ` Paga proventos: ${P(e.dy)} do preço nos últimos 12 meses.` : ' Sem proventos nos últimos 12 meses.'))}
-    ${pa('3. O preço está atrativo?', x.lpaP == null ? '—' : `<span class="num">${P(x.lpaP)}</span>`, x.lpaP == null ? 'Sem lucro por ação para comparar.' : `O lucro por ação de 12 meses (${r2(x.lpa)}) é ${P(x.lpaP)} do preço (${r2(x.preco)}). A tua régua é ${P(e.ex).replace(',00', '')}: ${x.lpaP >= e.ex ? 'atende' : 'não atende'}. Preço teto ${r2(x.teto)}.`)}
-    ${pa('4. Qual lucro esperar?', e.lpaN == null ? '—' : `<span class="num">${r2(e.lpaN)} por ação</span>`, e.lpaN == null ? 'Sem retorno médio histórico ou patrimônio por ação para estimar o lucro normal.' : `Lucro normal: retorno médio de ${e.nRoe} anos sobre o patrimônio (${P(e.roeM)}) × patrimônio por ação de hoje (${r2(e.vpa)}). ${x.lpa ? (e.lpaN > x.lpa * 1.05 ? 'Está acima do lucro atual: o lucro de hoje parece deprimido.' : e.lpaN < x.lpa * 0.95 ? 'Está abaixo do lucro atual: o lucro de hoje parece acima do normal.' : 'Está em linha com o lucro atual.') : ''} Pelo lucro normal, lucro/preço de ${P(e.lpaNP)} e preço teto de ${r2(e.tetoN)}.${e.g != null ? ` Retendo ${P0(1 - (e.pay ?? 0.5))} do lucro${e.pay == null ? ' (padrão, sem dado)' : ''}, a empresa faria o lucro normal crescer ${P(e.g)} ao ano (${r2(e.lpaN * Math.pow(1 + e.g, 5))} por ação em 5 anos).${e.pay > 0 && e.lpaNP ? ` Recomprando ações com os proventos (${P(e.lpaNP * e.pay)} do preço de hoje), a tua fatia do lucro cresceria perto de ${P(e.g + e.lpaNP * e.pay)} ao ano.` : ''} É uma hipótese, não uma previsão.` : ''}`)}
+    ${pa('1. Lucra sempre?', SIT[e.sit], na ? `${na - e.prej} de ${na} anos com lucro${e.prej ? ' · prejuízo em ' + e.anos.filter(a => e.luc[a] < 0).join(', ') : ''}` : 'Sem balanços na CVM')}
+    ${pa('2. O lucro cresce?', e.cagr == null ? '—' : `<span class="num ${sinal(e.cagr)}">${Ps(e.cagr)} ao ano</span>`, (na ? `${e.anos[0]} a ${e.anos[na - 1]} · ` : '') + (e.dy > 0 ? `proventos de ${P(e.dy)} ao ano` : 'sem proventos'))}
+    ${pa('3. ' + rb, x.lpaBase ? `<span class="num">${r2(x.lpaBase)} por ação</span>` : '—', x.meu.lpa > 0 ? 'Informado por você' : x.lpaProx ? `Retorno médio de ${P(x.roeM)} sobre o patrimônio · hoje ${r2(x.lpa)}` : 'Sem histórico para projetar: vale o lucro de 12 meses')}
+    ${pa('4. O preço está atrativo?', x.baseP == null ? '—' : `<span class="num">${P(x.baseP)} do preço</span>`, x.teto ? `Régua de ${ex} · teto ${r2(x.teto)} · cotação ${r2(x.preco)}` : 'Sem lucro para comparar')}
+    ${x.lpaProx ? `<details class="comoCalc"><summary>Como foi calculado</summary><div class="ind">
+      ${linha('Lucro atual', r2(x.lpa))}${linha('Lucro/preço hoje', pct(x.lpaP))}
+      ${linha(`Retorno ${e.nRoe} anos`, pct(x.roeM))}${linha('Patrimônio/ação', r2(x.vpa))}
+      ${linha('Lucro normal', r2(x.lpaN))}${linha(x.payC == null ? 'Retido (padrão)' : 'Lucro retido', P0(1 - (x.payC ?? 0.5)))}
+      ${linha('Cresc. da empresa', pct(x.gRet))}${linha('Com recompra', pct(x.gRet + (x.lpaN / x.preco) * (x.payC ?? 0.5)))}
+    </div></details>` : ''}
     </section>
     ${e.anos.length ? `<section class="card"><h2>Lucro por ano <span>CVM</span></h2><div class="ind">${e.anos.slice().reverse().map(a => linha(a, mi(e.luc[a]), e.luc[a] < 0 ? 'neg' : '')).join('')}</div></section>` : ''}`; })()}
   <section class="card"><h2>${esc(t)} <span>Preço teto</span></h2>
     <div class="total num">${r2(x.teto)}</div>
     <div class="sub num"><span>Cotação ${r2(x.preco)}</span><span class="${sinal(x.margem)}">${x.margem > 0 ? 'Margem ' + Ps(x.margem) : P(-x.margem) + ' acima do teto'}</span></div>
-    <div><div class="mut" style="font-size:12px;font-weight:600;margin-bottom:5px">Retorno exigido (LPA/P)</div>
+    <div><div class="mut" style="font-size:12px;font-weight:600;margin-bottom:5px">Retorno exigido (lucro sobre preço)</div>
     <div class="seg" id="ex">${[0.15, 0.12, 0.10].map(e => `<button data-e="${e}" class="${Math.abs(x.exigencia - e) < 1e-6 ? 'on' : ''}">${P(e).replace(',00', '')}</button>`).join('')}${[0.15, 0.12, 0.10].some(e => Math.abs(x.exigencia - e) < 1e-6) ? '' : `<button class="on" data-e="${x.exigencia}">${P(x.exigencia)}</button>`}</div></div>
     <div style="margin-top:10px"><div class="mut" style="font-size:12px;font-weight:600;margin-bottom:5px">Base do teto</div>
     <div class="seg" id="base">${[['auto', 'Automático'], ['lpa', 'Meu lucro'], ['teto', 'Meu teto']].map(([k, n]) => `<button data-b="${k}" class="${modoB === k ? 'on' : ''}">${n}</button>`).join('')}</div>
-    ${modoB === 'auto' ? '' : `<div class="form" style="padding:8px 0 0"><div class="g2"><label>${modoB === 'lpa' ? 'Lucro por ação (LPA)' : 'Preço teto'}<input id="meuV" inputmode="decimal" placeholder="0,00" value="${x.meu[modoB] ? N(x.meu[modoB]) : ''}"></label><label>Automático<input disabled value="${N(modoB === 'lpa' ? x.lpaAuto : x.tetoAuto)}"></label></div></div>`}</div>
+    ${modoB === 'auto' ? '' : `<div class="form" style="padding:8px 0 0"><div class="g2"><label>${modoB === 'lpa' ? 'Lucro por ação (LPA)' : 'Preço teto'}<input id="meuV" inputmode="decimal" placeholder="0,00" value="${x.meu[modoB] ? N(x.meu[modoB]) : ''}"></label><label>Automático<input disabled value="${N(modoB === 'lpa' ? x.lpaProx ?? x.lpaAuto : x.tetoAuto)}"></label></div></div>`}</div>
   </section>
   <section class="card"><h2>Indicadores <span>${x.meu.teto > 0 ? 'meu teto' : x.meu.lpa > 0 ? 'meu lucro' : x.auto ? 'automático · ' + DCOT() : 'planilha'}</span></h2><div class="ind">
     ${linha('LPA', r2(x.lpa))}${linha('LPA/P', pct(x.lpaP), ok(x.lpaP, 0.15, 0.08))}
