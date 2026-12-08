@@ -1236,9 +1236,11 @@ function estrat(t) {
   const luc = { ...(h?.lucroSemPL || {}), ...(h?.lucro || {}) }, anos = Object.keys(luc).sort(), vs = anos.map(a => luc[a]), n = anos.length - 1;
   const prej = vs.filter(v => v < 0).length, quedas = vs.filter((v, i) => i && v < vs[i - 1]).length;
   const sit = anos.length < 3 ? 'sem' : prej === 0 ? 'ok' : prej === 1 && anos.length >= 4 ? 'obs' : 'fora';
-  const cagr = n > 0 && vs[0] > 0 && vs[n] > 0 ? Math.pow(vs[n] / vs[0], 1 / n) - 1 : null;
+  // tendência do período inteiro, resistente a um ano fora da curva: mediana do ritmo anual entre todos os pares de anos (Theil-Sen sobre o logaritmo do lucro)
+  let cagr = null; if (n >= 2 && vs.every(v => v > 0)) { const r = []; for (let i = 0; i < n; i++) for (let j = i + 1; j <= n; j++) r.push(Math.log(vs[j] / vs[i]) / (anos[j] - anos[i])); r.sort((a, b) => a - b); const k = r.length; cagr = Math.exp(k % 2 ? r[(k - 1) / 2] : (r[k / 2 - 1] + r[k / 2]) / 2) - 1; }
+  const altas = vs.filter((v, i) => i && v > vs[i - 1]).length;
   const nRoe = h?.roe ? (h.roeMedio10 ? Object.keys(h.roe).length : Math.min(5, Object.keys(h.roe).length)) : 0;
-  return { t, x, anos, luc, vs, prej, quedas, sit, cagr, nRoe, dy: m?.dy ?? null };
+  return { t, x, anos, luc, vs, prej, quedas, altas, sit, cagr, nRoe, dy: m?.dy ?? null };
 }
 const SIT = { ok: '✓ Passa', obs: '● Observação', fora: '✕ Fora', sem: '? Sem histórico' };
 let abaAnalise = 'carteira';
@@ -1274,7 +1276,7 @@ V.indicador = t => {
     const rb = x.meu.lpa > 0 ? 'Meu lucro' : x.lpaProx ? 'Lucro estimado ano que vem' : 'Lucro atual';
     return `<section class="card" id="cEst"><h2>${esc(t)} <span>Minha estratégia</span></h2>
     ${pa('1. Lucra sempre?', SIT[e.sit], na ? `${na - e.prej} de ${na} anos com lucro${e.prej ? ' · prejuízo em ' + e.anos.filter(a => e.luc[a] < 0).join(', ') : ''}` : 'Sem balanços na CVM')}
-    ${pa('2. O lucro cresce?', e.cagr == null ? '—' : `<span class="num ${sinal(e.cagr)}">${Ps(e.cagr)} ao ano</span>`, (na ? `De ${mi(e.vs[0])} em ${e.anos[0]} para ${mi(e.vs[na - 1])} em ${e.anos[na - 1]}` : 'Sem histórico') + (e.dy > 0 ? ` · proventos ${P(e.dy)}` : ''))}
+    ${pa('2. O lucro cresce?', e.cagr == null ? '—' : `<span class="num ${sinal(e.cagr)}">${Ps(e.cagr)} ao ano</span>`, (na > 1 ? `Tendência de ${e.anos[0]} a ${e.anos[na - 1]} · subiu em ${e.altas} de ${na - 1} anos` : 'Sem histórico') + (e.dy > 0 ? ` · proventos ${P(e.dy)}` : ''))}
     ${pa('3. ' + rb, x.lpaBase ? `<span class="num">${r2(x.lpaBase)}</span>` : '—', x.meu.lpa > 0 ? 'Informado por você' : x.lpaProx ? `Meio do caminho entre o atual (${r2(x.lpaAuto)}) e o normal (${r2(x.lpaN)})` : 'Sem histórico para projetar: vale o lucro de 12 meses')}
     ${pa('4. O preço está atrativo?', x.baseP == null ? '—' : `<span class="num">${P(x.baseP)} do preço</span>`, x.teto ? `Régua de ${ex} · teto ${r2(x.teto)} · cotação ${r2(x.preco)}` : 'Sem lucro para comparar')}
     ${x.lpaProx ? `<details class="comoCalc"><summary>Como foi calculado</summary><div class="ind">
