@@ -239,9 +239,9 @@ function evolucao() {
 
 let evoPer = 'tudo';
 // evolução dia a dia do último mês: posições de cada dia × cotação daquele dia (arquivo de cotações do robô) + renda fixa na curva + caixa de hoje
-async function evoDiaria(c, usd) {
+async function evoDiaria(c, usd, base) {
   const H = await cotHist(); if (!H) return [];
-  const ini = (() => { const d = new Date(HOJE + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 31); return d.toISOString().slice(0, 10); })();
+  const ini = MES_ATUAL + '-01'; // mês de calendário: parte do fechamento do mês anterior
   const ds = new Set(); for (const i of c.itens) { const o = (i.cat === 'exterior' ? H.ext : H.b3)?.[i.id]; if (i.cat !== 'exterior' && o) for (const d in o.d) if (d >= ini && d < HOJE) ds.add(d); }
   const dias = [...ds].sort(), UD = D.mercado?.indices?.usdDia || {}, kUD = Object.keys(UD).sort();
   const ate = (tab, d) => { if (!tab) return 0; if (tab[d] > 0) return tab[d]; let v = 0, kd = ''; for (const k in tab) if (k <= d && k > kd && tab[k] > 0) { kd = k; v = tab[k]; } return v; };
@@ -253,7 +253,8 @@ async function evoDiaria(c, usd) {
       else v += p.qtd * (ate(H.b3?.[p.ticker]?.d, d) || precoBRL(p.ticker) || 0); }
     for (const r of D.rendaFixa) if (filtro(r.conta)) v += rfLiqEm(r, d);
     return { d, v: usd ? v / q : v }; });
-  pts.push({ d: HOJE, v: usd ? c.investido / (D.cotacoes.usdbrl || 5.5) : c.investido });
+  if (base) { const u = new Date(ini + 'T12:00:00Z'); u.setUTCDate(0); pts.unshift({ d: u.toISOString().slice(0, 10), v: base.v }); }
+  pts.push({ d: HOJE, v: usd ? c.investido / (D.cotacoes.usdbrl || 5.5) : c.investido, apT: base?.ap, ajT: base?.aj });
   return pts;
 }
 function serieEvo(c) {
@@ -460,7 +461,7 @@ V.inicio = () => {
       ${dia ? `<div class="hoje num"><span class="pil ${sinal(dia.d)}">${dia.d > 0 ? '+' : ''}${R(dia.d)} · ${Ps(dia.p)}</span><small>hoje</small></div>` : ''}
       <div class="sub"><span class="mut">Patrimônio total <b class="num">${R(c.total)}</b></span><button type="button" class="evoBt" id="evoBt" aria-expanded="${evoAb}">Evolução <i>▾</i></button></div>
     </section>
-    <div class="dobraEvo${evoAb ? ' aberta' : ''}" id="dobraEvo"><div><section class="card"><h2>Evolução<span class="abas evoP" id="evoP">${[['tudo', 'Início'], ['1a', '1A'], ['1m', '1M']].map(([k, n]) => `<button type="button" data-k="${k}" class="${k === evoPer ? 'on' : ''}">${n}</button>`).join('')}</span><span class="h2bt">${btUSD(podeU)}<button class="mini" id="btAnos" type="button">🔍 Detalhes</button></span></h2><div id="gEvoW"><div class="fig baixa" id="gEvo"></div></div></section></div></div>
+    <div class="dobraEvo${evoAb ? ' aberta' : ''}" id="dobraEvo"><div><section class="card"><h2>Evolução<span class="abas evoP" id="evoP">${[['tudo', 'Início'], ['1a', 'Ano'], ['1m', 'Mês']].map(([k, n]) => `<button type="button" data-k="${k}" class="${k === evoPer ? 'on' : ''}">${n}</button>`).join('')}</span><span class="h2bt">${btUSD(podeU)}<button class="mini" id="btAnos" type="button">🔍 Detalhes</button></span></h2><div id="gEvoW"><div class="fig baixa" id="gEvo"></div></div></section></div></div>
     <section class="card sec"><h2>Resultado</h2><div class="duo ma">
       ${ytd ? `<div class="bloq t-${sinal(ytd.g)}" data-ex="ra" role="button" aria-expanded="false"><div class="rot">Em ${ytd.ano}</div><div class="v num ${sinal(ytd.g)}">${RG(ytd.g)}</div><div class="s num ${sinal(ytd.g)}">${Ps(ytd.p)} no ano</div><div class="s3 num">Aportes ${Rc(ytd.ap)}</div></div>` : `<div class="bloq t-${sinal(c.varAtivos)}"><div class="rot">Valorização</div><div class="v num ${sinal(c.varAtivos)}">${RG(c.varAtivos)}</div><div class="s num ${sinal(rent)}">${Ps(rent)} sobre custo</div></div>`}
       ${mesR ? `<div class="bloq t-${sinal(mesR.g)}" data-ex="rm" role="button" aria-expanded="false"><div class="rot">${mesR.rot}</div><div class="v num ${sinal(mesR.g)}">${RG(mesR.g)}</div><div class="s num ${sinal(mesR.g)}">${Ps(mesR.p)}</div><div class="s3 num">Aportes ${Rc(mesR.ap)}</div></div>` : ''}
@@ -485,8 +486,8 @@ V.inicio = () => {
     // período: desde o início (fechamentos mensais, eixo do zero), 1 ano (últimos 12 fechamentos) ou 1 mês (dia a dia, recalculado com as cotações de cada dia)
     const desEvo = () => { const w = tela.querySelector('#gEvoW'); if (!w) return; w.innerHTML = `<div class="fig baixa" id="gEvo${evoPer === 'tudo' ? '' : '-' + evoPer}"></div>`; const g = w.firstChild;
       if (evoPer === 'tudo') linha(g, se, wr(resEvo));
-      else if (evoPer === '1a') cotGraf(g, se.slice(-13).map(x => ({ d: x.hoje ? HOJE : x.mes + '-28', m: x.mes, v: x.valor, ap: x.aporte || 0, aj: x.aj || 0 })), U, true, false, 'Com aportes');
-      else { cotGraf(g, [], U, false, false, 'Com aportes'); evoDiaria(c, U).then(pts => { if (g.isConnected && evoPer === '1m') cotGraf(g, pts, U, false, false, 'Com aportes'); }); } };
+      else if (evoPer === '1a') cotGraf(g, se.filter(x => x.mes >= (+HOJE.slice(0, 4) - 1) + '-12').map(x => ({ d: x.hoje ? HOJE : x.mes + '-28', m: x.mes, v: x.valor, ap: x.aporte || 0, aj: x.aj || 0 })), U, true, false, 'ano');
+      else { const u = se[se.length - 1], a = se[se.length - 2], base = a ? { v: a.valor, ap: u.aporte || 0, aj: u.aj || 0 } : null; cotGraf(g, [], U, false, false, 'mês'); evoDiaria(c, U, base).then(pts => { if (g.isConnected && evoPer === '1m') cotGraf(g, pts, U, false, false, 'mês'); }); } };
     if (se.length > 1) { desEvo(); tela.querySelectorAll('#evoP button').forEach(b => b.addEventListener('click', () => { evoPer = b.dataset.k; tela.querySelectorAll('#evoP button').forEach(x => x.classList.toggle('on', x === b)); desEvo(); })); } else tela.querySelector('#gEvo').closest('section').remove(); }
   tela.querySelector('#btAnos')?.addEventListener('click', abrirAnos);
   tela.querySelector('#evoBt').addEventListener('click', e => { const ab = tela.querySelector('#dobraEvo').classList.toggle('aberta'); e.currentTarget.setAttribute('aria-expanded', ab); try { localStorage.setItem('evoAb', ab ? '1' : '0'); } catch (_) {} });
@@ -573,8 +574,8 @@ function cotGraf(el, pts, usd, mensal, intr, rotPer) { el._d = { pts, usd, mensa
     el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img">${s}</svg>`;
     const mk = el.querySelector('#mk'), mkl = el.querySelector('#mkl'), mostra = () => { const q = pts[sel], v0 = pts[0].v, dv = q.v / v0 - 1; mk.setAttribute('cx', x(sel)); mk.setAttribute('cy', y(q.v)); mkl.setAttribute('x1', x(sel)); mkl.setAttribute('x2', x(sel));
       if (rotPer) { el._pn.classList.add('evo4'); const sg = v => `<span class="num ${sinal(v)}">${v > 0 ? '+' : v < 0 ? '−' : ''}${N(Math.abs(v))}</span>`, rot = q.d === HOJE ? 'Hoje' : mensal ? mBR(q.m || q.d.slice(0, 7)) : dBR(q.d); let c2, c3, c4;
-        if (q.ap != null) { let ap = 0, aj = 0; for (let i = 1; i <= sel; i++) { ap += pts[i].ap; aj += pts[i].aj; } const g = q.v - v0 - ap - aj; c2 = [(ap < 0 ? 'Resgates' : 'Aportes') + ' desde ' + mBR(pts[0].m), `<span class="num">${N(Math.abs(ap))}</span>`]; c3 = ['Variação líq. no período', sg(g)]; c4 = ['Variação líq. em %', `<span class="num ${sinal(g)}">${Ps(g / v0)}</span>`]; }
-        else { c2 = ['Variação com aportes', sg(q.v - v0)]; c3 = ['Mín. · máx. no período', `<span class="num">${curto2(mn0)} · ${curto2(mx0)}</span>`]; c4 = ['Variação em %', `<span class="num ${sinal(dv)}">${Ps(dv)}</span>`]; }
+        if (q.ap != null || q.apT != null) { let ap = q.apT ?? 0, aj = q.ajT ?? 0; if (q.apT == null) for (let i = 1; i <= sel; i++) { ap += pts[i].ap; aj += pts[i].aj; } const g = q.v - v0 - ap - aj; c2 = [(ap < 0 ? 'Resgates' : 'Aportes') + ' no ' + rotPer, `<span class="num">${N(Math.abs(ap))}</span>`]; c3 = ['Variação líq. no ' + rotPer, sg(g)]; c4 = ['Variação líq. em %', `<span class="num ${sinal(g)}">${Ps(g / v0)}</span>`]; }
+        else { c2 = ['Variação com aportes', sg(q.v - v0)]; c3 = ['Mín. · máx. no ' + rotPer, `<span class="num">${curto2(mn0)} · ${curto2(mx0)}</span>`]; c4 = ['Variação em %', `<span class="num ${sinal(dv)}">${Ps(dv)}</span>`]; }
         el._pn.innerHTML = `<div><small>${rot}</small><b class="num">${f(q.v)}</b></div>` + [c2, c3, c4].map(c => `<div><small>${c[0]}</small>${c[1]}</div>`).join(''); return; }
       el._pn.innerHTML = `<div><small>${q.t ? (q.ant ? 'Fech. anterior' : dBR(q.d).slice(0, 5) + ' ' + q.t) : q.d === HOJE ? 'Hoje' : mensal ? mBR(q.m || q.d.slice(0, 7)) : dBR(q.d)}</small><b class="num">${f(q.v)}</b></div><div><small>${rotPer || (intr ? 'No dia' : 'No período')}</small><span class="num ${sinal(dv)}">${Ps(dv)}</span></div>${mx0 >= 1e5 ? '' : `<div><small>Mín. · máx.</small><span class="num">${ mx0 >= 100 ? fQ.format(Math.round(mn0)) + ' · ' + fQ.format(Math.round(mx0)) : N(mn0) + ' · ' + N(mx0)}</span></div>`}`; };
     const toca = e => { const r = el.getBoundingClientRect(), px = (e.clientX - r.left - pad.l) / (W - pad.l - pad.r); sel = Math.max(0, Math.min(pts.length - 1, Math.round(px * (pts.length - 1)))); mostra(); };
