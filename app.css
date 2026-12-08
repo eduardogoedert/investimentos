@@ -630,3 +630,10 @@ html{-webkit-tap-highlight-color:transparent}
 #gR+.resumo>div:first-child b{font:800 16px/1.2 var(--fd);letter-spacing:-.01em}
 #pAc{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px;margin:10px 0 0}#pAc .mini{width:100%;justify-content:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 #gR+.resumo>div:first-child{flex:1.75}
+.marco .mNome{font:800 clamp(18px,5.6vw,23px)/1.2 var(--fd);letter-spacing:-.01em;margin:2px 0 8px}
+.marco .trilho{margin-bottom:6px}.marco .mProx{font-size:12.5px;color:var(--mut);margin-top:4px}.marco .mProx b{color:var(--ink);font-weight:600}
+.medalhas.m3{grid-template-columns:repeat(3,1fr)}
+.med .t{white-space:normal;font-size:12.5px;line-height:1.25}.med .s{white-space:normal;line-height:1.3;margin-top:2px}
+.fams{margin-top:14px}.fam{border-top:1px solid var(--linha)}.fam>summary{display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:center;padding:9px 2px;list-style:none;cursor:pointer}.fam>summary::-webkit-details-marker{display:none}
+.fam .fM svg{width:38px;height:38px;display:block}.fam .fT{min-width:0}.fam .fT b{display:block;font-size:13.5px}.fam .fT small{display:block;font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fam .fN{font:700 14.5px var(--fd);color:var(--ink2,var(--ink))}.fam .fN::after{content:' ›';color:var(--mut);display:inline-block;transition:transform .3s var(--E)}.fam[open] .fN::after{transform:rotate(90deg)}.fam[open]>.medalhas{padding:4px 0 12px}
