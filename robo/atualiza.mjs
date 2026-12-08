@@ -138,7 +138,7 @@ await tenta('cvmFiis', async () => {
 {
   const ant = existsSync('mercado.json') ? JSON.parse(readFileSync('mercado.json', 'utf8')) : {};
   const idade = ant.histEm ? (Date.now() - new Date(ant.histEm).getTime()) / 864e5 : 99;
-  if (ant.hist && ant.histV === 3 && idade < 7 && !process.env.HIST) { saida.hist = ant.hist; saida.histEm = ant.histEm; saida.histV = 3; status.cvmBalancos = 'da semana'; }
+  if (ant.hist && ant.histV === 4 && idade < 7 && !process.env.HIST) { saida.hist = ant.hist; saida.histEm = ant.histEm; saida.histV = 4; status.cvmBalancos = 'da semana'; }
   else await tenta('cvmBalancos', async () => {
     const { execSync } = await import('node:child_process');
     const baixa = async (url, arq) => { const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(180000) }); if (!r.ok) throw new Error(url + ' HTTP ' + r.status); writeFileSync(arq, Buffer.from(await r.arrayBuffer())); };
@@ -150,7 +150,7 @@ await tenta('cvmFiis', async () => {
     if (!tk.size) throw new Error('sem códigos de negociação');
     // 2) lucro e patrimônio de cada ano
     const porCnpj = new Map(); let anos = 0; const precoAno = {}; let plErro = '', nPl = 0;
-    for (let a = anoAtual - 1; a >= anoAtual - 6 && anos < 5; a--) {
+    for (let a = anoAtual - 1; a >= anoAtual - 11 && anos < 10; a--) { // 10 anos de lucro e retorno; P/L de cada ano só nos 5 mais recentes
       try { await baixa(`https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/DFP/DADOS/dfp_cia_aberta_${a}.zip`, '/tmp/dfp.zip'); } catch (_) { continue; }
       const le = (parte, pega) => { for (const tipo of ['ind', 'con']) { let f; try { f = csv('/tmp/dfp.zip', `dfp_cia_aberta_${parte}_${tipo}_${a}.csv`); } catch (_) { continue; } const iC = f.col(/^CNPJ_CIA/), iO = f.col(/ORDEM_EXERC/), iD = f.col(/DS_CONTA/), iK = f.col(/CD_CONTA/), iV = f.col(/VL_CONTA/), iE = f.col(/ESCALA/); for (let i = 1; i < f.ls.length; i++) { const c = f.ls[i].split(';'); if (c.length < f.cab.length || !/LTIMO/.test(c[iO])) continue; pega(c[iC], tipo, c[iK], c[iD], parseFloat(c[iV]) * (/MIL/i.test(c[iE]) ? 1000 : 1)); } } };
       const reg = (cnpj) => { if (!porCnpj.has(cnpj)) porCnpj.set(cnpj, {}); const o = porCnpj.get(cnpj); return (o[a] = o[a] || {}); };
@@ -158,9 +158,9 @@ await tenta('cvmFiis', async () => {
       le('DRE', (cnpj, tipo, k, d, v) => { const o = reg(cnpj); if (/^Lucro.*Per[ií]odo$/i.test(d) && k.split('.').length === 2) o.ll = v; if (/Atribu[ií]do a S[oó]cios da Empresa Controladora/i.test(d)) o.llc = v; });
       le('BPP', (cnpj, tipo, k, d, v) => { const o = reg(cnpj); if (/^Patrim[oô]nio L[ií]quido( Consolidado)?$/i.test(d) && k.split('.').length === 2) { o.pl = v; o.nc = 0; } if (/N[aã]o Controladores/i.test(d) && /^2\.\d\d\.\d\d$/.test(k)) o.nc = v; });
       // nº de ações no fim do ano (CVM) e preço do último pregão de dezembro (B3), para o P/L de cada ano
-      try { const f = csv('/tmp/dfp.zip', `dfp_cia_aberta_composicao_capital_${a}.csv`); const iC = f.col(/^CNPJ_CIA/), iO = f.col(/QT_ACAO_ORDIN_CAP_INTEGR/), iP = f.col(/QT_ACAO_PREF_CAP_INTEGR/), iTO = f.col(/QT_ACAO_ORDIN_TESOURO/), iTP = f.col(/QT_ACAO_PREF_TESOURO/);
+      if (anos < 5) try { const f = csv('/tmp/dfp.zip', `dfp_cia_aberta_composicao_capital_${a}.csv`); const iC = f.col(/^CNPJ_CIA/), iO = f.col(/QT_ACAO_ORDIN_CAP_INTEGR/), iP = f.col(/QT_ACAO_PREF_CAP_INTEGR/), iTO = f.col(/QT_ACAO_ORDIN_TESOURO/), iTP = f.col(/QT_ACAO_PREF_TESOURO/);
         for (let i = 1; i < f.ls.length; i++) { const c = f.ls[i].split(';'); if (!c[iC]) continue; const o = reg(c[iC]); o.on = Math.max(0, (+c[iO] || 0) - (+c[iTO] || 0)); o.pn = Math.max(0, (+c[iP] || 0) - (+c[iTP] || 0)); } } catch (e) { plErro = 'capital ' + a + ': ' + e.message; }
-      try { await baixa(`https://bvmf.bmfbovespa.com.br/InstDados/SerHist/COTAHIST_M12${a}.ZIP`, '/tmp/cota.zip'); const t = execSync(`unzip -p /tmp/cota.zip`, { maxBuffer: 1e9 }).toString('latin1'); const m = new Map(), dt = new Map();
+      if (anos < 5) try { await baixa(`https://bvmf.bmfbovespa.com.br/InstDados/SerHist/COTAHIST_M12${a}.ZIP`, '/tmp/cota.zip'); const t = execSync(`unzip -p /tmp/cota.zip`, { maxBuffer: 1e9 }).toString('latin1'); const m = new Map(), dt = new Map();
         for (const l of t.split(/\r?\n/)) { if (l.slice(0, 2) !== '01' || l.slice(24, 27) !== '010') continue; const cod = l.slice(12, 24).trim(), d = l.slice(2, 10), p = +l.slice(108, 121) / 100; if (p > 0 && (!dt.has(cod) || d >= dt.get(cod))) { dt.set(cod, d); m.set(cod, p); } }
         precoAno[a] = m; } catch (e) { plErro = 'cotações ' + a + ': ' + e.message; }
       anos++;
@@ -169,7 +169,8 @@ await tenta('cvmFiis', async () => {
     saida.hist = {}; let n = 0;
     for (const [cnpj, porAno] of porCnpj) { const ts = tk.get(cnpj); if (!ts) continue; const roe = {}; const lucro = {};
       for (const a in porAno) { const o = porAno[a]; const l = o.llc ?? o.ll, pl = (o.pl || 0) - (o.nc || 0); if (l == null || !(pl > 0)) continue; roe[a] = +(l / pl).toFixed(4); lucro[a] = Math.round(l / 1e6); }
-      const vs = Object.values(roe); if (!vs.length) continue; const h = { roe, lucro, roeMedio: +(vs.reduce((x, y) => x + y, 0) / vs.length).toFixed(4) };
+      const as = Object.keys(roe).sort(), md = l => +(l.reduce((x, y) => x + roe[y], 0) / l.length).toFixed(4); if (!as.length) continue; const h = { roe, lucro, roeMedio: md(as.slice(-5)) }; if (as.length > 5) h.roeMedio10 = md(as);
+      { const pj = {}; for (const a in porAno) { const o = porAno[a], l = o.llc ?? o.ll; if (l != null && !(a in lucro)) pj[a] = Math.round(l / 1e6); } if (Object.keys(pj).length) h.lucroSemPL = pj; } /* anos com patrimônio negativo ou ausente: o lucro ainda conta para a consistência */
       { const raiz = [...ts][0].slice(0, 4), pl = {};
         for (const a in porAno) { const o = porAno[a], l = o.llc ?? o.ll, P = precoAno[a]; if (!(l > 0) || !P || !(o.on + o.pn > 0)) continue;
           const pOn = P.get(raiz + '3'), pPn = P.get(raiz + '4') ?? P.get(raiz + '5') ?? P.get(raiz + '6'); if (!(pOn > 0) && !(pPn > 0)) continue;
@@ -180,7 +181,7 @@ await tenta('cvmFiis', async () => {
           if (l > 0 && o.on + o.pn > 0 && (pOn > 0 || pPn > 0)) { const v = (((o.on || 0) * (pOn || pPn) + (o.pn || 0) * (pPn || pOn)) / l) * (o.mil ? 1000 : 1); if (v > 0.5 && v < 80) { h.plAtual = +v.toFixed(2); h.plAtualAno = ua; } } } }
       for (const t of ts) { saida.hist[t] = h; n++; } }
     if (!n) throw new Error('nenhuma empresa casada');
-    saida.histEm = saida.geradoEm; saida.histV = 3;
+    saida.histEm = saida.geradoEm; saida.histV = 4;
     return `ok ${n} papéis, ${anos} anos, P/L médio de ${nPl} empresas${plErro ? ' (' + plErro + ')' : ''}`;
   });
 }
