@@ -608,3 +608,4 @@ h2,.card.sec>h2{font-size:16px}
 .notaRF,.nota{font-size:12.5px}
 .rosca-g.rot{font-size:11.5px;font-weight:700}
 .heroi .sub{font-size:12.5px}
+h2 .evoP{display:inline-grid;margin:0;padding:3px;border-radius:10px;font:inherit;overflow:visible;gap:0}h2 .evoP button{font:600 12.5px var(--fb);letter-spacing:0;min-height:28px;padding:3px 6px;border-radius:7px}#dobraEvo h2{gap:6px}#dobraEvo h2 .mini{padding:4px 8px}
