@@ -461,7 +461,7 @@ function varDoDia(c, H) {
   return { d, partes, p: c.investido - d > 0 ? d / (c.investido - d) : 0, prev, rot: util && prev === ontem ? 'hoje' : 'desde ' + dBR(prev).slice(0, 5) };
 }
 const pilV = x => `<span class="pil ${sinal(x.d)}">${x.d > 0 ? '+' : ''}${R(x.d)} · ${Ps(x.p)}</span>`;
-const pilDia = x => `<button type="button" class="vdBt" aria-expanded="false">${pilV(x)}<small>${x.rot}</small><i class="seta">▾</i></button><div class="dobraEvo vdPx"><div><ul class="vdL">${x.partes.map(p => `<li><span>${p.e} ${p.n}</span>${pilV(p)}</li>`).join('')}</ul></div></div>`;
+const pilDia = x => `<button type="button" class="vdBt" aria-expanded="false">${pilV(x)}<small>${x.rot}</small><i class="seta">▾</i></button><div class="dobraEvo vdPx"><div><ul class="vdL">${x.partes.map(p => `<li>${pilV(p)}<span>${p.e} ${p.n}</span></li>`).join('')}</ul></div></div>`;
 V.inicio = () => {
   const c = carteira(); const r = rendaMensal(); const ult = addMes(MES_ATUAL, -1);
   const med = media12(r, ult); const medAnt = media12(r, addMes(ult, -12));
@@ -512,7 +512,7 @@ V.inicio = () => {
     </section>
   </div></div>`;
   contaAnim(tela.querySelector('.total'));
-  cotHist().then(H => { const el = tela.querySelector('#vDia'), x = varDoDia(c, H); if (!el) return; if (x) { el.innerHTML = pilDia(x); el.classList.add('ok'); const b = el.querySelector('.vdBt'); b.addEventListener('click', () => { const ab = el.querySelector('.vdPx').classList.toggle('aberta'); b.setAttribute('aria-expanded', ab); }); } else el.remove(); });
+  cotHist().then(H => { const el = tela.querySelector('#vDia'), x = varDoDia(c, H); if (!el) return; if (x) { el.innerHTML = pilDia(x); el.classList.add('ok'); el.style.setProperty('--pw', Math.max(...[...el.querySelectorAll('.pil')].map(x => x.offsetWidth)) + 'px'); const b = el.querySelector('.vdBt'); b.addEventListener('click', () => { const ab = el.querySelector('.vdPx').classList.toggle('aberta'); b.setAttribute('aria-expanded', ab); }); } else el.remove(); });
   requestAnimationFrame(() => tela.querySelectorAll('.trilho i').forEach(i => (i.style.width = i.dataset.w + '%')));
   { let se = serieEvo(c); if (U) se = cvUSD(se);
     // período: desde o início (fechamentos mensais, eixo do zero), 1 ano (últimos 12 fechamentos) ou 1 mês (dia a dia, recalculado com as cotações de cada dia)
