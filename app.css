@@ -648,19 +648,12 @@ html{-webkit-tap-highlight-color:transparent}
 /* notificações (Ajustes) */
 .avAp{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13.5px;line-height:1.4}.avAp .botao{width:100%}
 
-/* modo privacidade: olho no topo; borra valores, gráficos e eixos, sem mexer no layout */
-.olho{all:unset;cursor:pointer;display:grid;place-items:center;width:32px;height:32px;margin:0 -6px 0 4px;border-radius:999px;color:#fff;opacity:.75;position:relative;z-index:1;flex:none;transition:background .2s,opacity .2s}
-.olho:hover,.olho:focus-visible{opacity:1;background:rgb(255 255 255 / .12)}
-.marca .olho svg{width:19px;height:19px;stroke:currentColor;filter:none}.olho .fechado{display:none}
-.priv .olho .aberto{display:none}.priv .olho .fechado{display:inline}.priv .olho{opacity:1}
+/* modo privacidade: olhinho discreto ao lado do rótulo do card principal; borra valores, gráficos e eixos sem mexer no layout */
+.olho{all:unset;cursor:pointer;display:inline-grid;place-items:center;width:26px;height:26px;margin:-6px 0 -6px 4px;vertical-align:middle;border-radius:999px;color:currentColor;opacity:.55;transition:opacity .2s,background .2s}
+.olho:hover,.olho:focus-visible{opacity:.9;background:rgb(255 255 255 / .1)}
+.olho svg{width:15px;height:15px}.olho .fechado{display:none}
+.priv .olho .aberto{display:none}.priv .olho .fechado{display:inline}.priv .olho{opacity:.9}
 .num,.fig,.fig svg text{transition:filter .35s ease}
 .priv :is(.num,.fig svg text,.fig .painel,.lista .painel,.leg b){filter:blur(.42em);user-select:none}
 .priv .fig :is(path,rect,circle,polyline,line){filter:blur(3px)}
 @media(prefers-reduced-motion:reduce){.num,.fig,.fig svg text{transition:none}}
-
-/* liquidez no card principal: mesma linguagem da variação do dia */
-.heroi .sub .pl{display:grid;gap:3px;min-width:0}
-.heroi .sub .pl>.mut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.liqBt{all:unset;cursor:pointer;display:flex;align-items:center;gap:6px;width:fit-content}
-.liqBt .seta{font-style:normal;font-size:11.5px;color:rgb(255 255 255 / .75)}.liqBt[aria-expanded=true] .seta{transform:rotate(180deg)}
-.heroi .liqL li{justify-content:space-between}.heroi .liqL li b{color:#fff}
