@@ -563,6 +563,9 @@ function varDoDia(c, H) {
   return { d, partes, p: c.investido - d > 0 ? d / (c.investido - d) : 0, prev, rot: util && prev === ontem ? 'hoje' : 'desde ' + dBR(prev).slice(0, 5) };
 }
 const pilV = x => `<span class="pil ${sinal(x.d)}">${x.d > 0 ? '+' : ''}${R(x.d)} · ${Ps(x.p)}</span>`;
+// liquidez: o que dá para sacar já (caixa das contas, Tesouro Selic e poupança); proventos a receber ficam de fora
+const liquidez = c => { const caixa = (c.cats.caixa?.itens || []).filter(i => !i.arec).reduce((t, i) => t + i.valor, 0), selic = (c.cats.rf?.itens || []).filter(i => i.rf?.indexador === 'SELIC').reduce((t, i) => t + i.valor, 0), poup = c.cats.poupanca?.valor || 0;
+  const partes = [['💵', 'Caixa', caixa], ['🏦', 'Tesouro Selic', selic], ['🐷', 'Poupança', poup]].filter(p => p[2] > 0.5).map(([e, n, v]) => ({ e, n, v })); return { tot: caixa + selic + poup, partes }; };
 const pilDia = x => `<button type="button" class="vdBt" aria-expanded="false">${pilV(x)}<small>${x.rot}</small><i class="seta">▾</i></button><div class="dobraEvo vdPx"><div><ul class="vdL">${x.partes.map(p => `<li>${pilV(p)}<span>${p.e} ${p.n}</span></li>`).join('')}</ul></div></div>`;
 V.inicio = () => {
   const c = carteira(); const r = rendaMensal(); const ult = addMes(MES_ATUAL, -1);
@@ -584,6 +587,7 @@ V.inicio = () => {
   const pxRM = mesR ? `<div class="dobraEvo" data-px="rm"><div><div class="pxin"><ul class="conta4 num"><li><span>Fechamento de ${mesR.iniRot}</span><b>${R(mesR.ini)}</b></li><li><span>${mesR.ap < 0 ? 'Resgates' : 'Aportes'}</span><b>${sgv(mesR.ap)}</b></li><li><span>Variação sem o aporte</span><b class="${sinal(mesR.g)}">${sgv(mesR.g)}</b></li><li class="tot"><span>Hoje</span><b>${R(c.investido)}</b></li></ul></div></div></div>` : '';
   const m12 = r.filter(x => x.mes > addMes(ult, -12) && x.mes <= ult);
   const pxPA = `<div class="dobraEvo" data-px="pa"><div><div class="pxin"><ul class="meses2 num">${m12.map(x => `<li><span>${mBR(x.mes)}</span><b>${N(x.total)}</b></li>`).join('')}</ul><button class="mini pxbt" type="button" data-ir="prov">Ver Proventos</button></div></div></div>`;
+  const liq = liquidez(c);
   tela.innerHTML = `
   <div class="colunas"><div>
     ${cardEventos()}
@@ -592,7 +596,8 @@ V.inicio = () => {
       <div class="total num" data-v="${c.investido.toFixed(2)}">${RG(c.investido)}</div>
       ${conta === 'avenue' && D.cotacoes.usdbrl > 0 ? `<div class="emusd num"><small>Em dólar</small><b>${fUSD.format(c.investido / D.cotacoes.usdbrl)}</b><span>dólar a ${fCam.format(D.cotacoes.usdbrl)}${D.cotacoes.usdAuto ? ' · agora' : ''}</span></div>` : ''}
       <div class="hoje num" id="vDia"></div>
-      <div class="sub"><span class="mut">Patrimônio total <b class="num">${R(c.total)}</b></span><button type="button" class="evoBt" id="evoBt" aria-expanded="${evoAb}">Evolução <i>▾</i></button></div>
+      <div class="sub"><div class="pl"><span class="mut">Patrimônio total <b class="num">${R(c.total)}</b></span>${liq.tot > 0.5 ? `<button type="button" class="liqBt" id="liqBt" aria-expanded="false"><span class="mut">Liquidez <b class="num">${R(liq.tot)}</b></span><i class="seta">▾</i></button>` : ''}</div><button type="button" class="evoBt" id="evoBt" aria-expanded="${evoAb}">Evolução <i>▾</i></button></div>
+      ${liq.tot > 0.5 ? `<div class="dobraEvo" id="liqPx"><div><ul class="vdL liqL">${liq.partes.map(p => `<li><span>${p.e} ${p.n}</span><b class="num">${R(p.v)}</b></li>`).join('')}</ul></div></div>` : ''}
     </section>
     <div class="dobraEvo${evoAb ? ' aberta' : ''}" id="dobraEvo"><div><section class="card"><h2>Evolução<span class="abas evoP" id="evoP">${[['tudo', 'Início'], ['1a', 'Ano'], ['1m', 'Mês']].map(([k, n]) => `<button type="button" data-k="${k}" class="${k === evoPer ? 'on' : ''}">${n}</button>`).join('')}</span><span class="h2bt">${btUSD(podeU)}<button class="mini" id="btAnos" type="button">🔍 Detalhes</button></span></h2><div id="gEvoW"><div class="fig baixa" id="gEvo"></div></div></section></div></div>
     <section class="card sec"><h2>Resultado</h2><div class="duo ma">
@@ -623,6 +628,7 @@ V.inicio = () => {
       else if (evoPer === '1a') cotGraf(g, se.filter(x => x.mes >= (+HOJE.slice(0, 4) - 1) + '-12').map(x => ({ d: x.hoje ? HOJE : x.mes + '-28', m: x.mes, v: x.valor, ap: x.aporte || 0, aj: x.aj || 0 })), U, true, false, 'ano');
       else { const u = se[se.length - 1], a = se[se.length - 2], base = a ? { v: a.valor, ap: u.aporte || 0, aj: u.aj || 0 } : null; cotGraf(g, [], U, false, false, 'mês'); evoDiaria(c, U, base).then(pts => { if (g.isConnected && evoPer === '1m') cotGraf(g, pts, U, false, false, 'mês'); }); } };
     if (se.length > 1) { desEvo(); tela.querySelectorAll('#evoP button').forEach(b => b.addEventListener('click', () => { evoPer = b.dataset.k; tela.querySelectorAll('#evoP button').forEach(x => x.classList.toggle('on', x === b)); desEvo(); })); } else tela.querySelector('#gEvo').closest('section').remove(); }
+  tela.querySelector('#liqBt')?.addEventListener('click', e => { const ab = tela.querySelector('#liqPx').classList.toggle('aberta'); e.currentTarget.setAttribute('aria-expanded', ab); });
   tela.querySelector('#btAnos')?.addEventListener('click', abrirAnos);
   tela.querySelector('#evoBt').addEventListener('click', e => { const ab = tela.querySelector('#dobraEvo').classList.toggle('aberta'); e.currentTarget.setAttribute('aria-expanded', ab); try { localStorage.setItem('evoAb', ab ? '1' : '0'); } catch (_) {} });
   tela.querySelectorAll('[data-ir]').forEach(d => d.addEventListener('click', () => { if (d.dataset.ir === 'anos') abrirAnos(); else location.hash = 'proventos'; }));
@@ -1495,7 +1501,7 @@ V.ir = () => {
   <div class="colunas"><div>
   <section class="card"><h2>Bens e direitos <span>custo em 31/12</span></h2>
     ${Object.entries(linhasBens).map(([g, ls]) => `<div class="grupo menor" style="margin-top:8px"><span class="t">${{ 'Ações': '📈', 'FIIs': '🏢', 'Renda fixa': '🏦', 'Exterior': '🌎' }[g]} ${g}</span><span class="num mut">${R(soma(ls, 'vAtu'))}</span></div>
-    <ul class="lista">${ls.sort((a, b) => b.vAtu - a.vAtu).map(l => `<li class="fixo"><span class="n">${esc(l.nome)}</span><span class="v num">${R(l.vAtu)}</span><span class="d">${esc(l.desc)}</span><span class="p num mut">${+anoIR - 1}: ${R(l.vAnt)}</span></li>`).join('')}</ul>`).join('') || '<p class="vazio">Sem bens</p>'}
+    <ul class="lista">${ls.sort((a, b) => b.vAtu - a.vAtu).map(l => `<li class="fixo"><span class="n">${esc(l.nome)}</span><span class="v num">${R(l.vAtu)}</span><span class="d num">${esc(l.desc)}</span><span class="p num mut">${+anoIR - 1}: ${R(l.vAnt)}</span></li>`).join('')}</ul>`).join('') || '<p class="vazio">Sem bens</p>'}
   </section></div><div>
   <section class="card"><h2>Isentos <b class="num">${R(soma(divs, 'liq') + fii)}</b></h2><ul class="lista">
     <li class="fixo"><span class="n">🏢 Rendimentos de FIIs</span><span class="v num">${R(fii)}</span></li>
@@ -2231,6 +2237,11 @@ btnMais.addEventListener('click', () => {
 });
 let navEmbaixo = false; try { navEmbaixo = LS.getItem('navPos') === 'baixo'; } catch (_) {}
 document.body.classList.toggle('nav-cima', !navEmbaixo);
+// modo privacidade: o olho no topo borra os valores (fica só neste aparelho, fora da nuvem e do Histórico)
+const btnOlho = document.getElementById('btnOlho');
+const privAplica = on => { document.documentElement.classList.toggle('priv', on); btnOlho?.setAttribute('aria-pressed', on); btnOlho?.setAttribute('aria-label', on ? 'Mostrar valores' : 'Esconder valores'); };
+try { privAplica(localStorage.getItem('priv') === '1'); } catch (_) {}
+btnOlho?.addEventListener('click', () => { const on = !document.documentElement.classList.contains('priv'); privAplica(on); try { localStorage.setItem('priv', on ? '1' : '0'); } catch (_) {} });
 const btnL = document.getElementById('btnLancar');
 btnL.addEventListener('click', () => { btnL.classList.remove('tap'); void btnL.offsetWidth; btnL.classList.add('tap'); if (D) abrirLancar(); });
 addEventListener('hashchange', () => D && mostrar());
