@@ -647,3 +647,13 @@ html{-webkit-tap-highlight-color:transparent}
 .marco .mFr{font-size:12.5px;color:var(--mut);margin:-4px 0 8px;line-height:1.4}.marco .mFr b{color:var(--ink);font-weight:600}
 /* notificações (Ajustes) */
 .avAp{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13.5px;line-height:1.4}.avAp .botao{width:100%}
+
+/* modo privacidade: olhinho discreto ao lado do rótulo do card principal; borra valores, gráficos e eixos sem mexer no layout */
+.olho{all:unset;cursor:pointer;display:inline-grid;place-items:center;width:26px;height:26px;margin:-6px 0 -6px 4px;vertical-align:middle;border-radius:999px;color:currentColor;opacity:.55;transition:opacity .2s,background .2s}
+.olho:hover,.olho:focus-visible{opacity:.9;background:rgb(255 255 255 / .1)}
+.olho svg{width:15px;height:15px}.olho .fechado{display:none}
+.priv .olho .aberto{display:none}.priv .olho .fechado{display:inline}.priv .olho{opacity:.9}
+.num,.fig,.fig svg text{transition:filter .35s ease}
+.priv :is(.num,.fig svg text,.fig .painel,.lista .painel,.leg b){filter:blur(.42em);user-select:none}
+.priv .fig :is(path,rect,circle,polyline,line){filter:blur(3px)}
+@media(prefers-reduced-motion:reduce){.num,.fig,.fig svg text{transition:none}}
