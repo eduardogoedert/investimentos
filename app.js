@@ -198,6 +198,7 @@ function carteira() {
     const vv = o.valor + (o === saldoItem(o.conta) ? cxAdj(o.conta, o.cxTs || 0) : 0);
     itens.push({ id: 'ou' + i, nome: o.nome, desc: o.conta === 'avenue' && o === saldoItem('avenue') ? `${fUSD.format(saldoUSD())} em dólar` : CONTAS[o.conta], cat, qtd: null, custo: vv, valor: vv, contas: { [o.conta]: { custo: vv, valor: vv } }, outro: o, movs: [] });
   });
+  { const ar = aReceber(HOJE); if (ar.tot > 0.005) itens.push({ id: 'arec', nome: 'Proventos a receber', desc: 'data-ex já passou, pagamento a vir', cat: 'caixa', qtd: null, custo: ar.tot, valor: ar.tot, contas: {}, movs: [], arec: true }); }
   const cats = {};
   for (const it of itens) { const c = cats[it.cat] ||= { valor: 0, custo: 0, itens: [] }; c.valor += it.valor; c.custo += it.custo; c.itens.push(it); }
   for (const c of Object.values(cats)) c.itens.sort((a, b) => b.valor - a.valor);
@@ -239,6 +240,22 @@ function evolucao() {
 
 let evoPer = 'tudo';
 // evolução dia a dia do último mês: posições de cada dia × cotação daquele dia (arquivo de cotações do robô) + renda fixa na curva + caixa de hoje
+// proventos com data-ex já passada e ainda não pagos ("a receber") e os que já caíram no caixa: a partir da data-ex o provento
+// é do investidor, então a queda da cotação nesse dia não é perda e o pagamento depois não é ganho
+function provEvs(conta, ini = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10)) { const o = [], ok = k => (conta ? k === conta : filtro(k));
+  for (const p of D.proventos) if (ok(p.conta) && p.dataCom && p.dataPgto >= ini && p.liquido > 0) o.push({ t: p.ticker, conta: p.conta, com: p.dataCom, pag: p.dataPgto, v: p.liquido });
+  const cache = new Map(), pos = d => { if (!cache.has(d)) cache.set(d, posicoes(d)); return cache.get(d); };
+  for (const e of D.mercado?.agenda || []) { if (D.ativos[e.t]?.classe !== 'fii' || !(e.pag >= ini) || !(e.valor > 0) || !e.com) continue;
+    for (const q of pos(e.com)) if (q.ticker === e.t && q.qtd > 0 && ok(q.conta) && !o.some(x => x.t === e.t && x.conta === q.conta && (x.pag === e.pag || x.com === e.com))) o.push({ t: e.t, conta: q.conta, com: e.com, pag: e.pag, v: q.qtd * e.valor }); }
+  return o; }
+const clsDe = t => { const c = D.ativos[t]?.classe; return c === 'fii' ? 'fiis' : c === 'exterior' ? 'exterior' : 'acoes'; };
+// a receber na data d (data-com antes de d, pagamento depois de d), por classe; o pago até CX_INI já está no saldo importado
+function aReceber(d, evs = provEvs()) { const r = { acoes: 0, fiis: 0, exterior: 0, tot: 0 }; for (const e of evs) if (e.com < d && e.pag > d && e.pag > CX_INI) { r[clsDe(e.t)] += e.v; r.tot += e.v; } return r; }
+// proventos que entraram no caixa depois da data d (em reais), por classe
+function provCx(conta) { const o = [], fx = D.cotacoes.usdbrl || 5.5;
+  for (const c of Object.keys(CONTAS).filter(k => (conta ? k === conta : filtro(k)))) for (const m of cxMovs(c, saldoItem(c)?.cxTs || 0)) if (/^(Dividendo|JCP|Rendimento|Amortização|Provento) /.test(m.n)) o.push({ d: m.d, k: clsDe(m.n.split(' ').pop()), v: c === 'avenue' ? m.v * fx : m.v });
+  return o; }
+function pagosCxApos(d, l = provCx()) { const r = { acoes: 0, fiis: 0, exterior: 0, tot: 0 }; for (const m of l) if (m.d > d) { r[m.k] += m.v; r.tot += m.v; } return r; }
 async function evoDiaria(c, usd, base) {
   const H = await cotHist(); if (!H) return [];
   const ini = MES_ATUAL + '-01'; // mês de calendário: parte do fechamento do mês anterior
@@ -247,7 +264,8 @@ async function evoDiaria(c, usd, base) {
   const ate = (tab, d) => { if (!tab) return 0; if (tab[d] > 0) return tab[d]; let v = 0, kd = ''; for (const k in tab) if (k <= d && k > kd && tab[k] > 0) { kd = k; v = tab[k]; } return v; };
   const fx = d => { let v = 0; for (const k of kUD) { if (k > d) break; v = UD[k]; } return v || D.cotacoes.usdbrl || 5.5; };
   const cx = Object.keys(CONTAS).filter(filtro).reduce((t, k) => t + D.outros.filter(o => o.conta === k && o.tipo === 'saldo').reduce((s, o) => s + (o === saldoItem(k) ? saldoDe(k) : o.valor), 0), 0);
-  const pts = dias.map(d => { let v = cx; const q = fx(d);
+  const evs = provEvs(), pcx = provCx();
+  const pts = dias.map(d => { let v = cx + aReceber(d, evs).tot - pagosCxApos(d, pcx).tot; const q = fx(d);
     for (const p of posicoes(d)) { if (!filtro(p.conta) || !(p.qtd > 1e-7)) continue;
       if (D.ativos[p.ticker]?.classe === 'exterior') v += p.qtd * (ate(H.ext?.[p.ticker]?.d, d) || D.cotacoes.usd[p.ticker] || 0) * q;
       else v += p.qtd * (ate(H.b3?.[p.ticker]?.d, d) || precoBRL(p.ticker) || 0); }
@@ -538,6 +556,7 @@ function varDoDia(c, H) {
   for (const i of c.itens) { if (i.qtd == null || !(i.qtd > 0)) continue;
     const f = i.cat === 'exterior' ? ate(H.ext?.[i.id]?.d, prev) * uPrev : ate(H.b3?.[i.id]?.d, prev); if (!(f > 0)) continue;
     const k = i.cat in PT ? i.cat : 'acoes'; d += i.valor - i.qtd * f; PT[k].d += i.valor - i.qtd * f; PT[k].a += i.qtd * f; }
+  { const evs = provEvs(), a0 = aReceber(prev, evs), a1 = aReceber(HOJE, evs), pg = pagosCxApos(prev); for (const k of ['acoes', 'fiis', 'exterior']) { const x = a1[k] - a0[k] + pg[k]; d += x; PT[k].d += x; } }
   if (c.cats.rf) { let a = 0; for (const r of D.rendaFixa) if (filtro(r.conta)) a += rfLiqEm(r, prev); if (isFinite(a) && a > 0) { d += c.cats.rf.valor - a; PT.rf = { d: c.cats.rf.valor - a, a }; } }
   const ontem = kUD.filter(k => k < HOJE).pop(), util = ![0, 6].includes(new Date(HOJE + 'T12:00:00Z').getUTCDay());
   const partes = [['acoes', 'Ações', '📈'], ['fiis', 'FIIs', '🏢'], ['rf', 'Renda fixa', '🏦'], ['exterior', 'Exterior', '🌎']].filter(([k]) => PT[k].a > 0).map(([k, n, e]) => ({ k, n, e, d: PT[k].d, p: PT[k].d / PT[k].a }));
@@ -659,7 +678,7 @@ V.carteira = () => {
   tela.querySelectorAll('.dobra').forEach(g => g.addEventListener('click', () => { const k = g.dataset.k, geral = catSel === 'geral', S = geral ? abertas : recC, q = geral ? k : 'l' + k; S.has(q) ? S.delete(q) : S.add(q); const ab = geral ? S.has(q) : !S.has(q), sec = g.parentNode; sec.classList.toggle('fechado', !ab); sec.querySelector('.dobraEvo')?.classList.toggle('aberta', ab); g.setAttribute('aria-expanded', ab); }));
   tela.querySelectorAll('h2[data-rc]').forEach(h => h.addEventListener('click', () => { const k = h.dataset.rc; recC.has(k) ? recC.delete(k) : recC.add(k); const ab = !recC.has(k), sec = h.parentNode; sec.classList.toggle('fechado', !ab); sec.querySelector('.dobraEvo')?.classList.toggle('aberta', ab); h.setAttribute('aria-expanded', ab); }));
   tela.querySelectorAll('#chips button').forEach(b => b.addEventListener('click', () => { catSel = b.dataset.g; V.carteira(); }));
-  tela.querySelectorAll('li[data-id]').forEach(li => li.addEventListener('click', () => (location.hash = 'ativo-' + li.dataset.id)));
+  tela.querySelectorAll('li[data-id]').forEach(li => li.addEventListener('click', () => { if (li.dataset.id !== 'arec') location.hash = 'ativo-' + li.dataset.id; }));
 };
 
 // ---------- tela do ativo: nome, histórico de cotação ----------
@@ -918,7 +937,7 @@ V.proventos = () => {
   tela.querySelectorAll('#catP button').forEach(b => b.addEventListener('click', () => { catProv = b.dataset.k; V.proventos(); }));
   tela.querySelectorAll('#per button').forEach(b => b.addEventListener('click', () => { periodoRenda = +b.dataset.n; const y = scrollY; V.proventos(); scrollTo(0, y); }));
   tela.querySelectorAll('#visP button').forEach(b => b.addEventListener('click', () => { visP = b.dataset.k; const y = scrollY; V.proventos(); scrollTo(0, y); }));
-  tela.querySelectorAll('li[data-id]').forEach(li => li.addEventListener('click', () => (location.hash = 'ativo-' + li.dataset.id)));
+  tela.querySelectorAll('li[data-id]').forEach(li => li.addEventListener('click', () => { if (li.dataset.id !== 'arec') location.hash = 'ativo-' + li.dataset.id; }));
 };
 
 // ano a ano, com os meses de cada ano recolhidos; reúne o que antes estava em "Mês a mês", "Fechamento por ano" e "Aportes"
@@ -1874,6 +1893,9 @@ function fechoAuto(c, m) {
     else v += p.qtd * (F.b3?.[p.ticker] || precoBRL(p.ticker) || 0); }
   for (const r of D.rendaFixa) if (r.conta === c) v += rfLiqEm(r, fim);
   for (const o of D.outros) if (o.conta === c && o.tipo !== 'emprestimo' && o.tipo !== 'poupanca') v += fim < CX_INI || o !== saldoItem(c) ? o.valor : saldoDe(c);
+  // proventos com data-ex até o fim do mês e pagamento depois contam como a receber; os pagos depois do fim do mês saem do caixa
+  // (o caixa usado é o de hoje); antes de CX_INI o saldo importado já traz o que foi pago até lá
+  if (m >= '2026-10') { const ev = provEvs(c, fim); v += aReceber(fim, ev).tot; if (fim >= CX_INI) v -= pagosCxApos(fim, provCx(c)).tot; }
   return v;
 }
 // aporte do mês: o que foi lançado; sem lançamento, estimativa = compras e aplicações − vendas − proventos recebidos (nunca negativa)
