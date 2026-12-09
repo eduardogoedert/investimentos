@@ -493,6 +493,7 @@ details.rec[open]>summary{margin-bottom:10px}
 .dobraEvo.aberta{grid-template-rows:1fr;opacity:1}
 .heroi .hoje{display:flex;align-items:center;gap:8px;margin:6px 0 2px}
 .heroi .hoje small{font-size:11.5px;color:rgb(255 255 255 / .75)}
+.heroi #vDia{min-height:22px;opacity:0;transition:opacity .25s}.heroi #vDia.ok{opacity:1}
 .destaque .s3{font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 .destaque[data-ab]{cursor:pointer}
 @media(prefers-reduced-motion:reduce){.dobraEvo,.evoBt i{transition:none}}
