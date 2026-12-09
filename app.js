@@ -451,15 +451,17 @@ function varDoDia(c, H) {
   const ate = (tab, d) => { let v = 0, kd = ''; for (const k in tab || {}) if (k <= d && k > kd && tab[k] > 0) { kd = k; v = tab[k]; } return v; };
   let prev = ''; for (const i of c.itens) { if (i.qtd == null || i.cat === 'exterior') continue; for (const d in H.b3?.[i.id]?.d || {}) if (d < HOJE && d > prev) prev = d; }
   if (!prev) return null; const uPrev = ate(UD, prev) || D.cotacoes.usdbrl || 0;
-  let d = 0;
+  let d = 0; const PT = { acoes: { d: 0, a: 0 }, fiis: { d: 0, a: 0 }, rf: { d: 0, a: 0 }, exterior: { d: 0, a: 0 } };
   for (const i of c.itens) { if (i.qtd == null || !(i.qtd > 0)) continue;
-    if (i.cat === 'exterior') { const f = ate(H.ext?.[i.id]?.d, prev); if (f > 0 && uPrev > 0) d += i.valor - i.qtd * f * uPrev; }
-    else { const f = ate(H.b3?.[i.id]?.d, prev); if (f > 0) d += i.valor - i.qtd * f; } }
-  if (c.cats.rf) { let a = 0; for (const r of D.rendaFixa) if (filtro(r.conta)) a += rfLiqEm(r, prev); if (isFinite(a) && a > 0) d += c.cats.rf.valor - a; }
+    const f = i.cat === 'exterior' ? ate(H.ext?.[i.id]?.d, prev) * uPrev : ate(H.b3?.[i.id]?.d, prev); if (!(f > 0)) continue;
+    const k = i.cat in PT ? i.cat : 'acoes'; d += i.valor - i.qtd * f; PT[k].d += i.valor - i.qtd * f; PT[k].a += i.qtd * f; }
+  if (c.cats.rf) { let a = 0; for (const r of D.rendaFixa) if (filtro(r.conta)) a += rfLiqEm(r, prev); if (isFinite(a) && a > 0) { d += c.cats.rf.valor - a; PT.rf = { d: c.cats.rf.valor - a, a }; } }
   const ontem = kUD.filter(k => k < HOJE).pop(), util = ![0, 6].includes(new Date(HOJE + 'T12:00:00Z').getUTCDay());
-  return { d, p: c.investido - d > 0 ? d / (c.investido - d) : 0, prev, rot: util && prev === ontem ? 'hoje' : 'desde ' + dBR(prev).slice(0, 5) };
+  const partes = [['acoes', 'Ações', '📈'], ['fiis', 'FIIs', '🏢'], ['rf', 'Renda fixa', '🏦'], ['exterior', 'Exterior', '🌎']].filter(([k]) => PT[k].a > 0).map(([k, n, e]) => ({ k, n, e, d: PT[k].d, p: PT[k].d / PT[k].a }));
+  return { d, partes, p: c.investido - d > 0 ? d / (c.investido - d) : 0, prev, rot: util && prev === ontem ? 'hoje' : 'desde ' + dBR(prev).slice(0, 5) };
 }
-const pilDia = x => `<span class="pil ${sinal(x.d)}">${x.d > 0 ? '+' : ''}${R(x.d)} · ${Ps(x.p)}</span><small>${x.rot}</small>`;
+const pilV = x => `<span class="pil ${sinal(x.d)}">${x.d > 0 ? '+' : ''}${R(x.d)} · ${Ps(x.p)}</span>`;
+const pilDia = x => `<button type="button" class="vdBt" aria-expanded="false">${pilV(x)}<small>${x.rot}</small><i class="seta">▾</i></button><div class="dobraEvo vdPx"><div><ul class="vdL">${x.partes.map(p => `<li><span>${p.e} ${p.n}</span>${pilV(p)}</li>`).join('')}</ul></div></div>`;
 V.inicio = () => {
   const c = carteira(); const r = rendaMensal(); const ult = addMes(MES_ATUAL, -1);
   const med = media12(r, ult); const medAnt = media12(r, addMes(ult, -12));
@@ -510,7 +512,7 @@ V.inicio = () => {
     </section>
   </div></div>`;
   contaAnim(tela.querySelector('.total'));
-  cotHist().then(H => { const el = tela.querySelector('#vDia'), x = varDoDia(c, H); if (!el) return; if (x) { el.innerHTML = pilDia(x); el.classList.add('ok'); } else el.remove(); });
+  cotHist().then(H => { const el = tela.querySelector('#vDia'), x = varDoDia(c, H); if (!el) return; if (x) { el.innerHTML = pilDia(x); el.classList.add('ok'); const b = el.querySelector('.vdBt'); b.addEventListener('click', () => { const ab = el.querySelector('.vdPx').classList.toggle('aberta'); b.setAttribute('aria-expanded', ab); }); } else el.remove(); });
   requestAnimationFrame(() => tela.querySelectorAll('.trilho i').forEach(i => (i.style.width = i.dataset.w + '%')));
   { let se = serieEvo(c); if (U) se = cvUSD(se);
     // período: desde o início (fechamentos mensais, eixo do zero), 1 ano (últimos 12 fechamentos) ou 1 mês (dia a dia, recalculado com as cotações de cada dia)
