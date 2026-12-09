@@ -443,6 +443,23 @@ async function abrirDoc(url, t) { if (!/^https?:\/\//.test(url)) return; url = u
     const u = URL.createObjectURL(new Blob([b], { type: 'application/pdf' })); setTimeout(() => URL.revokeObjectURL(u), 120000);
     if (w) w.location.href = u; else { const a = document.createElement('a'); a.href = u; a.download = `${t} resultado.pdf`; a.target = '_blank'; document.body.append(a); a.click(); a.remove(); }
   } catch (_) { if (w) w.location.href = url; else window.open(url, '_blank', 'noopener'); } }
+// variação do dia no card do Início: a mesma conta do gráfico de Evolução (1 mês), do patrimônio financeiro inteiro.
+// Agora menos o último fechamento antes de hoje (cotações de fechamento do histórico, dólar PTAX do dia, renda fixa na curva),
+// com as quantidades de hoje, para compras e vendas do dia não virarem ganho ou perda. Caixa entra igual nos dois lados.
+function varDoDia(c, H) {
+  if (!H) return null; const UD = D.mercado?.indices?.usdDia || {}, kUD = Object.keys(UD).sort();
+  const ate = (tab, d) => { let v = 0, kd = ''; for (const k in tab || {}) if (k <= d && k > kd && tab[k] > 0) { kd = k; v = tab[k]; } return v; };
+  let prev = ''; for (const i of c.itens) { if (i.qtd == null || i.cat === 'exterior') continue; for (const d in H.b3?.[i.id]?.d || {}) if (d < HOJE && d > prev) prev = d; }
+  if (!prev) return null; const uPrev = ate(UD, prev) || D.cotacoes.usdbrl || 0;
+  let d = 0;
+  for (const i of c.itens) { if (i.qtd == null || !(i.qtd > 0)) continue;
+    if (i.cat === 'exterior') { const f = ate(H.ext?.[i.id]?.d, prev); if (f > 0 && uPrev > 0) d += i.valor - i.qtd * f * uPrev; }
+    else { const f = ate(H.b3?.[i.id]?.d, prev); if (f > 0) d += i.valor - i.qtd * f; } }
+  if (c.cats.rf) { let a = 0; for (const r of D.rendaFixa) if (filtro(r.conta)) a += rfLiqEm(r, prev); if (isFinite(a) && a > 0) d += c.cats.rf.valor - a; }
+  const ontem = kUD.filter(k => k < HOJE).pop(), util = ![0, 6].includes(new Date(HOJE + 'T12:00:00Z').getUTCDay());
+  return { d, p: c.investido - d > 0 ? d / (c.investido - d) : 0, prev, rot: util && prev === ontem ? 'hoje' : 'desde ' + dBR(prev).slice(0, 5) };
+}
+const pilDia = x => `<span class="pil ${sinal(x.d)}">${x.d > 0 ? '+' : ''}${R(x.d)} · ${Ps(x.p)}</span><small>${x.rot}</small>`;
 V.inicio = () => {
   const c = carteira(); const r = rendaMensal(); const ult = addMes(MES_ATUAL, -1);
   const med = media12(r, ult); const medAnt = media12(r, addMes(ult, -12));
@@ -451,7 +468,6 @@ V.inicio = () => {
     const ap = aportesTab().filter(x => x.mes.startsWith(ano)).reduce((t, x) => t + x.v, 0), g = c.investido - ini.valor - ap - ev.filter(x => x.mes.startsWith(ano)).reduce((t, x) => t + (x.aj || 0), 0), b = ini.valor + ap / 2; return { ano, g, p: b > 0 ? g / b : 0, ap }; })();
   const mesR = (() => { const ev = evolucao(), ini = ev.filter(x => x.mes < MES_ATUAL).pop(); if (!ini) return null; const dep = x => x.mes > ini.mes && x.mes <= MES_ATUAL;
     const ap = aportesTab().filter(dep).reduce((t, x) => t + x.v, 0), g = c.investido - ini.valor - ap - ev.filter(dep).reduce((t, x) => t + (x.aj || 0), 0), b = ini.valor + ap / 2; return { g, p: b > 0 ? g / b : 0, ap, ini: ini.valor, iniRot: mBR(ini.mes), rot: ini.mes === ult ? 'Em ' + mBR(MES_ATUAL) : 'Após ' + mBR(ini.mes) }; })();
-  const dia = (() => { let d = 0, n = 0; for (const i of c.itens) { const v = D.cotacoes.var?.[i.id]; if (i.qtd == null || v == null || !isFinite(v)) continue; d += i.valor - i.valor / (1 + v); n++; } return n ? { d, p: c.investido - d > 0 ? d / (c.investido - d) : 0 } : null; })();
   const pm = r.find(x => x.mes === MES_ATUAL) || { total: 0, receber: 0, fiis: 0 };
   // FIIs do mês em curso: o total digitado é previsão; só conta como recebido o que os fundos já pagaram
   const fiiPago = (() => { let t = 0; for (const e of D.mercado?.agenda || []) { if (D.ativos[e.t]?.classe !== 'fii' || !e.pag?.startsWith(MES_ATUAL) || e.pag > HOJE || !(e.valor > 0) || !e.com) continue; for (const p of posicoes(e.com)) if (p.ticker === e.t && p.qtd > 0 && filtro(p.conta)) t += p.qtd * e.valor; } return t; })();
@@ -471,7 +487,7 @@ V.inicio = () => {
       <div class="rot">Investimentos</div>
       <div class="total num" data-v="${c.investido.toFixed(2)}">${RG(c.investido)}</div>
       ${conta === 'avenue' && D.cotacoes.usdbrl > 0 ? `<div class="emusd num"><small>Em dólar</small><b>${fUSD.format(c.investido / D.cotacoes.usdbrl)}</b><span>dólar a ${fCam.format(D.cotacoes.usdbrl)}${D.cotacoes.usdAuto ? ' · agora' : ''}</span></div>` : ''}
-      ${dia ? `<div class="hoje num"><span class="pil ${sinal(dia.d)}">${dia.d > 0 ? '+' : ''}${R(dia.d)} · ${Ps(dia.p)}</span><small>hoje</small></div>` : ''}
+      <div class="hoje num" id="vDia"></div>
       <div class="sub"><span class="mut">Patrimônio total <b class="num">${R(c.total)}</b></span><button type="button" class="evoBt" id="evoBt" aria-expanded="${evoAb}">Evolução <i>▾</i></button></div>
     </section>
     <div class="dobraEvo${evoAb ? ' aberta' : ''}" id="dobraEvo"><div><section class="card"><h2>Evolução<span class="abas evoP" id="evoP">${[['tudo', 'Início'], ['1a', 'Ano'], ['1m', 'Mês']].map(([k, n]) => `<button type="button" data-k="${k}" class="${k === evoPer ? 'on' : ''}">${n}</button>`).join('')}</span><span class="h2bt">${btUSD(podeU)}<button class="mini" id="btAnos" type="button">🔍 Detalhes</button></span></h2><div id="gEvoW"><div class="fig baixa" id="gEvo"></div></div></section></div></div>
@@ -494,6 +510,7 @@ V.inicio = () => {
     </section>
   </div></div>`;
   contaAnim(tela.querySelector('.total'));
+  cotHist().then(H => { const el = tela.querySelector('#vDia'), x = varDoDia(c, H); if (!el) return; if (x) { el.innerHTML = pilDia(x); el.classList.add('ok'); } else el.remove(); });
   requestAnimationFrame(() => tela.querySelectorAll('.trilho i').forEach(i => (i.style.width = i.dataset.w + '%')));
   { let se = serieEvo(c); if (U) se = cvUSD(se);
     // período: desde o início (fechamentos mensais, eixo do zero), 1 ano (últimos 12 fechamentos) ou 1 mês (dia a dia, recalculado com as cotações de cada dia)
