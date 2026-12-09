@@ -2,11 +2,11 @@
 'use strict';
 // ---------- estado ----------
 // armazenamento: no app hospedado, as chaves de SYNC também vão para a nuvem
-const SYNC = ['manuais', 'edits', 'exig', 'alvo', 'meus', 'faixas', 'proj', 'despesa', 'hist', 'fechos', 'bens', 'acomp'];
+const SYNC = ['manuais', 'edits', 'exig', 'alvo', 'meus', 'faixas', 'proj', 'despesa', 'hist', 'fechos', 'bens', 'acomp', 'avisos'];
 const LS = {
   getItem: k => localStorage.getItem(k),
   // toda gravação passa por aqui: é o único ponto que alimenta o Histórico (nenhuma tela registra por conta própria)
-  setItem: (k, v) => { v = String(v); let ant = null; try { ant = localStorage.getItem(k); } catch (_) {} localStorage.setItem(k, v); try { if (k !== 'hist' && k !== 'fechos' && SYNC.includes(k) && ant !== v) histReg(k, ant, v); } catch (_) {} if (LS.sobe && SYNC.includes(k)) LS.sobe(k, v); },
+  setItem: (k, v) => { v = String(v); let ant = null; try { ant = localStorage.getItem(k); } catch (_) {} localStorage.setItem(k, v); try { if (k !== 'hist' && k !== 'fechos' && k !== 'avisos' && SYNC.includes(k) && ant !== v) histReg(k, ant, v); } catch (_) {} if (LS.sobe && SYNC.includes(k)) LS.sobe(k, v); },
   sobe: null,
 };
 let D = null;                 // dados importados
@@ -390,13 +390,96 @@ V.ajustes = () => {
   tela.innerHTML = `${c.investido ? cardAloc(c) : ''}
   <section class="card"><h2>Análise</h2>${rot('Régua das ações incluídas')}
     <div class="seg" id="ajEx">${[0.15, 0.12, 0.1].map(e => `<button data-e="${e}" class="${Math.abs(pad - e) < 1e-6 ? 'on' : ''}">${P(e).replace(',00', '')}</button>`).join('')}</div></section>
+  ${cardAvisos()}
   <section class="card"><h2>Tela</h2>${rot('Barra de seções')}
     <div class="seg" id="ajNav"><button data-k="cima" class="${navEmbaixo ? '' : 'on'}">Em cima</button><button data-k="baixo" class="${navEmbaixo ? 'on' : ''}">Embaixo</button></div></section>`;
   tela.querySelector('#edAl')?.addEventListener('click', editarFaixas);
   requestAnimationFrame(() => tela.querySelectorAll('.aloc .trilho i').forEach(i => (i.style.width = i.dataset.w + '%')));
   tela.querySelectorAll('#ajEx button').forEach(b => b.addEventListener('click', () => { const v = +b.dataset.e, ex = (() => { try { return JSON.parse(LS.getItem('exig') || '{}'); } catch (_) { return {}; } })(); ex._pad = v; try { LS.setItem('exig', JSON.stringify(ex)); } catch (_) {} for (const t in D.indicadores) if (D.indicadores[t].incluida && !(t in ex)) D.indicadores[t].exigencia = v; V.ajustes(); toast('Salvo'); }));
+  ligaAvisos();
   tela.querySelectorAll('#ajNav button').forEach(b => b.addEventListener('click', () => { navEmbaixo = b.dataset.k === 'baixo'; try { LS.setItem('navPos', navEmbaixo ? 'baixo' : 'cima'); } catch (_) {} document.body.classList.toggle('nav-cima', !navEmbaixo); marca(); V.ajustes(); }));
 };
+// ---------- notificações: preferências (sincronizadas), resumo para o robô e inscrição do aparelho (Web Push) ----------
+const AV = { get: () => { try { const o = JSON.parse(LS.getItem('avisos') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (_) { return {}; } }, set: o => { try { LS.setItem('avisos', JSON.stringify(o)); } catch (_) {} } };
+const AV_ESC = [[0, 'Não'], ['cart', 'Carteira'], ['ac', '+ Acompanh.']], AV_SN = [[0, 'Não'], [1, 'Sim']];
+const AV_TIPOS = [['prov', '💰 Proventos do dia', [[0, 'Não'], ['dia', 'Todo dia'], ['sem', 'Semanal']]], ['res', '📄 Resultado divulgado', AV_ESC], ['atr', '🎯 Preço atrativo', AV_ESC], ['metas', '🏆 Marcos de patrimônio', AV_SN], ['fech', '📅 Fechamento do mês', AV_SN], ['evt', '🔔 Desdobramento ou bonificação', AV_SN], ['var', '📉 Variação forte no dia', [[0, 'Não'], [0.05, '5%'], [0.08, '8%'], [0.1, '10%']]]];
+let NV = null; // nuvem: { F, rAj, rem } depois da entrada
+const avId = () => { let i = localStorage.getItem('avisoId'); if (!i) { i = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); localStorage.setItem('avisoId', i); } return i; };
+const avIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const avInstalado = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+async function avSub() { try { const r = await navigator.serviceWorker?.getRegistration(); return r ? await r.pushManager.getSubscription() : null; } catch (_) { return null; } }
+// estado deste aparelho: sem (não suporta), ios (falta instalar), local (sem nuvem), cfg (envio ainda sem chave), neg (bloqueado), off, on
+async function avEstado() {
+  if (!NV) return 'local';
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return avIOS() && !avInstalado() ? 'ios' : 'sem';
+  if (!NV.rem?._vapidPub) return 'cfg';
+  if (Notification.permission === 'denied') return 'neg';
+  const s = await avSub(); return s && Notification.permission === 'granted' && NV.rem?._subs?.[avId()] ? 'on' : 'off';
+}
+function cardAvisos() { const a = AV.get(), rot = t => `<div class="mut" style="font-size:12.5px;font-weight:600;margin:12px 0 5px">${t}</div>`;
+  return `<section class="card" id="cAv"><h2>Notificações</h2><div id="avAp" class="avAp"></div>
+    ${AV_TIPOS.map(([k, n, ops]) => rot(n) + `<div class="seg" data-av="${k}">${ops.map(([v, r]) => `<button data-v="${v}" class="${String(a[k] || 0) === String(v) ? 'on' : ''}">${r}</button>`).join('')}</div>`).join('')}</section>`; }
+async function avAparelho() { const el = tela.querySelector('#avAp'); if (!el) return; const e = await avEstado();
+  const T = { local: 'Disponível no app publicado.', sem: 'Este navegador não recebe notificações.', ios: 'No iPhone, adicione o app à Tela de Início (Compartilhar › Adicionar à Tela de Início) e abra por lá.', cfg: 'Envio ainda não configurado.', neg: 'Notificações bloqueadas nos ajustes do aparelho.' };
+  el.innerHTML = e === 'on' ? `<span><b>✓</b> Ativas neste aparelho</span><span><button class="mini" id="avT" type="button">Testar</button> <button class="mini" id="avD" type="button">Desativar</button></span>`
+    : e === 'off' ? `<button class="botao" id="avL" type="button">Ativar neste aparelho</button>` : `<span class="mut">${T[e]}</span>`;
+  el.querySelector('#avL')?.addEventListener('click', avAtivar); el.querySelector('#avD')?.addEventListener('click', avDesativar);
+  el.querySelector('#avT')?.addEventListener('click', () => { NV.F.setDoc(NV.rAj, { _teste: Date.now() }, { merge: true }).then(() => toast('Teste pedido: chega na próxima rodada do robô'), () => toast('Não foi possível pedir o teste.')); });
+}
+const b64Bytes = s => { const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4)); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+const avRotulo = () => { const u = navigator.userAgent; return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : 'Navegador'; };
+const avGrava = s => NV.F.setDoc(NV.rAj, { _subs: { [avId()]: JSON.stringify({ ...s.toJSON(), ap: avRotulo(), em: HOJE }) } }, { merge: true }).then(() => { NV.rem._subs = { ...(NV.rem._subs || {}), [avId()]: JSON.stringify(s.toJSON()) }; });
+async function avAtivar() {
+  try {
+    if ((await Notification.requestPermission()) !== 'granted') { avAparelho(); return; }
+    const reg = await navigator.serviceWorker.ready, k = b64Bytes(NV.rem._vapidPub);
+    let s = await reg.pushManager.getSubscription();
+    if (s && s.options?.applicationServerKey && new Uint8Array(s.options.applicationServerKey).join() !== k.join()) { await s.unsubscribe(); s = null; }
+    s ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k });
+    await avGrava(s); sobeVigia(true); toast('Notificações ativas neste aparelho');
+  } catch (_) { toast('Não foi possível ativar as notificações.'); }
+  avAparelho();
+}
+async function avDesativar() {
+  try { const s = await avSub(); if (s) await s.unsubscribe(); await NV.F.setDoc(NV.rAj, { _subs: { [avId()]: NV.F.deleteField() } }, { merge: true }); if (NV.rem._subs) delete NV.rem._subs[avId()]; toast('Notificações desativadas neste aparelho'); } catch (_) { toast('Não foi possível desativar.'); }
+  avAparelho();
+}
+function ligaAvisos() {
+  avAparelho();
+  tela.querySelectorAll('#cAv [data-av] button').forEach(b => b.addEventListener('click', () => { const k = b.closest('[data-av]').dataset.av, a = AV.get(), v = b.dataset.v, n = +v;
+    if (v === '0') delete a[k]; else a[k] = isNaN(n) ? v : n; AV.set(a); b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); sobeVigia(true); }));
+}
+// resumo da carteira para o robô decidir os avisos com o app fechado (fica no Firestore, nunca no repositório)
+function vigia() {
+  const c0 = conta; conta = 'tudo';
+  try {
+    const c = carteira(), q = {}, p = {}, x = {}, r2 = v => Math.round(v * 100) / 100;
+    for (const it of c.itens) { if (it.cat === 'acoes' || it.cat === 'fiis') { q[it.id] = +it.qtd.toFixed(6); p[it.id] = precoBRL(it.id); } else if (it.cat === 'exterior') x[it.id] = [+it.qtd.toFixed(6), D.cotacoes.usd[it.id] || 0]; }
+    aplicaAcomp(); const ac = ACOMP.get(), meus = new Set(c.itens.filter(i => i.cat === 'acoes').map(i => i.id)), teto = {}, tac = {}, acl = [];
+    for (const t of Object.keys(D.indicadores)) { let i = null, s = null; try { i = indic(t); } catch (_) {} if (!i) continue; const meu = meus.has(t);
+      if (!meu && (ac[t] === 0 || !(i.teto || ac[t] === 1))) continue; if (!meu) acl.push(t); if (!(i.teto > 0)) continue;
+      try { s = estrat(t).sit; } catch (_) {} if (s !== 'fora') (meu ? teto : tac)[t] = r2(i.teto); }
+    const mc = escada(ESC_PATR, c.investido).d.filter(o => o.v > c.investido).slice(0, 3).map(o => [o.v, o.nome]);
+    const lim = new Date(Date.now() + 45 * 864e5).toISOString().slice(0, 10), pm = new Map();
+    for (const o of provFuturos()) if (o.dataPgto <= lim && o.liquido > 0) { const k = o.dataPgto + '|' + o.ticker; pm.set(k, (pm.get(k) || 0) + o.liquido); }
+    const ev = evolucao(), ini = ev.filter(e => e.mes < MES_ATUAL).pop(), dep = e => ini && e.mes > ini.mes && e.mes <= MES_ATUAL;
+    const m = ini ? { mes: MES_ATUAL, ini: r2(ini.valor), ap: r2(aportesTab().filter(dep).reduce((t, e) => t + e.v, 0)), aj: r2(ev.filter(dep).reduce((t, e) => t + (e.aj || 0), 0)) } : null;
+    return { v: 1, em: new Date().toISOString(), q, p, x, fx: D.cotacoes.usdbrl || 0, patr: r2(c.investido), mc, teto, tac, ac: acl, prov: [...pm].map(([k, v]) => [...k.split('|'), r2(v)]), m };
+  } finally { conta = c0; }
+}
+let VIG_T = 0, VIG_U = 0;
+function sobeVigia(ja) {
+  clearTimeout(VIG_T); if (!NV || !D) return;
+  if (!ja && Date.now() - VIG_U < 60e3) return;
+  VIG_T = setTimeout(async () => { try {
+    if (!Object.values(AV.get()).some(Boolean)) return; VIG_U = Date.now();
+    const v = vigia(), k = JSON.stringify({ ...v, em: 0, p: 0, fx: 0, patr: Math.round(v.patr / 1000), x: Object.keys(v.x).map(t => t + v.x[t][0]) });
+    if (k === localStorage.getItem('vigiaK') && Date.now() - (+localStorage.getItem('vigiaT') || 0) < 20 * 3600e3) return;
+    await NV.F.setDoc(NV.rAj, { _vigia: JSON.stringify(v) }, { merge: true }); localStorage.setItem('vigiaK', k); localStorage.setItem('vigiaT', String(Date.now()));
+    // a inscrição do aparelho pode ser renovada pelo navegador: mantém a da nuvem igual
+    const s = await avSub(), id = avId(); if (s && NV.rem?._subs?.[id] && !NV.rem._subs[id].includes(s.endpoint)) avGrava(s);
+  } catch (_) {} }, ja ? 300 : 4000);
+}
 const AL = [['rf', 'rendaFixa'], ['acoes', 'acoes'], ['fiis', 'fiis'], ['exterior', 'exterior'], ['caixa', 'caixa']];
 function cardAloc(c) { const alvo = D.alocacaoAlvo, base = c.investido || 1, al = AL; return `<section class="card">
       <h2>Alocação <button class="mini" id="edAl">Editar faixas</button></h2>
@@ -2111,7 +2194,7 @@ function mostrar() { FIIVC.clear();
   if (v === 'indicador') V.indicador(id.toUpperCase());
   else if (v === 'ativo') V.ativo(id.toUpperCase().startsWith('RF') || id.toUpperCase().startsWith('OU') ? id.toLowerCase() : id.toUpperCase());
   else V[v](v === 'metas' ? id : undefined);
-  scrollTo({ top: 0 });
+  scrollTo({ top: 0 }); sobeVigia();
 }
 seletor.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -2144,7 +2227,7 @@ const CACHE = 'dadosCache';
 const porta = html => { document.body.classList.add('porta'); tela.innerHTML = `<section class="card entrada">${html}</section>`; };
 const limpaLocal = () => { try { localStorage.removeItem(CACHE); SYNC.forEach(k => localStorage.removeItem(k)); } catch (_) {} };
 async function nuvem() {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(() => {}); navigator.serviceWorker.addEventListener('message', e => { if (typeof e.data?.ir === 'string' && e.data.ir) location.hash = e.data.ir; }); }
   let cache = null; try { cache = localStorage.getItem(CACHE); } catch (_) {}
   if (cache) { try { iniciar(JSON.parse(cache)); } catch (_) { cache = null; D = null; } }
   if (!cache) porta('<h2>Investimentos</h2><p class="vazio">Carregando…</p>');
@@ -2198,13 +2281,14 @@ async function nuvem() {
     // o que só existe neste aparelho sobe para a nuvem
     const sobe = { ...fila }; for (const k of SYNC) { const v = localStorage.getItem(k); if (v !== null && typeof rem[k] !== 'string' && !(k in sobe)) sobe[k] = v; }
     for (const k in fila) delete fila[k];
+    NV = { F, rAj, rem };
     LS.sobe = (k, v) => { F.setDoc(rAj, { [k]: v }, { merge: true }).catch(() => k !== 'hist' && toast('Não foi possível salvar na nuvem.')); };
     if (Object.keys(sobe).length) F.setDoc(rAj, sobe, { merge: true }).catch(() => {});
     const txt = sD.data().json;
     if (txt !== cache) { localStorage.setItem(CACHE, txt); mudou = true; }
     if (mudou) { location.reload(); return; }
     if (!D) iniciar(JSON.parse(txt));
-    document.body.classList.remove('porta');
+    document.body.classList.remove('porta'); sobeVigia(true); if (location.hash === '#ajustes') avAparelho();
     if (!document.getElementById('rodape')) {
       const r = document.createElement('footer'); r.id = 'rodape'; r.className = 'rodape';
       r.innerHTML = `<span>${esc(user.email || '')}</span><a href="#" id="rdBase">Trocar base</a><a href="#" id="rdSair">Sair</a>`;
@@ -2212,7 +2296,7 @@ async function nuvem() {
       r.querySelector('#rdSair').onclick = e => { e.preventDefault(); sair(); };
       r.querySelector('#rdBase').onclick = e => { e.preventDefault(); r.remove(); telaImportar(user, 'Escolha o novo arquivo dados.json. Ele substitui a base importada da planilha; os lançamentos feitos no app continuam.'); };
     }
-    if (!ouvindo) { ouvindo = true; F.onSnapshot(rAj, s => { if (s.metadata.hasPendingWrites || !s.exists()) return; if (baixa(s.data())) location.reload(); }, () => {}); }
+    if (!ouvindo) { ouvindo = true; F.onSnapshot(rAj, s => { if (s.metadata.hasPendingWrites || !s.exists()) return; if (NV) { const vp = NV.rem._vapidPub; NV.rem = s.data(); if (!vp && NV.rem._vapidPub && location.hash === '#ajustes') avAparelho(); } if (baixa(s.data())) location.reload(); }, () => {}); }
   });
 }
 fetch('dados.json').then(r => { if (!r.ok) throw 0; return r.json(); }).then(iniciar, nuvem);
