@@ -443,6 +443,28 @@ async function abrirDoc(url, t) { if (!/^https?:\/\//.test(url)) return; url = u
     const u = URL.createObjectURL(new Blob([b], { type: 'application/pdf' })); setTimeout(() => URL.revokeObjectURL(u), 120000);
     if (w) w.location.href = u; else { const a = document.createElement('a'); a.href = u; a.download = `${t} resultado.pdf`; a.target = '_blank'; document.body.append(a); a.click(); a.remove(); }
   } catch (_) { if (w) w.location.href = url; else window.open(url, '_blank', 'noopener'); } }
+// variação do dia no card do Início: mesma conta do gráfico de Evolução (1 mês), da véspera do pregão até agora.
+// Pregão: o da hora da cotação da B3; antes das 10h ou fora de dia útil, o último pregão (dias úteis = datas com dólar PTAX).
+// Bolsa pela variação da B3 (já desconta o provento na data-ex); exterior com o dólar (PTAX da véspera contra o de agora,
+// ou o PTAX do pregão se ele já fechou); renda fixa pelo rendimento na curva entre a véspera e o pregão; caixa não varia.
+function varDoDia(c, H) {
+  const M = D.mercado || {}, UD = M.indices?.usdDia || {}, kUD = Object.keys(UD).sort(), uAtual = D.cotacoes.usdbrl || 0;
+  const em = String(M.b3Em || ''), dEm = em.slice(0, 10), util = /^\d{4}-\d{2}-\d{2}$/.test(dEm) && ![0, 6].includes(new Date(dEm + 'T12:00:00Z').getUTCDay());
+  const ses = util && em.slice(11, 16) >= '10:00' ? dEm : kUD.filter(k => k < (dEm || HOJE)).pop() || HOJE;
+  const ant = kUD.filter(k => k < ses).pop(), uIni = ant ? UD[ant] : 0, uFim = ses < HOJE && UD[ses] ? UD[ses] : uAtual;
+  let d = 0, n = 0;
+  for (const i of c.itens) { if (i.qtd == null) continue; const v = D.cotacoes.var?.[i.id], ok = v != null && isFinite(v);
+    if (i.cat === 'exterior' && uIni > 0 && uFim > 0) {
+      // pregão já encerrado: a cotação da Nasdaq pode ser do pré-mercado seguinte; vale o fechamento do histórico (sem ele, só o dólar)
+      if (ses < HOJE) { const o = H?.ext?.[i.id]?.d, ate = dt => { let v = 0, kd = ''; for (const k in o || {}) if (k <= dt && k > kd && o[k] > 0) { kd = k; v = o[k]; } return v; }, f = ate(ses), a = ate(ant);
+        d += f > 0 && a > 0 ? i.qtd * (f * uFim - a * uIni) : i.valorUSD * (uFim - uIni); }
+      else d += i.valorUSD * uFim - (i.valorUSD / (1 + (ok ? v : 0))) * uIni;
+      n++; continue; }
+    if (!ok) continue; d += i.valor - i.valor / (1 + v); n++; }
+  if (ant) for (const r of D.rendaFixa) if (filtro(r.conta)) { try { const a = rfLiqEm(r, ant), b = rfLiqEm(r, ses); if (isFinite(a) && isFinite(b) && a > 0) d += b - a; } catch (_) {} }
+  return n ? { d, p: c.investido - d > 0 ? d / (c.investido - d) : 0, ses, rot: ses === HOJE ? 'hoje' : 'pregão de ' + dBR(ses).slice(0, 5) } : null;
+}
+const pilDia = x => `<span class="pil ${sinal(x.d)}">${x.d > 0 ? '+' : ''}${R(x.d)} · ${Ps(x.p)}</span><small>${x.rot}</small>`;
 V.inicio = () => {
   const c = carteira(); const r = rendaMensal(); const ult = addMes(MES_ATUAL, -1);
   const med = media12(r, ult); const medAnt = media12(r, addMes(ult, -12));
@@ -451,7 +473,7 @@ V.inicio = () => {
     const ap = aportesTab().filter(x => x.mes.startsWith(ano)).reduce((t, x) => t + x.v, 0), g = c.investido - ini.valor - ap - ev.filter(x => x.mes.startsWith(ano)).reduce((t, x) => t + (x.aj || 0), 0), b = ini.valor + ap / 2; return { ano, g, p: b > 0 ? g / b : 0, ap }; })();
   const mesR = (() => { const ev = evolucao(), ini = ev.filter(x => x.mes < MES_ATUAL).pop(); if (!ini) return null; const dep = x => x.mes > ini.mes && x.mes <= MES_ATUAL;
     const ap = aportesTab().filter(dep).reduce((t, x) => t + x.v, 0), g = c.investido - ini.valor - ap - ev.filter(dep).reduce((t, x) => t + (x.aj || 0), 0), b = ini.valor + ap / 2; return { g, p: b > 0 ? g / b : 0, ap, ini: ini.valor, iniRot: mBR(ini.mes), rot: ini.mes === ult ? 'Em ' + mBR(MES_ATUAL) : 'Após ' + mBR(ini.mes) }; })();
-  const dia = (() => { let d = 0, n = 0; for (const i of c.itens) { const v = D.cotacoes.var?.[i.id]; if (i.qtd == null || v == null || !isFinite(v)) continue; d += i.valor - i.valor / (1 + v); n++; } return n ? { d, p: c.investido - d > 0 ? d / (c.investido - d) : 0 } : null; })();
+  const dia = varDoDia(c);
   const pm = r.find(x => x.mes === MES_ATUAL) || { total: 0, receber: 0, fiis: 0 };
   // FIIs do mês em curso: o total digitado é previsão; só conta como recebido o que os fundos já pagaram
   const fiiPago = (() => { let t = 0; for (const e of D.mercado?.agenda || []) { if (D.ativos[e.t]?.classe !== 'fii' || !e.pag?.startsWith(MES_ATUAL) || e.pag > HOJE || !(e.valor > 0) || !e.com) continue; for (const p of posicoes(e.com)) if (p.ticker === e.t && p.qtd > 0 && filtro(p.conta)) t += p.qtd * e.valor; } return t; })();
@@ -471,7 +493,7 @@ V.inicio = () => {
       <div class="rot">Investimentos</div>
       <div class="total num" data-v="${c.investido.toFixed(2)}">${RG(c.investido)}</div>
       ${conta === 'avenue' && D.cotacoes.usdbrl > 0 ? `<div class="emusd num"><small>Em dólar</small><b>${fUSD.format(c.investido / D.cotacoes.usdbrl)}</b><span>dólar a ${fCam.format(D.cotacoes.usdbrl)}${D.cotacoes.usdAuto ? ' · agora' : ''}</span></div>` : ''}
-      ${dia ? `<div class="hoje num"><span class="pil ${sinal(dia.d)}">${dia.d > 0 ? '+' : ''}${R(dia.d)} · ${Ps(dia.p)}</span><small>hoje</small></div>` : ''}
+      ${dia ? `<div class="hoje num" id="vDia">${pilDia(dia)}</div>` : ''}
       <div class="sub"><span class="mut">Patrimônio total <b class="num">${R(c.total)}</b></span><button type="button" class="evoBt" id="evoBt" aria-expanded="${evoAb}">Evolução <i>▾</i></button></div>
     </section>
     <div class="dobraEvo${evoAb ? ' aberta' : ''}" id="dobraEvo"><div><section class="card"><h2>Evolução<span class="abas evoP" id="evoP">${[['tudo', 'Início'], ['1a', 'Ano'], ['1m', 'Mês']].map(([k, n]) => `<button type="button" data-k="${k}" class="${k === evoPer ? 'on' : ''}">${n}</button>`).join('')}</span><span class="h2bt">${btUSD(podeU)}<button class="mini" id="btAnos" type="button">🔍 Detalhes</button></span></h2><div id="gEvoW"><div class="fig baixa" id="gEvo"></div></div></section></div></div>
@@ -494,6 +516,7 @@ V.inicio = () => {
     </section>
   </div></div>`;
   contaAnim(tela.querySelector('.total'));
+  if (dia && dia.ses < HOJE && c.itens.some(i => i.cat === 'exterior')) cotHist().then(H => { const el = tela.querySelector('#vDia'), x = H && varDoDia(c, H); if (el && x) el.innerHTML = pilDia(x); });
   requestAnimationFrame(() => tela.querySelectorAll('.trilho i').forEach(i => (i.style.width = i.dataset.w + '%')));
   { let se = serieEvo(c); if (U) se = cvUSD(se);
     // período: desde o início (fechamentos mensais, eixo do zero), 1 ano (últimos 12 fechamentos) ou 1 mês (dia a dia, recalculado com as cotações de cada dia)
