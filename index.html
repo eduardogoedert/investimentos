@@ -24,7 +24,7 @@
 #abertura.sai{pointer-events:none}
 #abertura.sai .ab{opacity:0;transition:opacity .18s ease}
 #abertura .ab{display:flex;flex-direction:column;align-items:center;gap:4px}
-#abertura svg{width:104px;height:104px;flex:none;position:relative;z-index:1;overflow:visible}
+#abertura svg{width:104px;height:104px;margin-bottom:-18px;flex:none;position:relative;z-index:1;overflow:visible}
 #abertura path{fill:#fff;fill-opacity:0;stroke:#fff;stroke-width:26;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:abT .62s cubic-bezier(.5,0,.3,1) forwards,abF .28s ease .6s forwards}
 #abertura path:nth-child(2){animation-delay:.1s,.62s}#abertura path:nth-child(3){animation-delay:.2s,.64s}#abertura path:nth-child(4){animation-delay:.3s,.66s}
 #abertura .ab span{overflow:hidden;display:block;padding:2px 6px 6px}
@@ -42,7 +42,7 @@
   function sai(){if(fim)return;fim=true;a.classList.add('sai');var h=document.querySelector('.topo'),alt=h?h.getBoundingClientRect().bottom:0;
     a.animate([{height:a.offsetHeight+'px'},{height:Math.max(alt,0)+'px'}],{duration:420,delay:120,easing:'cubic-bezier(.65,0,.25,1)',fill:'forwards'}).onfinish=function(){a.animate([{opacity:1},{opacity:0}],{duration:150,fill:'forwards'}).onfinish=function(){a.remove()}}}
   // logo começa no centro: desce metade do espaço do texto; depois sobe e o texto sai de trás dela, para baixo
-  function d(){return (w.offsetHeight+4)/2}
+  function d(){return (w.offsetHeight-14)/2}
   s.style.transform='translateY('+d()+'px)';
   setTimeout(function(){
     var e='cubic-bezier(.65,0,.25,1)',k=d();
