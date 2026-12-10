@@ -14,7 +14,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Figtree:wght@400;500;600;700&family=Sora:wght@600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Figtree:wght@400;500;600;700&family=Sora:wght@600&family=Fraunces:opsz,wght@9..144,600&display=swap">
 <link rel="stylesheet" href="app.css?v=121">
 </head>
 <body>
@@ -23,12 +23,12 @@
 #abertura::after{content:"";position:absolute;right:-70px;top:-80px;width:220px;height:220px;border-radius:50%;border:28px solid rgb(255 255 255 / .05);pointer-events:none}
 #abertura.sai{pointer-events:none}
 #abertura.sai .ab{opacity:0;transition:opacity .18s ease}
-#abertura .ab{display:flex;align-items:center;gap:14px}
-#abertura svg{width:92px;height:92px;flex:none;position:relative;z-index:1;overflow:visible}
+#abertura .ab{display:flex;flex-direction:column;align-items:center;gap:12px}
+#abertura svg{width:104px;height:104px;flex:none;position:relative;z-index:1;overflow:visible}
 #abertura path{fill:#fff;fill-opacity:0;stroke:#fff;stroke-width:26;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:abT .62s cubic-bezier(.5,0,.3,1) forwards,abF .28s ease .6s forwards}
 #abertura path:nth-child(2){animation-delay:.1s,.62s}#abertura path:nth-child(3){animation-delay:.2s,.64s}#abertura path:nth-child(4){animation-delay:.3s,.66s}
-#abertura .ab span{overflow:hidden;display:block;padding:4px 2px}
-#abertura b{display:block;font:600 34px "Sora",system-ui,sans-serif;letter-spacing:-.01em;color:#fff;white-space:nowrap;transform:translateX(-105%)}
+#abertura .ab span{overflow:hidden;display:block;padding:2px 6px 6px}
+#abertura b{display:block;font:600 34px "Fraunces",Georgia,serif;letter-spacing:-.005em;color:#fff;white-space:nowrap;transform:translateY(-110%)}
 @keyframes abT{to{stroke-dashoffset:0}}
 @keyframes abF{to{fill-opacity:1;stroke-width:0}}
 </style><div class="ab"><svg viewBox="140 160 980 980"><path pathLength="1" d="M152 905Q640 900 1100 500Q1060 640 940 740Q760 905 440 918Q290 922 152 905Z"/><path pathLength="1" d="M278 859.1V569Q278 535 312 535H456Q480 535 480 559V818.1Q379.6 847.3 278 859.1Z"/><path pathLength="1" d="M513 808V442Q513 408 547 408H685Q709 408 709 432V728.2Q611.6 776.5 513 808Z"/><path pathLength="1" d="M743 710.7V317Q743 283 777 283H922Q948 283 948 309V582.8Q846.2 656.3 743 710.7Z"/></svg><span><b>Investimentos</b></span></div><script>
@@ -41,13 +41,13 @@
   // saída: o azul se recolhe até virar o próprio cabeçalho, sem passar pelo fundo claro
   function sai(){if(fim)return;fim=true;a.classList.add('sai');var h=document.querySelector('.topo'),alt=h?h.getBoundingClientRect().bottom:0;
     a.animate([{height:a.offsetHeight+'px'},{height:Math.max(alt,0)+'px'}],{duration:420,delay:120,easing:'cubic-bezier(.65,0,.25,1)',fill:'forwards'}).onfinish=function(){a.animate([{opacity:1},{opacity:0}],{duration:150,fill:'forwards'}).onfinish=function(){a.remove()}}}
-  // logo começa no centro: desloca à direita metade do espaço do texto
-  function d(){return (w.offsetWidth+14)/2}
-  s.style.transform='translateX('+d()+'px)';
+  // logo começa no centro: desce metade do espaço do texto; depois sobe e o texto sai de trás dela, para baixo
+  function d(){return (w.offsetHeight+12)/2}
+  s.style.transform='translateY('+d()+'px)';
   setTimeout(function(){
     var e='cubic-bezier(.65,0,.25,1)',k=d();
-    s.animate([{transform:'translateX('+k+'px)'},{transform:'none'}],{duration:380,easing:e,fill:'forwards'});
-    t.animate([{transform:'translateX(-105%)'},{transform:'none'}],{duration:440,delay:40,easing:e,fill:'forwards'});
+    s.animate([{transform:'translateY('+k+'px)'},{transform:'none'}],{duration:380,easing:e,fill:'forwards'});
+    t.animate([{transform:'translateY(-110%)'},{transform:'none'}],{duration:440,delay:40,easing:e,fill:'forwards'});
   },820);
   setTimeout(sai,1500);
   a.addEventListener('click',sai);
