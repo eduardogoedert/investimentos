@@ -664,3 +664,8 @@ html{-webkit-tap-highlight-color:transparent}
 .marca b{font-size:18px}
 .marca small{font-size:10.5px}
 @media(min-width:900px){.topo{top:0}.marca{height:auto}}
+/* limpeza visual (10/12/2026): menos bordas e mais respiro, nenhuma informação a menos */
+.card,.destaque,.chips button{border-color:light-dark(transparent,var(--linha))}
+.card.sec,.destaque:not(.t-pos):not(.t-neg),.chips button{border-left-width:1px;border-left-color:light-dark(transparent,var(--linha))}
+.card{margin-bottom:14px}.card.sec{margin-bottom:14px;padding-block:12px 14px}
+body.nav-cima .menu{border-bottom-color:var(--linha)}
