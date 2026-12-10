@@ -852,6 +852,7 @@ const cardEsperados = esp => esp.length ? `<section class="card"><details class=
 // provento do exterior: em dólar, com o real estimado entre parênteses
 const vProv = (p, u = p.usdLiq, v = p.liquido) => (p.ext && u > 0 ? `${fMo(p.conta ? moC(p.conta) : 'USD')(u)} <small class="mut" style="font-weight:500">(${fBRL.format(v)})</small>` : R(v));
 let catProv = 'tudo', recMes = true, recAno = false;
+let modoPA = '12', buscaPA = ''; // Proventos > Por ativo: '12', 'acum' ou o ano ('2026'); busca por código ou nome
 document.addEventListener('toggle', e => { if (e.target.id === 'dMes') recMes = e.target.open; else if (e.target.id === 'dAno') recAno = e.target.open; }, true);
 // FIIs fundo a fundo: o total do mês (planilha) é mantido e repartido pelo rendimento por cota de cada fundo × cotas na data-com
 const FII_SPL = { BCFF11: ['2023-12-01', 8], XPSF11: ['2022-05-15', 10], GGRC11: ['2024-03-15', 10] }; // desdobramentos que as quantidades importadas já trazem embutidos
@@ -923,7 +924,7 @@ async function detProvDados(pref) {
   if (quer('exterior') && filtro(CUSD)) for (const r of D.rendaMensal) if (r.usaBRL && r.mes.startsWith(pref) && r.mes <= MES_ATUAL) { if (EXTW?.rep.has(r.mes)) { repX = true; for (const p of EXTREP) if (p.mes === r.mes) add(p.ticker, '🌎', mBR(p.mes), p.liquido, false, p.usdLiq); } else add('Exterior, total', '🌎', mBR(r.mes), r.usaBRL, false, r.usaUSD); }
   const L = [...g.values()], rec = L.filter(o => !o.fut).sort((a, b) => b.v - a.v), pen = L.filter(o => o.fut).sort((a, b) => (a.dt < b.dt ? -1 : a.dt > b.dt ? 1 : b.v - a.v)), som = l => l.reduce((t, o) => t + o.v, 0);
   const col = (tit, l) => `<div class="colp"><div class="cab"><small>${tit}</small><b class="num">${fBRL.format(som(l))}</b></div>${l.length ? `<ul>${l.map(o => `<li><span class="n">${esc(o.nome)}</span><span class="v num">${N(o.v)}</span><span class="d num">${[porAno ? '' : esc(o.dt), o.usd > 0 ? fMo(o.mo)(o.usd) : ''].filter(Boolean).join(' · ')}</span></li>`).join('')}</ul>` : '<p class="vazio">—</p>'}</div>`;
-  return { rec: som(rec), pen: som(pen), html: L.length ? `<div class="duasp${pen.length ? '' : ' uma'}">${col('Recebido', rec)}${pen.length ? col('A receber', pen) : ''}</div>` : '<p class="vazio">Nenhum provento neste período.</p>' };
+  return { L, rec: som(rec), pen: som(pen), html: L.length ? `<div class="duasp${pen.length ? '' : ' uma'}">${col('Recebido', rec)}${pen.length ? col('A receber', pen) : ''}</div>` : '<p class="vazio">Nenhum provento neste período.</p>' };
 }
 async function abrirDetProv(pref, rotulo) {
   dlg.innerHTML = `<div class="form"><h3>Proventos de ${esc(rotulo)}</h3>
@@ -978,7 +979,7 @@ V.proventos = () => {
   </section>
   </div><div>
   ${cardEsperados(esp)}
-  ${rank.length ? `<section class="card"><h2>Por ativo <span>12 meses</span></h2><div class="colh"><span>Ativo · % do total</span><span>Recebido · rende hoje</span></div><ul class="lista">${rank.map(([t, v]) => { const vp = posV.get(t), a0 = rkA.get(t) || 0; return `<li data-id="${esc(t)}"><span class="n">${D.ativos[t]?.classe === 'fii' ? '🏢' : D.ativos[t]?.classe === 'exterior' ? '🌎' : '📈'} ${esc(t)}</span><span class="v num">${R(v)}</span><span class="d num">${P(v / rkT)}${a0 > 0 ? ` · <span class="${sinal(v - a0)}">${Ps(v / a0 - 1)}</span> em 1 ano` : ''}</span><span class="p num mut">${vp ? P(v / vp) + ' a.a.' : 'vendido'}</span></li>`; }).join('')}</ul></section>` : ''}
+  ${cardPA(rank, rkT, rkA, posV, [...anual].filter(([, v]) => v > 0).map(([a]) => a).sort().reverse())}
   </div></div>`;
   let selP = null; const btDet = tela.querySelector('#btDet'); const cap = f => (d, a) => { selP = d; if (btDet) btDet.textContent = '🔍 Discriminar · ' + (porAno ? d.rot : mBR(d.mes)); return f(d, a); };
   { const cM = tela.querySelector('#pMes'), px = tela.querySelector('#pMesPx'); detProvDados(MES_ATUAL).then(d => { if (!cM.isConnected) return; cM.querySelector('#pMesV').innerHTML = RG(d.rec + d.pen); cM.querySelector('#pMesS').textContent = d.pen > 0.5 ? (d.pen >= 1000 ? 'R$ ' + curto(d.pen) : R(d.pen)) + ' a receber' : 'recebidos';
@@ -999,7 +1000,48 @@ V.proventos = () => {
   tela.querySelectorAll('#per button').forEach(b => b.addEventListener('click', () => { periodoRenda = +b.dataset.n; const y = scrollY; V.proventos(); scrollTo(0, y); }));
   tela.querySelectorAll('#visP button').forEach(b => b.addEventListener('click', () => { visP = b.dataset.k; const y = scrollY; V.proventos(); scrollTo(0, y); }));
   tela.querySelectorAll('li[data-id]').forEach(li => li.addEventListener('click', () => { if (li.dataset.id !== 'arec') location.hash = 'ativo-' + li.dataset.id; }));
+  ligaPA(posV);
 };
+// Proventos > Por ativo: 12 meses (com comparação e rendimento sobre a posição de hoje), um ano escolhido ou o acumulado desde o início; os anos e o acumulado usam o mesmo cálculo do detalhe do período (Discriminar), por isso a soma bate com o gráfico
+const semAc = x => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const emoPA = t => (D.ativos[t]?.classe === 'fii' ? '🏢' : D.ativos[t]?.classe === 'exterior' ? '🌎' : '📈');
+const liPA = (t, nome, emoji, v, d, p) => `<li${D.ativos[t] ? ` data-id="${esc(t)}"` : ' class="fixo"'} data-q="${esc(semAc((nome + ' ' + (D.ativos[t] ? nomeAtivo(t) || '' : '')).toUpperCase()))}"><span class="n">${emoji} ${esc(nome)}</span><span class="v num">${R(v)}</span><span class="d num">${d}</span><span class="p num mut">${p}</span></li>`;
+function cardPA(rank, rkT, rkA, posV, anos) {
+  if (modoPA !== '12' && modoPA !== 'acum' && !anos.includes(modoPA)) modoPA = anos[0] || '12';
+  if (!rank.length && !anos.length) return '';
+  const fe = recC.has('pAt'), ano = /^\d{4}$/.test(modoPA);
+  const lista = modoPA === '12' ? (rank.length ? rank.map(([t, v]) => { const vp = posV.get(t), a0 = rkA.get(t) || 0; return liPA(t, t, emoPA(t), v, `${P(v / rkT)}${a0 > 0 ? ` · <span class="${sinal(v - a0)}">${Ps(v / a0 - 1)}</span> em 1 ano` : ''}`, vp ? P(v / vp) + ' a.a.' : 'vendido'); }).join('') : '<li class="fixo"><span class="d">Nenhum provento nos últimos 12 meses.</span></li>') : '<li class="fixo"><span class="d">Calculando…</span></li>';
+  return `<section class="card${fe ? ' fechado' : ''}" id="pAt"><h2 class="rc" data-rc="pAt" role="button" aria-expanded="${!fe}">Por ativo<i class="seta">▾</i></h2><div class="dobraEvo${fe ? '' : ' aberta'}"><div>
+    <div class="abas" id="paM">${[['12', '12 meses'], ['ano', 'Por ano'], ['acum', 'Acumulado']].map(([k, n]) => `<button data-k="${k}" class="${(k === 'ano' ? ano : k === modoPA) ? 'on' : ''}">${n}</button>`).join('')}</div>
+    ${ano ? `<div class="abas grade4" id="paA">${anos.map(a => `<button data-k="${a}" class="${a === modoPA ? 'on' : ''}">${a}</button>`).join('')}</div>` : ''}
+    <input class="buscaPA" id="paQ" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="characters" placeholder="🔍 Buscar ativo" value="${esc(buscaPA)}">
+    <div class="colh"><span>Ativo · %${ano ? ' · vs ' + (+modoPA - 1) : ' do total'}</span><span>${modoPA === '12' ? 'Recebido · rende hoje' : `Recebido <span class="num" id="paT"></span>`}</span></div>
+    <ul class="lista" id="paL">${lista}</ul></div></div></section>`;
+}
+function ligaPA(posV) {
+  const sec = tela.querySelector('#pAt'); if (!sec) return; const ul = sec.querySelector('#paL'), q = sec.querySelector('#paQ');
+  const re = () => { const y = scrollY; V.proventos(); scrollTo(0, y); };
+  sec.querySelector('h2[data-rc]').addEventListener('click', e => { const h = e.currentTarget; recC.has('pAt') ? recC.delete('pAt') : recC.add('pAt'); const ab = !recC.has('pAt'); sec.classList.toggle('fechado', !ab); sec.querySelector('.dobraEvo').classList.toggle('aberta', ab); h.setAttribute('aria-expanded', ab); });
+  sec.querySelectorAll('#paM button').forEach(b => b.addEventListener('click', () => { const k = b.dataset.k; if (k === 'ano' ? /^\d{4}$/.test(modoPA) : k === modoPA) return; modoPA = k === 'ano' ? HOJE.slice(0, 4) : k; re(); }));
+  sec.querySelectorAll('#paA button').forEach(b => b.addEventListener('click', () => { modoPA = b.dataset.k; re(); }));
+  const filtra = () => { const s = semAc(q.value.trim().toUpperCase()); buscaPA = q.value; let n = 0; ul.querySelectorAll('li[data-q]').forEach(li => { const ok = !s || li.dataset.q.includes(s); li.hidden = !ok; if (ok) n++; }); let nada = ul.querySelector('.nadaPA'); if (!n && ul.querySelector('li[data-q]')) { if (!nada) { nada = document.createElement('li'); nada.className = 'fixo nadaPA'; nada.innerHTML = '<span class="d">Nenhum ativo encontrado.</span>'; ul.append(nada); } } else nada?.remove(); };
+  q.addEventListener('input', filtra); q.addEventListener('keydown', e => { if (e.key === 'Enter') q.blur(); });
+  const liga = () => ul.querySelectorAll('li[data-id]').forEach(li => li.addEventListener('click', () => (location.hash = 'ativo-' + li.dataset.id)));
+  if (modoPA === '12') { filtra(); return; }
+  const anoSel = /^\d{4}$/.test(modoPA) ? modoPA : null, ant = anoSel ? String(+anoSel - 1) : null, cat = catProv, mo = modoPA;
+  const junta = d => { const m = new Map(); for (const o of d?.L || []) { const t = o.nome, x = m.get(t) || { t, emoji: o.emoji, v: 0, pen: 0 }; if (o.fut) x.pen += o.v; else x.v += o.v; m.set(t, x); } return m; };
+  const anosT = [...new Set(D.proventos.map(p => p.dataPgto || '').concat(D.rendimentosFII.map(f => f.mes)).map(x => x.slice(0, 4)))].filter(a => /^\d{4}$/.test(a) && a <= MES_ATUAL.slice(0, 4)).sort();
+  Promise.all(anoSel ? [detProvDados(anoSel), detProvDados(ant)] : [detProvDados(''), ...anosT.map(a => detProvDados(a).then(d => [a, d]))]).then(([d0, ...outros]) => {
+    if (!ul.isConnected || modoPA !== mo || catProv !== cat) return;
+    const m = junta(d0), tot = [...m.values()].reduce((s, x) => s + x.v, 0) || 1, cmp = anoSel ? junta(outros[0]) : null, desde = new Map();
+    if (!anoSel) for (const [a, d] of outros) for (const o of d.L) if (!o.fut && o.v > 0 && !desde.has(o.nome)) desde.set(o.nome, a);
+    const L = [...m.values()].filter(x => x.v > 0.005 || x.pen > 0.005).sort((a, b) => b.v - a.v || b.pen - a.pen);
+    const tEl = sec.querySelector('#paT'); if (tEl) tEl.textContent = R(d0.rec);
+    ul.innerHTML = L.length ? L.map(x => { const t = x.t.replace(/ \(estimado\)$/, ''), a0 = cmp?.get(x.t)?.v || 0, fora = D.ativos[t] && !posV.has(t);
+      const dd = [P(x.v / tot), anoSel ? (a0 > 0 ? `<span class="${sinal(x.v - a0)}">${Ps(x.v / a0 - 1)}</span>` : x.v > 0 ? 'novo' : '') : desde.has(x.t) ? 'desde ' + desde.get(x.t) : ''].filter(Boolean).join(' · ');
+      return liPA(t, x.t, x.emoji, x.v, dd, x.pen > 0.005 ? '+ ' + R(x.pen) + ' a receber' : fora ? 'vendido' : ''); }).join('') : `<li class="fixo"><span class="d">Nenhum provento ${anoSel ? 'em ' + anoSel : 'registrado'}.</span></li>`;
+    liga(); filtra(); });
+}
 
 // ano a ano, com os meses de cada ano recolhidos; reúne o que antes estava em "Mês a mês", "Fechamento por ano" e "Aportes"
 function anosEvo() { const ev = serieEvo(carteira()), anos = new Map();
