@@ -205,7 +205,8 @@ function carteira() {
   }
   D.rendaFixa.forEach((r, i) => {
     if (!filtro(r.conta)) return;
-    itens.push({ id: 'rf' + i, nome: r.tipo === 'Debênture' ? r.nome : r.tipo, desc: `${r.indexador === 'SELIC' ? 'Selic' : 'IPCA + ' + (r.taxa != null ? fP.format(r.taxa) : '?')} · vence ${dBR(r.vencimento).slice(3)}`, cat: 'rf', qtd: null, custo: r.aporte, valor: r.valorLiquido, contas: { [r.conta]: { custo: r.aporte, valor: r.valorLiquido } }, rf: r, movs: [] });
+    const cu = r.aporte - (r.amort || 0); // amortizações recebidas devolvem capital e reduzem o custo
+    itens.push({ id: 'rf' + i, nome: r.tipo === 'Debênture' ? r.nome : r.tipo, desc: `${r.indexador === 'SELIC' ? 'Selic' : 'IPCA + ' + (r.taxa != null ? fP.format(r.taxa) : '?')} · vence ${dBR(r.vencimento).slice(3)}`, cat: 'rf', qtd: null, custo: cu, valor: r.valorLiquido, contas: { [r.conta]: { custo: cu, valor: r.valorLiquido } }, rf: r, movs: [] });
   });
   D.outros.forEach((o, i) => {
     if (!filtro(o.conta)) return;
@@ -780,7 +781,7 @@ let perCot = '1A';
 V.ativo = id => {
   const c = carteira(); const it = c.itens.find(i => i.id === id);
   if (!it) { location.hash = 'carteira'; return; }
-  const v = it.valor - it.custo;
+  const dA = it.rf?.debAuto, v = dA ? it.valor + it.rf.amort + it.rf.juros - it.rf.aporte : it.valor - it.custo, base = dA ? it.rf.aporte : it.custo; // debênture: ganho total, com o que já pagou
   const pgFut = new Set((D.mercado?.agenda || []).filter(e => e.t === it.id && e.pag > HOJE).map(e => e.pag.slice(0, 7)));
   const prov = provDe(it.id).filter(p => filtro(p.conta) && p.dataPgto && p.dataPgto <= HOJE && !(p.rep && pgFut.has(p.mes))).sort((a, b) => (a.dataPgto < b.dataPgto ? -1 : 1));
   let pend = provDe(it.id).filter(p => filtro(p.conta) && p.dataPgto > HOJE);
@@ -803,7 +804,7 @@ V.ativo = id => {
     <h2>${esc(it.nome)} <span>${esc(it.desc)}</span></h2>
     ${nmA && nmA.toLowerCase() !== String(it.nome).toLowerCase() ? `<div class="nomeA">${esc(nmA)}</div>` : ''}
     <div class="total num" data-v="${it.valor.toFixed(2)}">${RG(it.valor)}</div>
-    <div class="sub num">${it.outro ? '' : `<span class="${sinal(v)}">${R(v)} · ${Ps(it.custo ? v / it.custo : 0)}</span>`}${it.rf ? `<span class="mut">${it.rf.ir > 0 ? 'líquido de IR' : 'isento de IR'}</span>` : ''}${it.cat === 'exterior' ? `<b>${fMo(moA(it.id))(it.valorUSD)}</b>` : ''}</div>
+    <div class="sub num">${it.outro ? '' : `<span class="${sinal(v)}">${R(v)} · ${Ps(base ? v / base : 0)}</span>`}${it.rf ? `<span class="mut">${it.rf.ir > 0 ? 'líquido de IR' : 'isento de IR'}</span>` : ''}${it.cat === 'exterior' ? `<b>${fMo(moA(it.id))(it.valorUSD)}</b>` : ''}</div>
     ${it.qtd != null ? `<div class="cotbox num"><span class="rot">Cotação</span><b>${it.cat === 'exterior' ? fMo(moA(it.id))(D.cotacoes.usd[it.id] || 0) : R(precoBRL(it.id))}</b>${varHB(it.id, it.cat === 'exterior')}<span class="q">${D.cotacoes.var?.[it.id] != null ? `Fech. anterior ${it.cat === 'exterior' ? fMo(moA(it.id))(D.cotacoes.usd[it.id] / (1 + D.cotacoes.var[it.id])) : R(precoBRL(it.id) / (1 + D.cotacoes.var[it.id]))} · ` : ''}${DCOT()}</span></div>` : ''}
   </section>
   ${rv ? `<section class="card" id="cCot"><h2>Cotação${it.cat === 'exterior' ? ' <span>em dólar</span>' : ''}</h2><div class="abas" id="perC">${['Dia', '1M', '1A', '5A'].map(k => `<button data-k="${k}" class="${k === perCot ? 'on' : ''}">${k}</button>`).join('')}</div><div class="fig" id="gCot-${esc(it.id)}"></div></section>` : ''}
@@ -818,7 +819,7 @@ V.ativo = id => {
     <div>Custo<b class="num">${R(it.custo)}</b></div>
     ${it.fiscal && Math.abs(it.fiscal - it.custo) > 1 ? `<div>PM fiscal<b class="num">${R(it.fiscal / it.qtd)}</b></div>` : ''}
     ${it.qtd != null ? `<div>Proventos 12m<b class="num">${R(p12)}</b></div><div>Yield on cost<b class="num">${P(it.custo ? p12 / it.custo : 0)}</b></div><div>Proventos recebidos<b class="num">${R(ptot)}</b></div><div>Retorno total<b class="num ${sinal(v + ptot)}">${Ps(it.custo ? (v + ptot) / it.custo : 0)}</b></div>` : ''}
-    ${it.rf ? `<div>Aplicação<b>${dBR(it.rf.dataAplic)}</b></div><div>Vencimento<b>${dBR(it.rf.vencimento)}</b></div><div>Taxa contratada<b class="num">${it.rf.indexador === 'SELIC' ? 'Selic' : it.rf.taxa != null ? (it.rf.indexador === 'IPCA' ? 'IPCA + ' : it.rf.indexador === 'CDI' ? 'CDI + ' : '') + fP.format(it.rf.taxa) : 'não informada'}</b></div>${it.rf.mtm ? `<div>Taxa de mercado hoje<b class="num">${it.rf.indexador === 'IPCA' ? 'IPCA + ' : it.rf.indexador === 'SELIC' ? 'Selic + ' : ''}${fP.format(it.rf.mtm.taxa)}</b></div>` : ''}${it.rf.rating ? `<div>Rating<b>${esc(it.rf.rating)}</b></div>` : ''}` : ''}
+    ${it.rf ? `<div>Aplicação<b>${dBR(it.rf.dataAplic)}</b></div><div>Vencimento<b>${dBR(it.rf.vencimento)}</b></div><div>${it.rf.taxaEm ? 'Taxa da emissão' : 'Taxa contratada'}<b class="num">${it.rf.indexador === 'SELIC' ? 'Selic' : it.rf.taxa != null ? (it.rf.indexador === 'IPCA' ? 'IPCA + ' : it.rf.indexador === 'CDI' ? 'CDI + ' : '') + fP.format(it.rf.taxa) : 'não informada'}</b></div>${it.rf.debK ? `<div>Código<b>${esc(it.rf.debK)}${it.rf.deb ? '' : ' <i class="mut">(encontrado)</i>'}</b></div>` : ''}${it.rf.debQ ? `<div>Quantidade<b class="num">${fQ.format(it.rf.debQ)}${it.rf.debQest ? ' <i class="mut">(estimada)</i>' : ''}</b></div><div>Preço na curva<b class="num">${R(DEB.pu[it.rf.debK])}</b></div>` : ''}${it.rf.mtm ? `<div>Taxa de mercado hoje<b class="num">${it.rf.indexador === 'IPCA' ? 'IPCA + ' : it.rf.indexador === 'SELIC' ? 'Selic + ' : ''}${fP.format(it.rf.mtm.taxa)}</b></div>` : ''}${it.rf.rating ? `<div>Rating<b>${esc(it.rf.rating)}</b></div>` : ''}` : ''}
   </div></section>
   ${rv ? `<section class="card" id="cInd"><h2>Indicadores</h2><div class="kv">${ind}<div id="m52a"></div><div id="m52b"></div></div></section>` : ''}
   ${Rs && it.cat === 'acoes' ? `<section class="card"><h2>Resultados</h2><ul class="lista comp">${Rs.d ? `<li data-doc="${esc(Rs.l || '')}" role="button"><span class="n">Último${Rs.ref ? ' · ' + Math.ceil(+Rs.ref.slice(5, 7) / 3) + 'T' + Rs.ref.slice(2, 4) : ''}</span><span class="v num">${dBR(Rs.d)} <i class="mut">›</i></span></li>` : ''}${Rs.pd ? `<li class="fixo"><span class="n">Próximo${Rs.pr ? ' · ' + esc(Rs.pr) : ''}</span><span class="v num mut">~${dBR(Rs.pd)}</span></li>` : ''}</ul></section>` : ''}
@@ -1895,7 +1896,7 @@ function cxMovs(c, desde = 0) {
   // proventos pagos entram no caixa a partir de CX_INI (os anteriores já estão no saldo importado) ou do dia seguinte ao último ajuste manual do saldo
   const d0 = desde ? dLoc(desde) : CX_INI, ini = d0 > CX_INI ? d0 : CX_INI;
   for (const p of D.proventos) if (p.conta === c && p.dataPgto > ini && p.dataPgto <= HOJE && (!usd || p.ext)) o.push({ d: p.dataPgto, n: (TP[p.tipo] || 'Provento') + ' ' + p.ticker, v: usd ? p.usdLiq || 0 : p.liquido });
-  if (!usd) o.push(...fiiCx(c, ini));
+  if (!usd) o.push(...fiiCx(c, ini), ...debCx(c, ini));
   return o.sort((x, y) => (x.d < y.d ? 1 : x.d > y.d ? -1 : 0));
 }
 // caixa das contas estrangeiras, na moeda da conta
@@ -1922,6 +1923,7 @@ let FECHOS = null; const FCACHE = new Map();
 const fimMes = m => `${m}-${new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate()}`;
 // renda fixa: do bruto ao líquido (tabela regressiva do IR sobre o rendimento)
 function rfCard(r) {
+  if (r.debAuto) return debCard(r);
   const pIR = v => (v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
   const ganho = r.valorBruto - r.aporte, isento = !(r.ir > 0), imp = isento ? 0 : Math.max(0, ganho) * r.ir, dd = r.dataAplic ? diasDe(r.dataAplic, HOJE) : null, tes = /tesouro/i.test(r.nome + ' ' + r.tipo);
   const prox = isento || dd == null ? null : [180, 360, 720].find(x => dd <= x), dProx = prox ? new Date(new Date(r.dataAplic).getTime() + (prox + 1) * 864e5).toISOString().slice(0, 10) : null;
@@ -1937,9 +1939,28 @@ function rfCard(r) {
     ${tes ? `<p class="notaRF">Taxa de custódia da B3: 0,20% ao ano sobre o valor do título (cerca de ${R(r.valorBruto * 0.002)} por ano neste), cobrada à parte, em janeiro e julho ou no resgate. Não está descontada acima.${r.indexador === 'SELIC' ? ' No Tesouro Selic, os primeiros R$ 10 mil são isentos.' : ''}</p>` : ''}
   </section>`;
 }
+// debênture identificada: o que foi aplicado, o que já voltou e o que vale hoje; pagamentos recebidos e próximos
+function debCard(r) {
+  const L = (t, v, c) => `<li${c ? ` class="${c}"` : ''}><span>${t}</span><b class="num">${v}</b></li>`, isento = !(r.ir > 0);
+  const ganho = r.valorLiquido + r.amort + r.juros - r.aporte, evs = r.evs.slice().reverse();
+  const por = new Map(); for (const e of evs) { const x = por.get(e.d) || { d: e.d, ts: [], v: 0 }; x.ts.push(DEB_TP[e.t] || e.t); x.v += e.v; por.set(e.d, x); }
+  const prox = new Map(); for (const e of r.prox) { const x = prox.get(e.d) || []; x.push(DEB_TP[e.t] || e.t); prox.set(e.d, x); }
+  const nomeT = ts => [...new Set(ts)].join(' e ').toLowerCase().replace(/^./, c => c.toUpperCase());
+  return `<section class="card" id="cRF"><h2>Aplicado e recebido <span>${r.debK}</span></h2><ul class="conta4">
+    ${L('Valor aplicado', R(r.aporte))}${r.amort ? L('Capital devolvido (amortizações)', '+' + R(r.amort)) : ''}${L((r.evs.some(e => e.t === 'P') ? 'Juros e prêmios recebidos' : 'Juros recebidos') + (isento ? '' : ', líquidos'), '+' + R(r.juros))}
+    ${L('Valor hoje, na curva', R(r.valorLiquido))}${L('Ganho total', `<span class="${sinal(ganho)}">${ganho >= 0 ? '+' : '−'}${R(Math.abs(ganho))} · ${Ps(r.aporte ? ganho / r.aporte : 0)}</span>`, 'tot')}</ul>
+    <p class="notaRF">${isento ? 'Isento de imposto de renda (debênture incentivada). ' : ''}Valor na curva = ${r.debQest ? 'quantidade estimada' : 'quantidade'} × preço unitário do título no SND em ${dBR(DEB.d)}, que já desconta o que foi pago. Os pagamentos vêm do SND, por título, desde a sua compra.${r.debQest ? ' Confira a quantidade no extrato da corretora e, se for diferente, corrija em Editar.' : ''}</p>
+    ${r.mtm && Math.abs(r.mtm.liquido - r.valorLiquido) > 1 ? `<ul class="conta4 mtm">${L('Se vendesse hoje', R(r.mtm.liquido), 'tot')}</ul><p class="notaRF">Preço indicativo da ANBIMA de ${dBR(r.mtm.data)}, com taxa de mercado de IPCA + ${fP.format(r.mtm.taxa)}.</p>` : ''}
+  </section>
+  <section class="card"><details class="rec"${prox.size ? ' open' : ''}><summary><h2>Pagamentos <span>${por.size} recebidos${prox.size ? ' · ' + prox.size + ' previsto' + (prox.size > 1 ? 's' : '') : ''}</span></h2></summary><ul class="lista">
+    ${[...prox].map(([d, ts]) => `<li class="fixo"><span class="n">${nomeT(ts)}</span><span class="v num mut">⏳ a receber</span><span class="d">${dBR(d)}</span><span class="p num mut">valor sai no dia</span></li>`).join('')}
+    ${[...por.values()].map(x => `<li class="fixo"><span class="n">${nomeT(x.ts)}</span><span class="v num">${R(x.v)}</span><span class="d">${dBR(x.d)}</span></li>`).join('')}
+  </ul></details></section>`;
+}
 const faixaIR = dd => (dd <= 180 ? 0.225 : dd <= 360 ? 0.2 : dd <= 720 ? 0.175 : 0.15), diasDe = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);
 function rfLiqEm(r, b) {
   if (r.dataAplic && r.dataAplic > b) return 0;
+  { const v = debLiqEm(r, b); if (v != null) return v; }
   const B0 = r._b ?? r.valorBruto, L0 = r._l ?? r.valorLiquido, I = D.mercado?.indices; if (!I?.ipca || !I?.cdi) return L0;
   const ult = Object.keys(I.ipca).sort().slice(-3).map(k => I.ipca[k]), ipcaPad = ult.reduce((x, y) => x + y, 0) / (ult.length || 1), cdiPad = Math.pow(1 + (I.selic || 0.1), 1 / 12) - 1;
   const doInicio = !r.ref && r.dataAplic && (r.origem === 'manual' || (r.taxa != null && r.indexador !== 'SELIC' && r.indexador !== 'CDI' && !/deb/i.test(r.tipo + ' ' + r.nome)));
@@ -2179,7 +2200,8 @@ function editar(it) {
   const usd = !rf && o.tipo === 'saldo' && estr(o.conta), moS = moC(o.conta), fx = fxDe(moS);
   dlg.innerHTML = `<form class="form" id="fE" method="dialog"><h3>Editar</h3>
     <label>Nome<input name="nome" value="${esc(rf ? o.tipo : o.nome)}" required autocomplete="off"></label>
-    <div class="g2"><label>${rf ? 'Valor líquido hoje' : usd ? `Saldo em ${MO[moS].n} (${MO[moS].s})` : 'Valor'}<input name="v" inputmode="decimal" required value="${N(rf ? o.valorLiquido : usd ? saldoME(o.conta) : it.valor)}"></label><label>${rf ? 'Valor bruto hoje' : 'Conta'}${rf ? `<input name="vb" inputmode="decimal" required value="${N(o.valorBruto)}">` : `<select name="ct">${Object.entries(CONTAS).map(([k, x]) => `<option value="${k}" ${k === o.conta ? 'selected' : ''}>${x}</option>`).join('')}</select>`}</label></div>
+    ${rf && ehDeb(o) ? `<div class="g2"><label>Código do título<input name="dk" autocomplete="off" autocapitalize="characters" placeholder="ex.: ECHP12" value="${esc(o.debK || o.deb || '')}"></label><label>Quantidade<input name="dq" inputmode="numeric" value="${o.debQ || o.q || ''}"></label></div><p class="vazio">Com código e quantidade, valor, juros e amortizações passam a vir sozinhos do SND. Os dois estão no extrato da corretora.</p>` : ''}
+    <div class="g2"${rf && o.debAuto ? ' hidden' : ''}><label>${rf ? 'Valor líquido hoje' : usd ? `Saldo em ${MO[moS].n} (${MO[moS].s})` : 'Valor'}<input name="v" inputmode="decimal" required value="${N(rf ? o.valorLiquido : usd ? saldoME(o.conta) : it.valor)}"></label><label>${rf ? 'Valor bruto hoje' : 'Conta'}${rf ? `<input name="vb" inputmode="decimal" required value="${N(o.valorBruto)}">` : `<select name="ct">${Object.entries(CONTAS).map(([k, x]) => `<option value="${k}" ${k === o.conta ? 'selected' : ''}>${x}</option>`).join('')}</select>`}</label></div>
     ${usd ? `<div class="vivo"><div><small>Em reais, pelo ${MO[moS].n} de agora (${fCam.format(fx)})</small><b class="num" id="eBRL">—</b></div></div>` : ''}
     <div class="erro" id="msg"></div>
     <div class="acoes"><button type="button" class="no" id="cx">Cancelar</button><button class="ok">Salvar</button></div></form>`;
@@ -2187,10 +2209,12 @@ function editar(it) {
   if (usd) { const vv = () => { const x = n(dlg.querySelector('[name=v]').value); dlg.querySelector('#eBRL').textContent = x >= 0 ? fBRL.format(x * fx) : '—'; }; dlg.querySelector('[name=v]').addEventListener('input', vv); vv(); }
   dlg.querySelector('#fE').onsubmit = e => {
     e.preventDefault(); const f = new FormData(e.target); const v = n(f.get('v')); if (!(v >= 0)) { dlg.querySelector('#msg').textContent = 'Valor inválido'; return; }
-    const novo = rf ? { tipo: String(f.get('nome')).trim(), valorLiquido: v, valorBruto: n(f.get('vb')) || v, ref: HOJE } : { nome: String(f.get('nome')).trim(), valor: usd ? v * fx : v, conta: f.get('ct'), ...(o.tipo === 'saldo' ? { cxTs: Date.now(), ...(usd ? { valorUSD: v } : o.valorUSD != null ? { valorUSD: v / fx } : {}) } : {}) };
+    const dk = semAc(f.get('dk') || '').replace(/[^A-Z0-9]/g, ''), dq = Math.round(n(f.get('dq')));
+    const novo = rf && o.debAuto ? { tipo: String(f.get('nome')).trim(), ...(dk ? { deb: dk } : {}), ...(dq > 0 ? { q: dq } : {}) } : rf ? { tipo: String(f.get('nome')).trim(), valorLiquido: v, valorBruto: n(f.get('vb')) || v, ref: HOJE, ...(dk ? { deb: dk } : {}), ...(dq > 0 ? { q: dq } : {}) } : { nome: String(f.get('nome')).trim(), valor: usd ? v * fx : v, conta: f.get('ct'), ...(o.tipo === 'saldo' ? { cxTs: Date.now(), ...(usd ? { valorUSD: v } : o.valorUSD != null ? { valorUSD: v / fx } : {}) } : {}) };
     const antes = {}; for (const k in novo) antes[k] = o[k];
     const grava = x => { Object.assign(o, x); if (rf) { o._b = o.valorBruto; o._l = o.valorLiquido; } const m = EDI.get(); m[it.id] = { ...(m[it.id] || {}), ...x }; EDI.set(m); };
     grava(novo); fechar(); mostrar(); toast('Salvo', () => { grava(antes); mostrar(); });
+    if (rf && (novo.deb || novo.q) && D.mercado) { DEB_P = null; debCarrega().then(() => { try { autoRF(D.mercado); } catch (_) {} mostrar(); }); }
   };
   dlg.showModal();
 }
@@ -2206,7 +2230,7 @@ function autoRF(M) {
   // índice incompleto (falha do Banco Central no robô): usa a última série boa guardada neste aparelho
   const okI = x => x && Object.keys(x.ipca || {}).length >= 60 && Object.keys(x.cdi || {}).length >= 12; let I = M.indices;
   try { if (okI(I)) localStorage.setItem('idxOK', JSON.stringify({ ipca: I.ipca, cdi: I.cdi, selic: I.selic })); else { const g = JSON.parse(localStorage.getItem('idxOK') || 'null'); if (okI(g)) I = { ...I, ...g, ...(I.selic ? { selic: I.selic } : {}) }; } } catch (_) {}
-  if (!okI(I)) return;
+  if (!okI(I)) return; IDX = I;
   for (const a of new Set(Object.keys(I.ipca).map(k => k.slice(0, 4)))) { const ms = Object.keys(I.ipca).filter(k => k.startsWith(a)); if (ms.length === 12) IPCA[a] = ms.reduce((f, k) => f * (1 + I.ipca[k]), 1) - 1; }
   const ult = Object.keys(I.ipca).sort().slice(-3).map(k => I.ipca[k]); const ipcaPad = ult.reduce((x, y) => x + y, 0) / (ult.length || 1), cdiPad = Math.pow(1 + (I.selic || 0.1), 1 / 12) - 1;
   const base0 = D.rfRef || '2026-09-25'; // data em que os valores da planilha foram atualizados pela última vez (estimada pela própria curva)
@@ -2230,7 +2254,72 @@ function autoRF(M) {
       const t = cands.find(x => /juros/i.test(r.tipo) ? /Juros/i.test(x.titulo) : !/Juros|Renda|Educa/i.test(x.titulo)) || cands[0];
       if (t) { const T = Math.max(0, (new Date(t.venc) - new Date(HOJE)) / 864e5 / 365.25); const bruto = r.indexador === 'SELIC' || r.taxa == null ? r.valorBruto : r.valorBruto * Math.pow((1 + r.taxa) / (1 + t.taxa), T); r.mtm = { titulo: t.titulo, taxa: t.taxa, data: t.data, bruto, liquido: bruto - Math.max(0, bruto - r.aporte) * (r.ir || 0) }; }
     }
+    debAplica(r);
   }
+}
+// ---------- debêntures: PU na curva, pagamentos e agenda do SND/ANBIMA (arquivos do robô, mercado inteiro) ----------
+let DEB = null, DEBH = {}, DEB_P = null, IDX = null;
+const ehDeb = r => /deb/i.test((r.tipo || '') + ' ' + (r.nome || ''));
+const semAc = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
+// código do título: o informado (Editar) ou o encontrado pelo vencimento + nome do emissor ou taxa
+function debCod(r) {
+  if (r.deb) return r.deb; if (!DEB?.info) return null;
+  const toks = semAc(r.nome).replace(/\bDEB(ENTURE)?S?\b/g, ' ').split(/[^A-Z0-9]+/).filter(t => t.length >= 4);
+  const cand = Object.entries(DEB.info).filter(([, x]) => x[0] === r.vencimento && (!r.indexador || semAc(x[2]).includes(r.indexador === 'IPCA' ? 'IPCA' : 'DI')));
+  const tx = x => { const m = /([\d,]+)\s*%/.exec(x[2]); return m ? parseFloat(m[1].replace(',', '.')) / 100 : null; };
+  const porNome = cand.filter(([k, x]) => toks.some(t => semAc(x[1]).includes(t) || semAc(x[1]).includes(t.slice(0, 5)) || k.startsWith(t.slice(0, 4))));
+  const porTaxa = r.taxa != null ? cand.filter(([, x]) => Math.abs((tx(x) ?? 9) - r.taxa) < 5e-5) : [];
+  const a = porNome.length === 1 ? porNome : porTaxa.length === 1 ? porTaxa : porNome.filter(c => porTaxa.includes(c));
+  return a.length === 1 ? a[0][0] : null;
+}
+// fator de correção do título entre duas datas, pelo índice e taxa da emissão (ex.: "IPCA + 4,75%", "DI + 1,5%", "110% do DI")
+function debFator(ix, a, b) {
+  const I = IDX; if (!I || !(a < b)) return 1; const s = semAc(ix), anos = (new Date(b) - new Date(a)) / 864e5 / 365.25, n = x => parseFloat(x.replace(',', '.')) / 100;
+  const ult = Object.keys(I.ipca).sort().slice(-3).map(k => I.ipca[k]), ipcaPad = ult.reduce((x, y) => x + y, 0) / (ult.length || 1), cdiPad = Math.pow(1 + (I.selic || 0.1), 1 / 12) - 1;
+  let m; if ((m = /IPCA\s*\+\s*([\d,]+)/.exec(s))) return fatorIdx(I.ipca, a, b, ipcaPad) * Math.pow(1 + n(m[1]), anos);
+  if ((m = /DI\s*\+\s*([\d,]+)/.exec(s))) return fatorIdx(I.cdi, a, b, cdiPad) * Math.pow(1 + n(m[1]), anos);
+  if ((m = /([\d,]+)\s*%\s*(DO\s*)?DI/.exec(s))) return fatorIdx(I.cdi, a, b, cdiPad, n(m[1]));
+  return 1;
+}
+// pagamentos de uma debênture (R$ por título), do mais antigo ao mais novo
+const debEvs = k => DEBH[k.slice(0, 4)]?.[k] || [];
+// PU na curva numa data passada: o de hoje trazido para trás, somando o que foi pago no meio
+function debPU(k, b) {
+  const p0 = DEB?.pu?.[k]; if (!(p0 > 0)) return null; const d0 = DEB.d, ix = DEB.info?.[k]?.[2] || '';
+  if (!(b < d0)) return p0; let v = p0; for (const [d, t, x] of debEvs(k)) if (d > b && d <= d0 && t !== 'P') v += x * debFator(ix, d, d0); // prêmio é pago à parte, fora do PU
+  return v / debFator(ix, b, d0);
+}
+// quantidade estimada: valor aplicado ÷ PU na data da aplicação (o usuário confirma em Editar)
+const debQtdEst = (r, k) => { const p = debPU(k, r.dataAplic); return p > 0 && r.aporte > 0 ? Math.max(1, Math.round(r.aporte / p)) : null; };
+const DEB_TP = { J: 'Juros', A: 'Amortização', V: 'Vencimento', R: 'Resgate', P: 'Prêmio' };
+function debAplica(r) {
+  if (!DEB || !ehDeb(r)) return; const k = debCod(r); r.debK = k; if (!k || !(DEB.pu?.[k] > 0)) return;
+  const q = r.q || debQtdEst(r, k); r.debQ = q; r.debQest = !r.q; if (!(q > 0)) return;
+  const info = DEB.info?.[k], ix = info?.[2] || ''; r.debIx = ix; r.debEmissor = info?.[1] || '';
+  if (r.taxa == null) { const m = /([\d,]+)\s*%/.exec(ix); if (m && /IPCA/.test(semAc(ix))) { r.taxa = parseFloat(m[1].replace(',', '.')) / 100; r.taxaEm = true; } }
+  const ir = r.ir > 0 ? faixaIR(diasDe(r.dataAplic, HOJE)) : 0;
+  // pagamentos depois da compra: amortizações devolvem capital (reduzem o custo, como no imposto de renda); juros e prêmios são renda
+  r.evs = debEvs(k).filter(([d]) => d > r.dataAplic && d <= HOJE).map(([d, t, x]) => ({ d, t, v: q * x * (t === 'J' || t === 'P' ? 1 - ir : 1), u: x }));
+  r.amort = r.evs.filter(e => e.t === 'A' || e.t === 'V' || e.t === 'R').reduce((s, e) => s + e.v, 0); r.juros = r.evs.filter(e => e.t === 'J' || e.t === 'P').reduce((s, e) => s + e.v, 0);
+  r.prox = (DEB.ag?.[k] || []).filter(([d]) => d > HOJE).map(([d, t]) => ({ d, t }));
+  r.valorBruto = q * DEB.pu[k]; const ganho = r.valorBruto - (r.aporte - r.amort); r.valorLiquido = r.valorBruto - Math.max(0, ganho) * ir;
+  r.autoDesde = DEB.d; r.debAuto = true;
+  const m = DEB.mk?.[k]; if (m?.[0] > 0) { const b = q * m[0]; r.mtm = { titulo: 'ANBIMA', taxa: m[1], data: DEB.dAn, bruto: b, liquido: b - Math.max(0, b - (r.aporte - r.amort)) * ir }; }
+}
+// valor de uma debênture identificada numa data (fechamentos e variação): quantidade × PU na curva naquela data
+function debLiqEm(r, b) {
+  if (!r.debAuto || !r.debK) return null; if (r.dataAplic && r.dataAplic > b) return 0;
+  const p = debPU(r.debK, b); return p > 0 ? r.debQ * p : null;
+}
+// pagamentos de debêntures que caem no caixa da conta a partir de uma data
+const debCx = (c, ini) => { const o = []; for (const r of D.rendaFixa) if (r.conta === c && r.debAuto) for (const e of r.evs || []) if (e.d > ini && e.d <= HOJE) o.push({ d: e.d, n: `${DEB_TP[e.t] || 'Pagamento'} ${r.debK}`, v: e.v }); return o; };
+function debCarrega() {
+  if (!D.rendaFixa.some(ehDeb)) return Promise.resolve();
+  return (DEB_P ||= fetch('debentures.json', { cache: 'no-store' }).then(x => (x.ok ? x.json() : null)).then(async j => {
+    if (!j?.pu) return; DEB = j;
+    const pfs = new Set(); for (const r of D.rendaFixa) if (ehDeb(r)) { const k = debCod(r); if (k) pfs.add(k.slice(0, 4)); }
+    await Promise.all([...pfs].map(pf => fetch(`deb/${pf}.json`, { cache: 'no-store' }).then(x => (x.ok ? x.json() : {})).then(h => { DEBH[pf] = h; }).catch(() => {})));
+  }).catch(() => {}));
 }
 async function mercado() {
   try { const r = await fetch('mercado.json', { cache: 'no-store' }); if (!r.ok) return; const M = await r.json(); if (!M.acoes) return;
@@ -2245,6 +2334,7 @@ async function mercado() {
     divHist().then(() => { if (/^#(analise|indicador|projecoes)/.test(location.hash)) mostrar(); }).catch(() => {});
     setTimeout(() => corrigeProv().catch(() => {}), 6000);
     try { autoRF(M); } catch (_) {}
+    debCarrega().then(() => { if (!DEB) return; try { autoRF(M); } catch (_) {} if (!dlg.open) { const y = scrollY; mostrar(); scrollTo(0, y); } });
     C.data = M.geradoEm; C.aoVivo = true; const y = scrollY; mostrar(); scrollTo(0, y); if (!celebra.feito) { celebra.feito = true; setTimeout(celebra, 3000); }
   } catch (_) {}
 }
