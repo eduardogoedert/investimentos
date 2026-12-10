@@ -18,9 +18,12 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - run: node robo/atualiza.mjs
+      - name: Debêntures
+        continue-on-error: true
+        run: node robo/debentures.mjs
       - run: |
           git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for f in mercado.json fiihist.json fechos.json exthist.json acoeshist.json cothist.json intradia.json; do [ -f $f ] && git add $f; done;  (git diff --cached --quiet || git commit -m "mercado: atualização automática") && git pull --rebase && git push
+          for f in mercado.json fiihist.json fechos.json exthist.json acoeshist.json cothist.json intradia.json debentures.json; do [ -f $f ] && git add $f; done; [ -d deb ] && git add deb;  (git diff --cached --quiet || git commit -m "mercado: atualização automática") && git pull --rebase && git push
       # notificações: só funciona com o segredo FIREBASE_SA; o log não mostra nada da carteira
       - name: Notificações
         if: always()
