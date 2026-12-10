@@ -19,8 +19,10 @@
 </head>
 <body>
 <div id="abertura" aria-hidden="true"><style>
-#abertura{position:fixed;inset:0;z-index:9999;background:#1f3d5c;display:flex;align-items:center;justify-content:center;transition:opacity .28s ease;overflow:hidden}
-#abertura.sai{opacity:0;pointer-events:none}
+#abertura{position:fixed;inset:0 0 auto 0;height:100vh;height:100dvh;z-index:9999;background:linear-gradient(100deg,#12233a 0%,#1f3d5c 60%,#2d5784 100%);display:flex;align-items:center;justify-content:center;overflow:hidden}
+#abertura::after{content:"";position:absolute;right:-70px;top:-80px;width:220px;height:220px;border-radius:50%;border:28px solid rgb(255 255 255 / .05);pointer-events:none}
+#abertura.sai{pointer-events:none}
+#abertura.sai .ab{opacity:0;transition:opacity .18s ease}
 #abertura .ab{display:flex;align-items:center;gap:14px}
 #abertura svg{width:92px;height:92px;flex:none;position:relative;z-index:1;overflow:visible}
 #abertura path{fill:#fff;fill-opacity:0;stroke:#fff;stroke-width:26;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:abT .62s cubic-bezier(.5,0,.3,1) forwards,abF .28s ease .6s forwards}
@@ -36,7 +38,9 @@
   if(sessionStorage.getItem('ab')||matchMedia('(prefers-reduced-motion: reduce)').matches||!a.animate){a.remove();return}
   sessionStorage.setItem('ab','1');
   var s=a.querySelector('svg'),t=a.querySelector('b'),w=t.parentNode,fim=false;
-  function sai(){if(fim)return;fim=true;a.classList.add('sai');setTimeout(function(){a.remove()},320)}
+  // saída: o azul se recolhe até virar o próprio cabeçalho, sem passar pelo fundo claro
+  function sai(){if(fim)return;fim=true;a.classList.add('sai');var h=document.querySelector('.topo'),alt=h?h.getBoundingClientRect().bottom:0;
+    a.animate([{height:a.offsetHeight+'px'},{height:Math.max(alt,0)+'px'}],{duration:420,delay:120,easing:'cubic-bezier(.65,0,.25,1)',fill:'forwards'}).onfinish=function(){a.animate([{opacity:1},{opacity:0}],{duration:150,fill:'forwards'}).onfinish=function(){a.remove()}}}
   // logo começa no centro: desloca à direita metade do espaço do texto
   function d(){return (w.offsetWidth+14)/2}
   s.style.transform='translateX('+d()+'px)';
@@ -45,7 +49,7 @@
     s.animate([{transform:'translateX('+k+'px)'},{transform:'none'}],{duration:380,easing:e,fill:'forwards'});
     t.animate([{transform:'translateX(-105%)'},{transform:'none'}],{duration:440,delay:40,easing:e,fill:'forwards'});
   },820);
-  setTimeout(sai,1650);
+  setTimeout(sai,1500);
   a.addEventListener('click',sai);
 })();
 </script></div>
