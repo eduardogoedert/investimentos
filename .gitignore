@@ -1,0 +1,5 @@
+# dados pessoais nunca entram no repositório
+dados.json
+conferencia.md
+importacao/
+*.xlsx

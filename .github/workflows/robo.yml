@@ -1,0 +1,53 @@
+name: Robô de mercado
+on:
+  schedule:
+    - cron: '3,18,33,48 13-21 * * 1-5'   # a cada 15 minutos no pregão (horário de Brasília = UTC-3)
+    - cron: '30 22 * * 1-5'      # fechamento
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  atualiza:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: robo
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node robo/atualiza.mjs
+      - run: |
+          git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for f in mercado.json fiihist.json fechos.json exthist.json acoeshist.json cothist.json intradia.json; do [ -f $f ] && git add $f; done;  (git diff --cached --quiet || git commit -m "mercado: atualização automática") && git pull --rebase && git push
+      # notificações: só funciona com o segredo FIREBASE_SA; o log não mostra nada da carteira
+      - name: Notificações
+        if: always()
+        continue-on-error: true
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+        run: node robo/avisos.mjs
+  # o agendamento do GitHub falha com frequência; por isso cada execução espera e aciona a próxima
+  proximo:
+    needs: atualiza
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+        run: |
+          agora=$(date -u +%s); dia=$(date -u +%u); hm=$((10#$(date -u +%H%M)))
+          if [ "$dia" -le 5 ] && [ "$hm" -ge 1250 ] && [ "$hm" -lt 2140 ]; then espera=720
+          else
+            alvo=$(date -u -d "today 12:55" +%s); [ "$alvo" -le "$agora" ] && alvo=$(date -u -d "tomorrow 12:55" +%s)
+            while [ "$(date -u -d "@$alvo" +%u)" -gt 5 ]; do alvo=$((alvo+86400)); done
+            espera=$((alvo-agora)); [ "$espera" -gt 18000 ] && espera=18000
+          fi
+          echo "espera $espera s"; sleep "$espera"
+          # se outra execução mais nova já começou, ela continua a corrente
+          novas=$(gh api "repos/$REPO/actions/workflows/robo.yml/runs?per_page=10" --jq "[.workflow_runs[] | select(.id > $RUN)] | length")
+          if [ "$novas" = "0" ]; then gh api -X POST "repos/$REPO/actions/workflows/robo.yml/dispatches" -f ref=main; echo acionado; else echo "ja ha $novas mais nova(s)"; fi
+
