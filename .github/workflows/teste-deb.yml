@@ -2,7 +2,7 @@ name: Teste debêntures
 on:
   push:
     branches: [claude/project-thread-zabx13]
-    paths: [teste/deb.mjs, .github/workflows/teste-deb.yml]
+    paths: [robo/debentures.mjs, .github/workflows/teste-deb.yml]
 permissions:
   contents: write
 jobs:
@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
-      - run: node teste/deb.mjs
+      - run: node robo/debentures.mjs
       - run: |
           git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add teste/deb-saida.json && git commit -m "teste: saída" && git push
+          git add debentures.json deb && git commit -m "debêntures: histórico inicial" && git push
