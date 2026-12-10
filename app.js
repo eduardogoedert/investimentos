@@ -9,7 +9,7 @@ const LS = {
   setItem: (k, v) => { v = String(v); let ant = null; try { ant = localStorage.getItem(k); } catch (_) {} localStorage.setItem(k, v); try { if (k !== 'hist' && k !== 'fechos' && k !== 'avisos' && k !== 'nomes' && SYNC.includes(k) && ant !== v) histReg(k, ant, v); } catch (_) {} if (LS.sobe && SYNC.includes(k)) LS.sobe(k, v); },
   sobe: null,
 };
-let D = null;                 // dados importados
+let D = null; let DEB = null, DEBH = {}, DEB_P = null, IDX = null; // debêntures (arquivos do robô)                 // dados importados
 // ---------- histórico: registro central ----------
 const HIST = { pend: [], t: 0, mudo: false, fixo: null, quem: 'Você' };
 const hJ = (x, pad) => { if (x == null || x === '') return pad; try { return JSON.parse(x); } catch (_) { return x; } };
@@ -71,7 +71,7 @@ const CAT = {
   emprestimos: { nome: 'Empréstimos', emoji: '🤝', cor: '#c9cfd9' },
 };
 const ORDEM = ['acoes', 'fiis', 'rf', 'exterior', 'caixa', 'poupanca', 'emprestimos'];
-const COR_RENDA = { acoes: '#2f7de1', fiis: '#00b89c', eua: '#b146c2', valor: '#2f7de1', receber: '#a9c3ea' };
+const COR_RENDA = { acoes: '#2f7de1', fiis: '#00b89c', eua: '#b146c2', rf: '#d98c1f', valor: '#2f7de1', receber: '#a9c3ea' };
 
 // ---------- formatos ----------
 const fBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -228,13 +228,14 @@ function carteira() {
 // ---------- renda (proventos) ----------
 function rendaMensal() {
   const m = new Map();
-  const add = (mes, k, v) => { if (!m.has(mes)) m.set(mes, { mes, acoes: 0, fiis: 0, eua: 0, receber: 0, rA: 0, rF: 0, rE: 0 }); m.get(mes)[k] += v; };
+  const add = (mes, k, v) => { if (!m.has(mes)) m.set(mes, { mes, acoes: 0, fiis: 0, eua: 0, rf: 0, receber: 0, rA: 0, rF: 0, rE: 0 }); m.get(mes)[k] += v; };
   for (const p of D.proventos) { if (!filtro(p.conta) || !p.dataPgto) continue; if (p.dataPgto > HOJE) { add(p.dataPgto.slice(0, 7), 'receber', p.liquido); add(p.dataPgto.slice(0, 7), p.ext ? 'rE' : D.ativos[p.ticker]?.classe === 'fii' ? 'rF' : 'rA', p.liquido); } else add(p.dataPgto.slice(0, 7), p.ext ? 'eua' : D.ativos[p.ticker]?.classe === 'fii' ? 'fiis' : 'acoes', p.liquido); }
   for (const f of D.rendimentosFII) if (filtro(f.conta)) add(f.mes, 'fiis', fiiVal(f));
   for (const x of fiiEstMes()) if (filtro(x.conta)) { add(MES_ATUAL, 'receber', x.v); add(MES_ATUAL, 'rF', x.v); }
   if (filtro(CUSD)) for (const r of D.rendaMensal) if (r.usaBRL) add(r.mes, 'eua', r.usaBRL);
+  for (const p of debProv()) if (filtro(p.conta)) add(p.mes, 'rf', p.liquido); // juros de debêntures
   const arr = [...m.values()].sort((a, b) => (a.mes < b.mes ? -1 : 1));
-  arr.forEach(r => (r.total = r.acoes + r.fiis + r.eua));
+  arr.forEach(r => (r.total = r.acoes + r.fiis + r.eua + r.rf));
   return arr;
 }
 function media12(arr, ate) {
@@ -387,10 +388,10 @@ function linha(el, dados, resumo) {
   };
   new ResizeObserver(draw).observe(el);
 }
-const resRenda = d => [[mBR(d.mes) + (d.prev ? ' prev.' : ''), R(d.total)], ['Ações', N(d.acoes)], ['FIIs', N(d.fiis)], d.receber ? ['A receber', N(d.receber)] : ['Exterior', N(d.eua)]];
+const resRenda = d => [[mBR(d.mes) + (d.prev ? ' prev.' : ''), R(d.total)], ['Ações', N(d.acoes)], ['FIIs', N(d.fiis)], d.receber ? ['A receber', N(d.receber)] : d.rf > 0 ? ['Exterior · RF', N(d.eua) + ' · ' + N(d.rf)] : ['Exterior', N(d.eua)]];
 // gráficos em dólar (só com o seletor em Exterior): cada mês convertido pelo dólar daquele mês
 const fxMes = (m, mo = 'USD') => { const hoje = fxDe(mo); if (m >= MES_ATUAL) return hoje; const o = D.mercado?.indices?.[ixMo(mo)]?.[m]; if (o > 1) return o; if (mo !== 'USD') return hoje; const r = D.rendaMensal.find(x => x.mes === m && x.usaUSD > 0 && x.usaBRL > 0); if (r) return r.usaBRL / r.usaUSD; const l = D.lancamentos.filter(x => x.cambio > 1 && x.data.slice(0, 7) <= m).pop(); return l ? l.cambio : hoje; };
-const cvUSD = (rows, mo = 'USD') => rows.map(x => { const q = fxMes(x.mes, mo), o = { ...x }; for (const k of ['acoes', 'fiis', 'eua', 'total', 'receber', 'valor', 'aporte']) if (typeof o[k] === 'number') o[k] /= q; return o; });
+const cvUSD = (rows, mo = 'USD') => rows.map(x => { const q = fxMes(x.mes, mo), o = { ...x }; for (const k of ['acoes', 'fiis', 'eua', 'rf', 'total', 'receber', 'valor', 'aporte']) if (typeof o[k] === 'number') o[k] /= q; return o; });
 const comUSD = (f, mo = 'USD') => Object.assign((...a) => { USDF = mo; try { return f(...a); } finally { USDF = false; } }, { usd: mo });
 const btUSD = (on, mo = 'USD') => (on ? `<button class="mini" data-usd type="button">${emUSD ? 'Ver em R$' : 'Ver em ' + MO[mo].s}</button>` : '');
 document.addEventListener('click', e => { if (!e.target.closest?.('[data-usd]')) return; e.preventDefault(); emUSD = !emUSD; const y = scrollY; mostrar(); scrollTo(0, y); });
@@ -921,6 +922,7 @@ async function detProvDados(pref) {
       rep = true; for (const [t, x] of w) { const k = t + '|' + f.conta; porF.set(k, (porF.get(k) || 0) + f.valor * x / tw); } }
     for (const [k, v] of porF) add(k.split('|')[0], '🏢', porAno ? '' : mBR(pref), v); }
   if (quer('fiis') && MES_ATUAL.startsWith(pref)) for (const x of fiiEstMes()) if (filtro(x.conta)) add(x.t, '🏢', 'estimado', x.v, true);
+  if (quer('rf')) for (const p of debProv()) if (filtro(p.conta) && p.dataPgto.startsWith(pref)) add(p.ticker, '🏦', dBR(p.dataPgto).slice(0, 5), p.liquido);
   if (quer('exterior') && filtro(CUSD)) for (const r of D.rendaMensal) if (r.usaBRL && r.mes.startsWith(pref) && r.mes <= MES_ATUAL) { if (EXTW?.rep.has(r.mes)) { repX = true; for (const p of EXTREP) if (p.mes === r.mes) add(p.ticker, '🌎', mBR(p.mes), p.liquido, false, p.usdLiq); } else add('Exterior, total', '🌎', mBR(r.mes), r.usaBRL, false, r.usaUSD); }
   const L = [...g.values()], rec = L.filter(o => !o.fut).sort((a, b) => b.v - a.v), pen = L.filter(o => o.fut).sort((a, b) => (a.dt < b.dt ? -1 : a.dt > b.dt ? 1 : b.v - a.v)), som = l => l.reduce((t, o) => t + o.v, 0);
   const col = (tit, l) => `<div class="colp"><div class="cab"><small>${tit}</small><b class="num">${fBRL.format(som(l))}</b></div>${l.length ? `<ul>${l.map(o => `<li><span class="n">${esc(o.nome)}</span><span class="v num">${N(o.v)}</span><span class="d num">${[porAno ? '' : esc(o.dt), o.usd > 0 ? fMo(o.mo)(o.usd) : ''].filter(Boolean).join(' · ')}</span></li>`).join('')}</ul>` : '<p class="vazio">—</p>'}</div>`;
@@ -933,10 +935,11 @@ async function abrirDetProv(pref, rotulo) {
   dlg.querySelector('#cx').onclick = fechar; dlg.showModal(); dlg.scrollTop = 0; dlg.querySelectorAll('*').forEach(x => { if (x.scrollTop) x.scrollTop = 0; });
 }
 V.proventos = () => {
-  const KP = { acoes: 'acoes', fiis: 'fiis', exterior: 'eua' }, kp = KP[catProv], CLP = { acoes: 'acao', fiis: 'fii' }[catProv];
-  const daCat = t => catProv === 'tudo' || (D.ativos[t]?.classe === 'exterior' ? catProv === 'exterior' : CLP ? (D.ativos[t]?.classe === 'fii' ? 'fii' : 'acao') === CLP : false);
+  const KP = { acoes: 'acoes', fiis: 'fiis', exterior: 'eua', rf: 'rf' }, kp = KP[catProv], CLP = { acoes: 'acao', fiis: 'fii' }[catProv];
+  const DP = debProv(), DK = new Map(DP.map(p => [p.ticker, p.deb]));
+  const daCat = t => catProv === 'tudo' || (DK.has(t) ? catProv === 'rf' : D.ativos[t]?.classe === 'exterior' ? catProv === 'exterior' : CLP ? (D.ativos[t]?.classe === 'fii' ? 'fii' : 'acao') === CLP : false);
   let r = rendaMensal(); const ult = addMes(MES_ATUAL, -1);
-  if (kp) { r = r.map(x => ({ mes: x.mes, acoes: 0, fiis: 0, eua: 0, receber: 0, rA: 0, rF: 0, rE: 0, [kp]: x[kp], total: x[kp], ...(kp === 'acoes' ? { rA: x.rA } : kp === 'fiis' ? { rF: x.rF } : { rE: x.rE }) })); const i0 = r.findIndex(x => x.total > 0); r = i0 < 0 ? [] : r.slice(i0); }
+  if (kp) { r = r.map(x => ({ mes: x.mes, acoes: 0, fiis: 0, eua: 0, rf: 0, receber: 0, rA: 0, rF: 0, rE: 0, [kp]: x[kp], total: x[kp], ...(kp === 'acoes' ? { rA: x.rA } : kp === 'fiis' ? { rF: x.rF } : kp === 'eua' ? { rE: x.rE } : {}) })); const i0 = r.findIndex(x => x.total > 0); r = i0 < 0 ? [] : r.slice(i0); }
   // FIIs: esperado por mês = último rendimento por cota × cotas de hoje (estimativa)
   const esp = catProv === 'tudo' || catProv === 'fiis' ? fiisEsperados() : [];
   const espTot = esp.reduce((t, x) => t + x.v, 0);
@@ -952,16 +955,16 @@ V.proventos = () => {
   const serie = r.filter(x => x.mes >= ini && x.mes <= MES_ATUAL).map(x => (x.mes === MES_ATUAL && (x.rA || x.rF || x.rE) ? { ...x, acoes: x.acoes + x.rA, fiis: x.fiis + x.rF, eua: x.eua + x.rE, total: x.total + x.rA + x.rF + x.rE, prev: x.rA + x.rF + x.rE, receber: 0 } : x)).map(x => ({ ...x, rot: longo ? (x.mes.endsWith('-01') ? x.mes.slice(0, 4) : '') : mBR(x.mes).slice(0, 3), forca: longo }));
   // ranking por ativo (12m)
   const rk = new Map(); const lim = addMes(MES_ATUAL, -12) + '-31';
-  for (const p of [...D.proventos, ...FIIREP, ...EXTREP]) if (filtro(p.conta) && p.dataPgto > lim && p.dataPgto <= HOJE && daCat(p.ticker)) rk.set(p.ticker, (rk.get(p.ticker) || 0) + p.liquido);
+  for (const p of [...D.proventos, ...FIIREP, ...EXTREP, ...DP]) if (filtro(p.conta) && p.dataPgto > lim && p.dataPgto <= HOJE && daCat(p.ticker)) rk.set(p.ticker, (rk.get(p.ticker) || 0) + p.liquido);
   const rank = [...rk.entries()].sort((a, b) => b[1] - a[1]), rkT = rank.reduce((t, x) => t + x[1], 0) || 1;
-  const rkA = new Map(), limA = addMes(MES_ATUAL, -24) + '-31'; for (const p of [...D.proventos, ...FIIREP, ...EXTREP]) if (filtro(p.conta) && p.dataPgto > limA && p.dataPgto <= lim && daCat(p.ticker)) rkA.set(p.ticker, (rkA.get(p.ticker) || 0) + p.liquido);
-  const posV = new Map(carteira().itens.filter(i => i.qtd > 0).map(i => [i.id, i.valor]));
+  const rkA = new Map(), limA = addMes(MES_ATUAL, -24) + '-31'; for (const p of [...D.proventos, ...FIIREP, ...EXTREP, ...DP]) if (filtro(p.conta) && p.dataPgto > limA && p.dataPgto <= lim && daCat(p.ticker)) rkA.set(p.ticker, (rkA.get(p.ticker) || 0) + p.liquido);
+  const posV = new Map(carteira().itens.filter(i => i.qtd > 0).map(i => [i.id, i.valor])); for (const i of carteira().itens) if (i.rf?.debAuto) posV.set(i.rf.debK, (posV.get(i.rf.debK) || 0) + i.valor);
   const hjP = (() => { const fut = provFuturos().filter(p => daCat(p.ticker)), pg = fut.filter(p => p.dataPgto === HOJE), px = fut.find(p => p.dataPgto > HOJE), alvo = pg.length ? pg : px ? fut.filter(p => p.dataPgto === px.dataPgto) : []; if (!alvo.length) return null;
     const jun = new Map(); for (const p of fut) { const k = p.dataPgto + '|' + p.ticker, o = jun.get(k) || { t: p.ticker, d: p.dataPgto, v: 0, u: 0, ext: p.ext, conta: p.conta, est: p.dtEst || p.dtRol }; o.v += p.liquido; o.u += p.usdLiq || 0; jun.set(k, o); }
     return { tot: fut.reduce((t, p) => t + p.liquido, 0), hoje: !!pg.length, d: alvo[0].dataPgto, v: alvo.reduce((t, p) => t + p.liquido, 0), t: alvo[0].ticker, nt: new Set(alvo.map(p => p.ticker)).size, lista: [...jun.values()].sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : b.v - a.v)) }; })();
   const anual = new Map(); for (const x of r) { if (x.mes > MES_ATUAL) continue; const a = x.mes.slice(0, 4); anual.set(a, (anual.get(a) || 0) + x.total); }
   tela.innerHTML = `
-  <div class="abas" id="catP" style="margin-bottom:12px">${[['tudo', 'Tudo'], ['acoes', 'Ações'], ['fiis', 'FIIs'], ['exterior', 'Exterior']].map(([k, n]) => `<button data-k="${k}" class="${k === catProv ? 'on' : ''}">${n}</button>`).join('')}</div>
+  <div class="abas" id="catP" style="margin-bottom:12px">${[['tudo', 'Tudo'], ['acoes', 'Ações'], ['fiis', 'FIIs'], ['exterior', 'Exterior'], ...(DP.length ? [['rf', 'RF']] : [])].map(([k, n]) => `<button data-k="${k}" class="${k === catProv ? 'on' : ''}">${n}</button>`).join('')}</div>
   <div class="duo">
     ${hjP ? `<div class="destaque" id="pHj" data-ex="phj" role="button" aria-expanded="false"><div class="rot">💰 ${hjP.hoje ? 'Hoje' : 'Próximo'} <i>▾</i></div><div class="v num">${RG(hjP.v)}</div><div class="s num mut">${hjP.hoje ? '' : dBR(hjP.d).slice(0, 5) + ' · '}${hjP.nt === 1 ? esc(hjP.t) : hjP.nt + ' ativos'}</div></div>` : `<div class="destaque"><div class="rot">💰 Próximo</div><div class="v num">—</div><div class="s mut">nada anunciado</div></div>`}
     <div class="destaque" id="pMes" data-ex="pmes" role="button" aria-expanded="false"><div class="rot">Em ${mBR(MES_ATUAL)} <i>▾</i></div><div class="v num" id="pMesV">—</div><div class="s num mut" id="pMesS"></div></div>
@@ -972,14 +975,14 @@ V.proventos = () => {
   <section class="card"><h2>Proventos${btUSD(podeU, moV)}</h2>
     <div class="abas" id="visP">${[['media', 'Média 12 m'], ['mes', 'Mês a mês'], ['ano', 'Por ano']].map(([k, n]) => `<button data-k="${k}" class="${k === visP ? 'on' : ''}">${n}</button>`).join('')}</div>
     ${visP === 'mes' ? `<div class="abas" id="per">${[12, 24, 60, 0].map(n => `<button data-n="${n}" class="${n === periodoRenda ? 'on' : ''}">${n === 0 ? 'Tudo' : n === 60 ? '5 anos' : n + ' meses'}</button>`).join('')}</div>` : ''}
-    <div class="fig" id="gR"></div>${kp || media ? '' : `<div class="leg"><span><i style="background:${COR_RENDA.acoes}"></i>Ações</span><span><i style="background:${COR_RENDA.fiis}"></i>FIIs</span><span><i style="background:${COR_RENDA.eua}"></i>Exterior</span>${porAno ? `<span><i style="background:${COR_RENDA.receber}"></i>A receber</span>` : ''}</div>`}<div class="bensAc" id="pAc">${media ? '' : '<button class="mini" id="btDet" type="button">🔍 Discriminar</button>'}<button class="mini" id="pMed" type="button" aria-expanded="false">📋 Histórico <i>▾</i></button></div>
+    <div class="fig" id="gR"></div>${kp || media ? '' : `<div class="leg"><span><i style="background:${COR_RENDA.acoes}"></i>Ações</span><span><i style="background:${COR_RENDA.fiis}"></i>FIIs</span><span><i style="background:${COR_RENDA.eua}"></i>Exterior</span>${DP.length ? `<span><i style="background:${COR_RENDA.rf}"></i>Renda fixa</span>` : ''}${porAno ? `<span><i style="background:${COR_RENDA.receber}"></i>A receber</span>` : ''}</div>`}<div class="bensAc" id="pAc">${media ? '' : '<button class="mini" id="btDet" type="button">🔍 Discriminar</button>'}<button class="mini" id="pMed" type="button" aria-expanded="false">📋 Histórico <i>▾</i></button></div>
     <div class="dobraEvo" id="pHistPx"><div><div style="padding-top:10px"><div class="colh"><span>Ano · média por mês</span><span>Recebido</span></div><div class="anos">${(() => { const ys = new Map(); for (const x of r) { if (x.mes > MES_ATUAL || !(x.total > 0)) continue; const a = x.mes.slice(0, 4); if (!ys.has(a)) ys.set(a, []); ys.get(a).push(x); }
       return [...ys].reverse().map(([a, ms]) => { const t = ms.reduce((q, x) => q + x.total, 0), nm = a === ano ? +MES_ATUAL.slice(5) : 12 - (+ms[0].mes.slice(5) - 1) * (a === [...ys.keys()][0] ? 1 : 0);
         return `<details${a === ano ? ' open' : ''}><summary><span class="n">${a}</span><span class="v num"${a === ano ? ' id="pHAnoV"' : ''}>${R(t)}</span><span class="d num"${a === ano ? ` id="pHAnoM" data-nm="${nm}"` : ''}>média ${R(t / Math.max(1, nm))}</span><span class="p"></span></summary><ul class="lista">${ms.slice().reverse().map(x => `<li class="fixo" data-mes="${x.mes}" role="button"><span class="n">${mBR(x.mes)}${x.mes === MES_ATUAL ? ' <small class="mut">até hoje</small>' : ''}</span><span class="v num"><span${x.mes === MES_ATUAL ? ' id="pHMesV"' : ''}>${N(x.total)}</span> <i class="mut">›</i></span></li>`).join('')}</ul></details>`; }).join(''); })()}</div></div></div>
   </section>
   </div><div>
   ${cardEsperados(esp)}
-  ${rank.length ? `<section class="card"><h2>Por ativo <span>12 meses</span></h2><div class="colh"><span>Ativo · % do total</span><span>Recebido · rende hoje</span></div><ul class="lista">${rank.map(([t, v]) => { const vp = posV.get(t), a0 = rkA.get(t) || 0; return `<li data-id="${esc(t)}"><span class="n">${D.ativos[t]?.classe === 'fii' ? '🏢' : D.ativos[t]?.classe === 'exterior' ? '🌎' : '📈'} ${esc(t)}</span><span class="v num">${R(v)}</span><span class="d num">${P(v / rkT)}${a0 > 0 ? ` · <span class="${sinal(v - a0)}">${Ps(v / a0 - 1)}</span> em 1 ano` : ''}</span><span class="p num mut">${vp ? P(v / vp) + ' a.a.' : 'vendido'}</span></li>`; }).join('')}</ul></section>` : ''}
+  ${rank.length ? `<section class="card"><h2>Por ativo <span>12 meses</span></h2><div class="colh"><span>Ativo · % do total</span><span>Recebido · rende hoje</span></div><ul class="lista">${rank.map(([t, v]) => { const vp = posV.get(t), a0 = rkA.get(t) || 0; return `<li data-id="${esc(DK.get(t) || t)}"><span class="n">${DK.has(t) ? '🏦' : D.ativos[t]?.classe === 'fii' ? '🏢' : D.ativos[t]?.classe === 'exterior' ? '🌎' : '📈'} ${esc(t)}</span><span class="v num">${R(v)}</span><span class="d num">${P(v / rkT)}${a0 > 0 ? ` · <span class="${sinal(v - a0)}">${Ps(v / a0 - 1)}</span> em 1 ano` : ''}</span><span class="p num mut">${vp ? P(v / vp) + ' a.a.' : 'vendido'}</span></li>`; }).join('')}</ul></section>` : ''}
   </div></div>`;
   let selP = null; const btDet = tela.querySelector('#btDet'); const cap = f => (d, a) => { selP = d; if (btDet) btDet.textContent = '🔍 Discriminar · ' + (porAno ? d.rot : mBR(d.mes)); return f(d, a); };
   { const cM = tela.querySelector('#pMes'), px = tela.querySelector('#pMesPx'); detProvDados(MES_ATUAL).then(d => { if (!cM.isConnected) return; cM.querySelector('#pMesV').innerHTML = RG(d.rec + d.pen); cM.querySelector('#pMesS').textContent = d.pen > 0.5 ? (d.pen >= 1000 ? 'R$ ' + curto(d.pen) : R(d.pen)) + ' a receber' : 'recebidos';
@@ -993,9 +996,9 @@ V.proventos = () => {
     ph.querySelectorAll('li[data-mes]').forEach(li => li.addEventListener('click', () => abrirDetProv(li.dataset.mes, mBR(li.dataset.mes)))); }
   btDet?.addEventListener('click', () => selP && abrirDetProv(porAno ? selP.rot : selP.mes, porAno ? selP.rot : mBR(selP.mes)));
   if (media) barras(tela.querySelector('#gR'), (U ? serieMedia12(cvUSD(r, moV), ult) : h12).map(x => ({ ...x, rot: x.mes.endsWith('-01') ? x.rot : '', forca: true })), ['valor'], wr(resMedia));
-  else if (porAno) { const m = new Map(); const anoH = MES_ATUAL.slice(0, 4); for (const x of (U ? cvUSD(r, moV) : r).filter(x => x.mes <= anoH + '-12')) { const a = x.mes.slice(0, 4), o = m.get(a) || { mes: a + '-12', rot: a, forca: true, acoes: 0, fiis: 0, eua: 0, total: 0, receber: 0, n: 0 }; o.receber += x.receber || 0; if (x.mes > MES_ATUAL) { m.set(a, o); continue; } o.acoes += x.acoes; o.fiis += x.fiis; o.eua += x.eua; o.total += x.total; o.n = a === MES_ATUAL.slice(0, 4) ? +MES_ATUAL.slice(5) : 12; m.set(a, o); }
-    barras(tela.querySelector('#gR'), [...m.values()].sort((x, y) => (x.rot < y.rot ? -1 : 1)), kp ? [kp] : ['acoes', 'fiis', 'eua', 'receber'], wr(cap((d, a) => [[d.rot, R(d.total)], ['Por mês', N(d.total / d.n)], d.receber > 0 ? ['A receber no ano', N(d.receber)] : d.n < 12 ? ['Ano em curso', d.n + ' meses'] : ['Sobre ' + (a ? a.rot : '—'), a && a.total > 0 ? `<span class="${sinal(d.total - a.total)}">${Ps(d.total / a.total - 1)}</span>` : '—']]))); }
-  else barras(tela.querySelector('#gR'), U ? cvUSD(serie, moV) : serie, kp ? [kp] : ['acoes', 'fiis', 'eua'], wr(cap(kp ? d => [[mBR(d.mes), R(d.total)]] : resRenda)));
+  else if (porAno) { const m = new Map(); const anoH = MES_ATUAL.slice(0, 4); for (const x of (U ? cvUSD(r, moV) : r).filter(x => x.mes <= anoH + '-12')) { const a = x.mes.slice(0, 4), o = m.get(a) || { mes: a + '-12', rot: a, forca: true, acoes: 0, fiis: 0, eua: 0, rf: 0, total: 0, receber: 0, n: 0 }; o.receber += x.receber || 0; if (x.mes > MES_ATUAL) { m.set(a, o); continue; } o.acoes += x.acoes; o.fiis += x.fiis; o.eua += x.eua; o.rf += x.rf || 0; o.total += x.total; o.n = a === MES_ATUAL.slice(0, 4) ? +MES_ATUAL.slice(5) : 12; m.set(a, o); }
+    barras(tela.querySelector('#gR'), [...m.values()].sort((x, y) => (x.rot < y.rot ? -1 : 1)), kp ? [kp] : ['acoes', 'fiis', 'eua', 'rf', 'receber'], wr(cap((d, a) => [[d.rot, R(d.total)], ['Por mês', N(d.total / d.n)], d.receber > 0 ? ['A receber no ano', N(d.receber)] : d.n < 12 ? ['Ano em curso', d.n + ' meses'] : ['Sobre ' + (a ? a.rot : '—'), a && a.total > 0 ? `<span class="${sinal(d.total - a.total)}">${Ps(d.total / a.total - 1)}</span>` : '—']]))); }
+  else barras(tela.querySelector('#gR'), U ? cvUSD(serie, moV) : serie, kp ? [kp] : ['acoes', 'fiis', 'eua', 'rf'], wr(cap(kp ? d => [[mBR(d.mes), R(d.total)]] : resRenda)));
   tela.querySelectorAll('#catP button').forEach(b => b.addEventListener('click', () => { catProv = b.dataset.k; V.proventos(); }));
   tela.querySelectorAll('#per button').forEach(b => b.addEventListener('click', () => { periodoRenda = +b.dataset.n; const y = scrollY; V.proventos(); scrollTo(0, y); }));
   tela.querySelectorAll('#visP button').forEach(b => b.addEventListener('click', () => { visP = b.dataset.k; const y = scrollY; V.proventos(); scrollTo(0, y); }));
@@ -1994,20 +1997,21 @@ function aporteMes(c, m) {
   for (const r of D.rendaFixa) if (r.conta === c) { if ((r.dataAplic || '').slice(0, 7) === m) s += r.aporte; if ((r.vencimento || '').slice(0, 7) === m) s -= r.valorLiquido; }
   for (const p of D.proventos) if (p.conta === c && (p.dataPgto || '').slice(0, 7) === m && p.dataPgto <= HOJE) s -= p.liquido;
   for (const f of D.rendimentosFII) if (f.conta === c && f.mes === m) s -= fiiVal(f);
+  for (const r of D.rendaFixa) if (r.conta === c && r.debAuto) for (const e of r.evs || []) if (e.d.slice(0, 7) === m) s -= e.v; // juros e amortizações de debêntures
   if (c === CUSD) for (const r of D.rendaMensal) if (r.mes === m && r.usaBRL) s -= r.usaBRL;
   return { v: Math.max(0, Math.round(s * 100) / 100), est: true };
 }
 // fechamentos da planilha + meses fechados pelo app; os mais antigos que três meses ficam guardados e não mudam mais
 function fechs() {
-  const k0 = [D.lancamentos.length, D.rendaFixa.length, D.aportes.length, D.proventos.length, FECHOS ? FECHOS.em : 0, D.mercado ? D.mercado.geradoEm : 0, HIST.pend.length, localStorage.getItem('edits')?.length || 0].join('|');
+  const k0 = [D.lancamentos.length, D.rendaFixa.length, D.aportes.length, D.proventos.length, FECHOS ? FECHOS.em : 0, D.mercado ? D.mercado.geradoEm : 0, HIST.pend.length, localStorage.getItem('edits')?.length || 0, DEB ? DEB.d : 0].join('|');
   if (FCACHE.get('k') === k0) return FCACHE.get('v');
   const out = [...D.fechamentos], ult = {}; for (const f of D.fechamentos) if (!ult[f.conta] || f.mes > ult[f.conta]) ult[f.conta] = f.mes;
   let guard = {}; try { guard = JSON.parse(LS.getItem('fechos') || '{}') || {}; } catch (_) {} let mudou = false;
   for (const c of Object.keys(ult)) { let prim = true; for (let m = addMes(ult[c], 1); m < MES_ATUAL; m = addMes(m, 1)) {
     const k = c + '|' + m; let v = guard[k]; if (!(v > 0)) { v = fechoAuto(c, m); if (v == null) break; if (m < addMes(MES_ATUAL, -3)) { guard[k] = Math.round(v * 100) / 100; mudou = true; } }
     const a = aporteMes(c, m), o = { mes: m, conta: c, valor: v, aporte: a.v, est: a.est, auto: true };
-    // troca de método: o último mês da planilha veio do extrato do banco e os seguintes são calculados pelo app; a diferença entre os dois métodos naquele mês não é ganho nem perda
-    if (prim) { prim = false; let aj = guard['aj|' + c]; if (typeof aj !== 'number') { const va = fechoAuto(c, ult[c]), vp = D.fechamentos.find(f => f.conta === c && f.mes === ult[c])?.valor; if (va != null && vp > 0) { aj = Math.round((va - vp) * 100) / 100; guard['aj|' + c] = aj; mudou = true; } } if (aj) o.aj = aj; }
+    // troca de método (aj2: refeito quando as debêntures passaram a valer pela curva do SND): o último mês da planilha veio do extrato do banco e os seguintes são calculados pelo app; a diferença entre os dois métodos naquele mês não é ganho nem perda
+    if (prim) { prim = false; const kA = (DEB ? 'aj2|' : 'aj|') + c; let aj = guard[kA]; if (typeof aj !== 'number') { const va = fechoAuto(c, ult[c]), vp = D.fechamentos.find(f => f.conta === c && f.mes === ult[c])?.valor; if (va != null && vp > 0) { aj = Math.round((va - vp) * 100) / 100; if (DEB) { guard[kA] = aj; mudou = true; } } } if (aj) o.aj = aj; }
     out.push(o);
   } }
   if (mudou) try { LS.setItem('fechos', JSON.stringify(guard)); } catch (_) {}
@@ -2258,7 +2262,6 @@ function autoRF(M) {
   }
 }
 // ---------- debêntures: PU na curva, pagamentos e agenda do SND/ANBIMA (arquivos do robô, mercado inteiro) ----------
-let DEB = null, DEBH = {}, DEB_P = null, IDX = null;
 const ehDeb = r => /deb/i.test((r.tipo || '') + ' ' + (r.nome || ''));
 const semAc = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
 // código do título: o informado (Editar) ou o encontrado pelo vencimento + nome do emissor ou taxa
@@ -2282,6 +2285,8 @@ function debFator(ix, a, b) {
   return 1;
 }
 // pagamentos de uma debênture (R$ por título), do mais antigo ao mais novo
+// juros e prêmios de debêntures como proventos (as amortizações devolvem capital e não entram)
+const debProv = () => { const o = []; D.rendaFixa.forEach((r, i) => { if (r.debAuto) for (const e of r.evs || []) if (e.t === 'J' || e.t === 'P') o.push({ ticker: r.debK, conta: r.conta, dataPgto: e.d, mes: e.d.slice(0, 7), liquido: e.v, tipo: 'juros', deb: 'rf' + i }); }); return o; };
 const debEvs = k => DEBH[k.slice(0, 4)]?.[k] || [];
 // PU na curva numa data passada: o de hoje trazido para trás, somando o que foi pago no meio
 function debPU(k, b) {
