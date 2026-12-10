@@ -23,7 +23,7 @@
 #abertura::after{content:"";position:absolute;right:-70px;top:-80px;width:220px;height:220px;border-radius:50%;border:28px solid rgb(255 255 255 / .05);pointer-events:none}
 #abertura.sai{pointer-events:none}
 #abertura.sai .ab{opacity:0;transition:opacity .18s ease}
-#abertura .ab{display:flex;flex-direction:column;align-items:center;gap:12px}
+#abertura .ab{display:flex;flex-direction:column;align-items:center;gap:4px}
 #abertura svg{width:104px;height:104px;flex:none;position:relative;z-index:1;overflow:visible}
 #abertura path{fill:#fff;fill-opacity:0;stroke:#fff;stroke-width:26;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:abT .62s cubic-bezier(.5,0,.3,1) forwards,abF .28s ease .6s forwards}
 #abertura path:nth-child(2){animation-delay:.1s,.62s}#abertura path:nth-child(3){animation-delay:.2s,.64s}#abertura path:nth-child(4){animation-delay:.3s,.66s}
@@ -42,7 +42,7 @@
   function sai(){if(fim)return;fim=true;a.classList.add('sai');var h=document.querySelector('.topo'),alt=h?h.getBoundingClientRect().bottom:0;
     a.animate([{height:a.offsetHeight+'px'},{height:Math.max(alt,0)+'px'}],{duration:420,delay:120,easing:'cubic-bezier(.65,0,.25,1)',fill:'forwards'}).onfinish=function(){a.animate([{opacity:1},{opacity:0}],{duration:150,fill:'forwards'}).onfinish=function(){a.remove()}}}
   // logo começa no centro: desce metade do espaço do texto; depois sobe e o texto sai de trás dela, para baixo
-  function d(){return (w.offsetHeight+12)/2}
+  function d(){return (w.offsetHeight+4)/2}
   s.style.transform='translateY('+d()+'px)';
   setTimeout(function(){
     var e='cubic-bezier(.65,0,.25,1)',k=d();
@@ -60,7 +60,7 @@
 
 <clipPath id="cb"><path d="M0 0H1254V462H1100Q640 862 152 867H0Z"/></clipPath></defs><g fill="#fff"><g clip-path="url(#cb)"><path d="M278 1000V569Q278 535 312 535H456Q480 535 480 559V1000Z"/><path d="M513 1000V442Q513 408 547 408H685Q709 408 709 432V1000Z"/><path d="M743 1000V317Q743 283 777 283H922Q948 283 948 309V1000Z"/></g>
   <path d="M152 905Q640 900 1100 500Q1060 640 940 740Q760 905 440 918Q290 922 152 905Z"/></g></svg></svg>
-    <b>Investimentos</b><small>JEPTS</small><a class="atu" id="atu" href="#historico" aria-label="Últimas atualizações"></a>
+    <span class="nome"><b>Investimentos</b><small>JEPTS</small></span><a class="atu" id="atu" href="#historico" aria-label="Últimas atualizações"></a>
   </div>
   <div class="ctl">
     <nav class="seletor" id="seletor" aria-label="Conta">
