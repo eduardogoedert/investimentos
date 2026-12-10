@@ -422,14 +422,30 @@ V.ajustes = () => {
   tela.querySelectorAll('#ajNav button').forEach(b => b.addEventListener('click', () => { navEmbaixo = b.dataset.k === 'baixo'; try { LS.setItem('navPos', navEmbaixo ? 'baixo' : 'cima'); } catch (_) {} document.body.classList.toggle('nav-cima', !navEmbaixo); marca(); V.ajustes(); }));
 };
 // nomes das contas, da outra carteira e do subtítulo do topo (chave 'nomes', sincronizada; não entram no código)
-const cardNomes = () => { const nm = NOMES(), cp = (k, rot, ph, dica) => `<label><span>${rot}${dica ? ` <span class="mut" style="font-weight:400">${dica}</span>` : ''}</span><input data-n="${esc(k)}" maxlength="24" value="${esc(nm[k] || '')}" placeholder="${esc(ph)}" autocomplete="off"></label>`;
-  return `<section class="card nomes"><h2>Nomes das contas</h2><div class="form">${D.contas.map((c, i) => cp(c.id, `Conta ${i + 1}`, c.id === CUSD ? 'Exterior' : `Conta ${i + 1}`, c.id === CUSD ? '· em dólar' : '· em reais')).join('')}
+// contas: nomes, inclusão e remoção (chave 'nomes', sincronizada; nada disso entra no código)
+// nomes._contas guarda as contas criadas no app; as que vieram da base não podem ser removidas
+const contaUsada = id => [D.lancamentos, D.proventos, D.rendaFixa, D.outros, D.aportes].some(l => (l || []).some(x => x && x.conta === id)) || ['manuais', 'edits', 'fechos', 'bens'].some(k => (LS.getItem(k) || '').includes(`"${id}`));
+const cardNomes = () => { const nm = NOMES(), cp = (k, rot, ph, dica, rm) => `<label><span class="nm-r"><span>${rot}${dica ? ` <span class="mut" style="font-weight:400">${dica}</span>` : ''}</span>${rm ? `<a href="#" class="nm-x" data-x="${esc(k)}">Remover</a>` : ''}</span><input data-n="${esc(k)}" maxlength="24" value="${esc(nm[k] || '')}" placeholder="${esc(ph)}" autocomplete="off"></label>`;
+  return `<section class="card nomes"><h2>Contas</h2><div class="form">${D.contas.map((c, i) => cp(c.id, `Conta ${i + 1}`, c.id === CUSD ? 'Exterior' : `Conta ${i + 1}`, c.id === CUSD ? '· em dólar' : '· em reais', i > 0 && c._app && !contaUsada(c.id))).join('')}
+  <div class="nm-add"><button type="button" class="mini" data-m="BRL">+ Conta em reais</button>${CUSD ? '' : '<button type="button" class="mini" data-m="USD">+ Conta em dólar</button>'}</div>
   ${EXTRA ? cp('_extra', 'Outra carteira', 'Outra carteira', '· fora do Tudo') : ''}${cp('_sub', 'Subtítulo no topo', 'nenhum', '')}</div>
-  <p class="mut" style="font-size:12px;margin:8px 0 0">Ficam só na sua conta na nuvem, não no código do app.</p></section>`; };
-const ligaNomes = () => tela.querySelectorAll('.nomes input').forEach(i => i.addEventListener('change', () => {
-  const nm = NOMES(), v = i.value.trim(); if (v) nm[i.dataset.n] = v; else delete nm[i.dataset.n];
-  try { LS.setItem('nomes', JSON.stringify(nm)); } catch (_) {} montaContas(); toast('Salvo');
-}));
+  <p class="mut" style="font-size:12px;margin:8px 0 0">${D.contas.length < 2 ? 'Com uma conta só, o seletor de contas fica escondido. ' : ''}Os nomes ficam só na sua conta na nuvem, não no código do app.</p></section>`; };
+const salvaNomes = (nm, msg) => { try { LS.setItem('nomes', JSON.stringify(nm)); } catch (_) {} montaContas(); toast(msg || 'Salvo'); };
+const ligaNomes = () => {
+  tela.querySelectorAll('.nomes input').forEach(i => i.addEventListener('change', () => { const nm = NOMES(), v = i.value.trim(); if (v) nm[i.dataset.n] = v; else delete nm[i.dataset.n]; salvaNomes(nm); }));
+  tela.querySelectorAll('.nm-add button').forEach(b => b.addEventListener('click', () => {
+    const nm = NOMES(), l = Array.isArray(nm._contas) ? nm._contas : [], id = 'c' + Date.now().toString(36);
+    // a conta padrão de quem começou do zero passa a ficar guardada, para não mudar de lugar
+    if (D.contas.length === 1 && D.contas[0].id === 'c1' && D.contas[0]._app && !l.some(x => x.id === 'c1')) l.push({ id: 'c1', moeda: 'BRL' });
+    l.push({ id, moeda: b.dataset.m }); nm._contas = l; salvaNomes(nm, 'Conta criada'); V.ajustes();
+    requestAnimationFrame(() => tela.querySelector(`.nomes input[data-n="${id}"]`)?.focus());
+  }));
+  tela.querySelectorAll('.nm-x').forEach(a => a.addEventListener('click', e => {
+    e.preventDefault(); const id = a.dataset.x; if (contaUsada(id) || !confirm(`Remover ${CONTAS[id]}?`)) return;
+    const nm = NOMES(); nm._contas = (nm._contas || []).filter(x => x.id !== id); delete nm[id]; if (conta === id) { conta = 'tudo'; try { LS.setItem('conta', 'tudo'); } catch (_) {} }
+    salvaNomes(nm, 'Conta removida'); V.ajustes();
+  }));
+};
 // ---------- notificações: preferências (sincronizadas), resumo para o robô e inscrição do aparelho (Web Push) ----------
 const AV = { get: () => { try { const o = JSON.parse(LS.getItem('avisos') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (_) { return {}; } }, set: o => { try { LS.setItem('avisos', JSON.stringify(o)); } catch (_) {} } };
 const AV_ESC = [[0, 'Não'], ['cart', 'Carteira'], ['ac', '+ Acompanh.']], AV_SN = [[0, 'Não'], [1, 'Sim']];
@@ -1493,7 +1509,7 @@ V.ir = () => {
     const [ct, t] = k.split('|'); const a = ant.get(k), b = porK.get(k); const cl = D.ativos[t]?.classe;
     const g = cl === 'fii' ? 'FIIs' : cl === 'exterior' ? 'Exterior' : 'Ações';
     const q = b?.qtd || 0;
-    addBem(g, t, `${fQ.format(q)} ${cl === 'fii' ? 'cotas' : cl === 'exterior' ? 'unid.' : 'ações'} · ${D.contas.find(c => c.id === ct).corretora}`, a && a.qtd > 1e-9 ? a.fiscal : 0, q > 1e-9 ? b.fiscal : 0);
+    addBem(g, t, `${fQ.format(q)} ${cl === 'fii' ? 'cotas' : cl === 'exterior' ? 'unid.' : 'ações'} · ${D.contas.find(c => c.id === ct)?.corretora || CONTAS[ct] || ''}`, a && a.qtd > 1e-9 ? a.fiscal : 0, q > 1e-9 ? b.fiscal : 0);
   }
   for (const r of D.rendaFixa) {
     if (!contasT.includes(r.conta)) continue;
@@ -1512,7 +1528,7 @@ V.ir = () => {
   const anos = [...new Set(D.lancamentos.map(l => l.data.slice(0, 4)))].filter(a => a >= '2019' && a <= MES_ATUAL.slice(0, 4)).sort().reverse();
   tela.innerHTML = `
   <section class="card">
-    <div class="seg" id="tit">${[...new Set(D.contas.map(c => c.titular))].map(t => `<button data-t="${t}" class="${t === titularIR ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <div class="seg" id="tit">${[...new Set(D.contas.map(c => c.titular))].map(t => `<button data-t="${esc(t)}" class="${t === titularIR ? 'on' : ''}">${esc(t) || 'Titular'}</button>`).join('')}</div>
     <div class="abas" id="anoIR" style="margin:10px 0 0">${anos.slice(0, 5).map(a => `<button data-a="${a}" class="${a === anoIR ? 'on' : ''}">${a}</button>`).join('')}</div>
   </section>
   <div class="colunas"><div>
@@ -1975,7 +1991,7 @@ function abrirLancar(ini) {
   const n = x => parseFloat(String(x ?? '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
   const campo = (rot, nome, extra = 'inputmode="decimal" required placeholder="0,00"') => `<label>${rot}<input name="${nome}" ${extra}></label>`;
   const menu = () => {
-    dlg.innerHTML = `<div class="form"><h3>O que você quer lançar?</h3><div class="tipos">${TIPOS.map(([k, e, r]) => `<button type="button" data-k="${k}"><span>${e}</span>${r}</button>`).join('')}</div><div class="acoes" style="grid-template-columns:1fr"><button type="button" class="no" id="cx">Fechar</button></div></div>`;
+    dlg.innerHTML = `<div class="form"><h3>O que você quer lançar?</h3><div class="tipos">${TIPOS.filter(([k]) => k !== 'exterior' || CUSD).map(([k, e, r]) => `<button type="button" data-k="${k}"><span>${e}</span>${r}</button>`).join('')}</div><div class="acoes" style="grid-template-columns:1fr"><button type="button" class="no" id="cx">Fechar</button></div></div>`;
     dlg.querySelectorAll('.tipos button').forEach(b => b.onclick = () => { tipo = b.dataset.k; if (tipo === 'exterior') ct = CUSD; else if (ct === CUSD && (tipo === 'acao' || tipo === 'fii')) ct = ctPad(); render(); });
     dlg.querySelector('#cx').onclick = fechar;
   };
@@ -2271,11 +2287,16 @@ const ctPad = () => { let l = null; try { l = localStorage.getItem('ctLanc'); } 
 // monta seletor, nomes e a outra carteira a partir dos dados e dos nomes escolhidos em Ajustes
 function montaContas() {
   const nm = NOMES(); CONTAS = {};
+  // contas criadas em Ajustes (nm._contas) entram depois das que vieram na base; sem nenhuma, começa com uma conta em reais
+  D.contas = (D.contas || []).filter(c => !c._app); const tit = D.contas[0]?.titular || '';
+  for (const x of Array.isArray(nm._contas) ? nm._contas : []) if (x && x.id && !D.contas.some(c => c.id === x.id)) D.contas.push({ id: x.id, nome: '', corretora: '', moeda: x.moeda === 'USD' && !D.contas.some(c => c.moeda === 'USD') ? 'USD' : 'BRL', titular: tit, _app: true });
+  if (!D.contas.length) D.contas.push({ id: 'c1', nome: '', corretora: '', moeda: 'BRL', titular: '', _app: true });
   CUSD = (D.contas || []).find(c => c.moeda === 'USD')?.id || null;
   (D.contas || []).forEach((c, i) => { CONTAS[c.id] = String(nm[c.id] || '').trim() || (c.id === CUSD ? 'Exterior' : `Conta ${i + 1}`); });
   EXTRA = Object.values(D).find(v => v && typeof v === 'object' && !Array.isArray(v) && Array.isArray(v.itens) && 'retirada' in v) || null;
   try { const c = LS.getItem('conta'); if (c && (c === 'tudo' || CONTAS[c])) conta = c; } catch (_) {}
   if (conta !== 'tudo' && !CONTAS[conta]) conta = 'tudo';
+  seletor.hidden = D.contas.length < 2; if (seletor.hidden) conta = 'tudo';
   seletor.innerHTML = [['tudo', 'Tudo'], ...Object.entries(CONTAS)].map(([k, n]) => `<button data-c="${esc(k)}" class="${k === conta ? 'on' : ''}">${esc(n)}</button>`).join('');
   const ex = menu.querySelector('a[data-v="extra"]'); if (ex) { ex.hidden = !EXTRA; ex.querySelector('span').textContent = nomeExtra(); }
   const sub = document.getElementById('subt'); if (sub) sub.textContent = String(nm._sub || '').trim();
