@@ -420,7 +420,7 @@ V.ajustes = () => {
 // ---------- notificações: preferências (sincronizadas), resumo para o robô e inscrição do aparelho (Web Push) ----------
 const AV = { get: () => { try { const o = JSON.parse(LS.getItem('avisos') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (_) { return {}; } }, set: o => { try { LS.setItem('avisos', JSON.stringify(o)); } catch (_) {} } };
 const AV_ESC = [[0, 'Não'], ['cart', 'Carteira'], ['ac', '+ Acompanh.']], AV_SN = [[0, 'Não'], [1, 'Sim']];
-const AV_TIPOS = [['prov', '💰 Proventos do dia', [[0, 'Não'], ['dia', 'Todo dia'], ['sem', 'Semanal']]], ['res', '📄 Resultado divulgado', AV_ESC], ['atr', '🎯 Preço atrativo', AV_ESC], ['metas', '🏆 Marcos de patrimônio', AV_SN], ['fech', '📅 Fechamento do mês', AV_SN], ['evt', '🔔 Desdobramento ou bonificação', AV_SN], ['var', '📉 Variação forte no dia', [[0, 'Não'], [0.05, '5%'], [0.08, '8%'], [0.1, '10%']]]];
+const AV_TIPOS = [['prov', '💰 Proventos do dia', [[0, 'Não'], ['dia', 'Todo dia'], ['sem', 'Semanal']]], ['anuA', '📢 Provento anunciado: ações', AV_SN], ['anuF', '📢 Provento anunciado: FIIs', AV_SN], ['res', '📄 Resultado divulgado', AV_ESC], ['atr', '🎯 Preço atrativo', AV_ESC], ['metas', '🏆 Marcos de patrimônio', AV_SN], ['fech', '📅 Fechamento do mês', AV_SN], ['evt', '🔔 Desdobramento ou bonificação', AV_SN], ['var', '📉 Variação forte no dia', [[0, 'Não'], [0.05, '5%'], [0.08, '8%'], [0.1, '10%']]]];
 let NV = null; // nuvem: { F, rAj, rem } depois da entrada
 const avId = () => { let i = localStorage.getItem('avisoId'); if (!i) { i = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); localStorage.setItem('avisoId', i); } return i; };
 const avIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -1729,10 +1729,10 @@ async function corrigeProv() {
   for (const p of fica) { const set = {}; let conta = p.conta;
     if (!(pos(p.ticker, p.conta, p.dataCom) > 0)) { const o = contas.filter(c => c !== p.conta && pos(p.ticker, c, p.dataCom) > 0); if (o.length === 1) { set.conta = conta = o[0]; } }
     const evs = (H[p.ticker] || []).filter(e => e[0] === p.dataCom && TP[e[3]] === p.tipo), e = evs.slice().sort((x, y) => Math.abs(x[2] - p.valorUnit) - Math.abs(y[2] - p.valorUnit))[0], rz = e && p.valorUnit > 0 ? p.valorUnit / e[2] : 1;
-    if (e && Math.abs(rz - 1) > 0.008 && rz > 0.7 && rz < 1.4 && Math.abs(p.qtdBase * e[2] - p.bruto) > 1) { const b = +(p.qtdBase * e[2]).toFixed(2); Object.assign(set, { valorUnit: e[2], bruto: b, liquido: p.tipo === 'jcp' ? +(b * 0.85).toFixed(2) : b }); }
+    if (e && Math.abs(rz - 1) > 0.008 && rz > 0.7 && rz < 1.4 && Math.abs(p.qtdBase * e[2] - p.bruto) > 1) { const b = +(p.qtdBase * e[2]).toFixed(2); Object.assign(set, { valorUnit: e[2], bruto: b, liquido: p.tipo === 'jcp' ? +(b * kJCP(e[1] || e[0])).toFixed(2) : b }); }
     if (Object.keys(set).length) { itens.push({ em: 'corrProv', o: { k: provK(p), set } }); p._nc = conta; } }
   for (const t in H) { if (D.ativos[t]?.classe !== 'acao') continue; for (const e of H[t]) { if (!TP[e[3]] || e[0] < '2018-11-01' || e[0] >= CX_INI || !e[1] || e[1] > HOJE) continue; if (fica.some(p => p.ticker === t && dias(p.dataCom, e[0]) <= 6)) continue;
-    for (const c of contas) { const q = pos(t, c, e[0]); if (!(q > 0)) continue; const b = +(q * e[2]).toFixed(2); itens.push({ em: 'proventos', o: { auto: 'corr|' + t + '|' + c + '|' + e[0] + '|' + e[3], dataCom: e[0], dataPgto: e[1], conta: c, ticker: t, tipo: TP[e[3]], valorUnit: e[2], qtdBase: q, bruto: b, liquido: TP[e[3]] === 'jcp' ? +(b * 0.85).toFixed(2) : b, origem: 'Anunciado' } }); } } }
+    for (const c of contas) { const q = pos(t, c, e[0]); if (!(q > 0)) continue; const b = +(q * e[2]).toFixed(2); itens.push({ em: 'proventos', o: { auto: 'corr|' + t + '|' + c + '|' + e[0] + '|' + e[3], dataCom: e[0], dataPgto: e[1], conta: c, ticker: t, tipo: TP[e[3]], valorUnit: e[2], qtdBase: q, bruto: b, liquido: TP[e[3]] === 'jcp' ? +(b * kJCP(e[1] || e[0])).toFixed(2) : b, origem: 'Anunciado' } }); } } }
   localStorage.setItem('corrProvV', '1');
   if (itens.length) { HIST.fixo = { t: 'Proventos conferidos com os anúncios', d: itens.length + ' correções' }; MAN.set([...MAN.get(), ...itens]); }
   HIST.mudo = true; try { MAN.set([...MAN.get(), { em: 'corrProv', o: { k: '#feito' } }]); } finally { HIST.mudo = false; }
@@ -1740,6 +1740,8 @@ async function corrigeProv() {
   return itens;
 }
 // proventos anunciados que o robô trouxe: entram sozinhos para os ativos que estavam na carteira na data-com
+// IR retido no JCP: 15% até 2025, 17,5% para pagamentos a partir de 2026 (LC 224/2025)
+const kJCP = d => (d && d >= '2026-01-01' ? 0.825 : 0.85);
 function autoProventos(M) {
   if (!Array.isArray(M.agenda) || !M.agenda.length) return;
   const TIPO = { 'DIVIDENDO': 'dividendo', 'JRS CAP PROPRIO': 'jcp', 'RENDIMENTO': 'rendimento' };
@@ -1757,7 +1759,7 @@ function autoProventos(M) {
       if (D.proventos.some(p => p.ticker === e.t && p.conta === c && (p.auto === key || (p.tipo === tipo && (p.dataCom === e.com || (Math.abs(p.valorUnit - e.valor) / e.valor < 0.02 && (!p.dataPgto || !e.pag || dias(p.dataPgto, e.pag) <= 45))))))) continue;
       const fx = ext ? fxMes(e.pag.slice(0, 7)) : 1, bruto = q * e.valor * fx;
       // exterior: 30% de imposto retido nos EUA, convertido pelo dólar do mês do pagamento
-      const o = { dataCom: e.com, dataPgto: e.pag, conta: c, ticker: e.t, tipo, valorUnit: e.valor * fx, qtdBase: q, bruto, liquido: ext ? bruto * 0.7 : tipo === 'jcp' ? bruto * 0.85 : bruto, origem: 'Automático', auto: key, ...(ext ? { ext: true, usdLiq: q * e.valor * 0.7 } : {}) };
+      const o = { dataCom: e.com, dataPgto: e.pag, conta: c, ticker: e.t, tipo, valorUnit: e.valor * fx, qtdBase: q, bruto, liquido: ext ? bruto * 0.7 : tipo === 'jcp' ? bruto * kJCP(e.pag || e.com) : bruto, origem: 'Automático', auto: key, ...(ext ? { ext: true, usdLiq: q * e.valor * 0.7 } : {}) };
       D.proventos.push(o);
       if (e.pag && e.pag <= HOJE && !jaMan.has(key)) guardar.push({ em: 'proventos', o });
     }
@@ -2059,7 +2061,7 @@ function abrirLancar(ini) {
       } else if (k === 'provento') {
         const v = n(f.get('v')); if (!(v > 0)) return erro('Valor inválido');
         if (D.proventos.some(x => x.ticker === t && x.conta === ct && x.dataPgto === d && Math.abs(x.liquido - v) < 0.01)) return erro('Já lançado');
-        itens.push({ em: 'proventos', o: { ticker: t, conta: ct, dataPgto: d, dataCom: d, tipo: f.get('pt'), liquido: v, bruto: f.get('pt') === 'jcp' ? v / 0.85 : v, valorUnit: tem ? v / tem : 0, qtdBase: tem, origem: 'manual' } });
+        itens.push({ em: 'proventos', o: { ticker: t, conta: ct, dataPgto: d, dataCom: d, tipo: f.get('pt'), liquido: v, bruto: f.get('pt') === 'jcp' ? v / kJCP(d) : v, valorUnit: tem ? v / tem : 0, qtdBase: tem, origem: 'manual' } });
         fe = ['Provento lançado', `${t} · ${CONTAS[ct]}`, [['Valor líquido', 0, v, 'R']]];
       } else if (k === 'outro') {
         const v = n(f.get('v')); if (!(v > 0)) return erro('Valor inválido');
