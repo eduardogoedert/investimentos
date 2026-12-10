@@ -233,7 +233,6 @@ function rendaMensal() {
   for (const f of D.rendimentosFII) if (filtro(f.conta)) add(f.mes, 'fiis', fiiVal(f));
   for (const x of fiiEstMes()) if (filtro(x.conta)) { add(MES_ATUAL, 'receber', x.v); add(MES_ATUAL, 'rF', x.v); }
   if (filtro(CUSD)) for (const r of D.rendaMensal) if (r.usaBRL) add(r.mes, 'eua', r.usaBRL);
-  for (const p of debProv()) if (filtro(p.conta)) add(p.mes, 'rf', p.liquido); // juros de debêntures
   const arr = [...m.values()].sort((a, b) => (a.mes < b.mes ? -1 : 1));
   arr.forEach(r => (r.total = r.acoes + r.fiis + r.eua + r.rf));
   return arr;
@@ -701,6 +700,22 @@ let catSel = 'geral';
 const abertas = new Set(), recC = new Set();
 let modoComp = 'ativos';
 const GRUPOS = [['acoes', 'Ações', '📈', ['acoes']], ['fiis', 'FIIs', '🏢', ['fiis']], ['rf', 'Renda fixa', '🏦', ['rf']], ['exterior', 'Exterior', '🌎', ['exterior']], ['outros', 'Outros', '🗂️', ['caixa', 'poupanca', 'emprestimos']]];
+// Carteira > Renda fixa: cupons (juros) e amortizações das debêntures, separados dos proventos
+function cardCupons(rcS, rcH) {
+  const rs = D.rendaFixa.map((r, i) => [r, i]).filter(([r]) => r.debAuto && filtro(r.conta)); if (!rs.length) return '';
+  const rec = [], prox = []; for (const [r, i] of rs) { for (const e of r.evs || []) rec.push({ ...e, k: r.debK, id: 'rf' + i }); for (const e of r.prox || []) prox.push({ ...e, k: r.debK, id: 'rf' + i }); }
+  const lim = addMes(MES_ATUAL, -12) + '-31', ja = rec.filter(e => e.d > lim), jur = ja.filter(e => e.t === 'J' || e.t === 'P').reduce((t, e) => t + e.v, 0), amo = ja.filter(e => e.t !== 'J' && e.t !== 'P').reduce((t, e) => t + e.v, 0);
+  const junta = l => { const m = new Map(); for (const e of l) { const k = e.d + '|' + e.k, o = m.get(k) || { d: e.d, k: e.k, id: e.id, ts: [], v: 0 }; o.ts.push(DEB_TP[e.t] || e.t); o.v += e.v || 0; m.set(k, o); } return [...m.values()]; };
+  const nomeT = ts => [...new Set(ts)].map((t, i) => (i ? t.toLowerCase() : t)).join(' e ');
+  const pr = junta(prox).sort((a, b) => (a.d < b.d ? -1 : 1)), rc = junta(rec).sort((a, b) => (a.d < b.d ? 1 : -1));
+  const li = (o, fut) => `<li data-id="${o.id}"><span class="n">${esc(o.k)}</span><span class="v num${fut ? ' mut' : ''}">${fut ? '⏳ a receber' : R(o.v)}</span><span class="d">${nomeT(o.ts)} · ${dBR(o.d)}</span>${fut ? '<span class="p num mut">valor sai no dia</span>' : ''}</li>`;
+  return `<section class="${rcS('cup')}" id="cCup">${rcH('cup', 'Cupons e amortizações <span>debêntures</span>')}
+    <div class="kv"><div>Cupons (12 m)<b class="num">${R(jur)}</b></div><div>Amortizações (12 m)<b class="num">${R(amo)}</b></div></div>
+    ${pr.length ? `<div class="colh"><span>Próximos</span><span></span></div><ul class="lista">${pr.map(o => li(o, true)).join('')}</ul>` : ''}
+    <div class="colh"><span>Recebidos</span><span>${rc.length}</span></div><ul class="lista">${rc.slice(0, 8).map(o => li(o)).join('')}</ul>
+    ${rc.length > 8 ? `<details class="rec"><summary class="mut">Ver todos (${rc.length})</summary><ul class="lista">${rc.slice(8).map(o => li(o)).join('')}</ul></details>` : ''}
+    <p class="notaRF">Pagamentos por título, do SND, desde a compra. Cupons são juros; amortizações devolvem parte do capital e reduzem o custo do título. Ficam fora de Proventos e entram no caixa da conta.</p></div></div></section>`;
+}
 V.carteira = () => {
   const c = carteira();
   const gs = GRUPOS.map(([id, nome, e, ks]) => ({ id, nome, e, ks: ks.filter(k => c.cats[k]), valor: ks.reduce((t, k) => t + (c.cats[k]?.valor || 0), 0) })).filter(g => g.ks.length);
@@ -714,7 +729,7 @@ V.carteira = () => {
     const m = new Map(); for (const i of its) { const s = (i.rf ? (i.rf.indexador === 'SELIC' ? 'Selic' : i.rf.indexador === 'PRE' ? 'Prefixado' : i.rf.indexador + ' +') : i.desc) || 'Sem segmento'; m.set(s, (m.get(s) || 0) + i.valor); } return [...m].map(([nome, valor]) => ({ nome, valor })); })();
   const rcH = (k, t) => `<h2 class="rc" data-rc="${k}" role="button" aria-expanded="${!recC.has(k)}">${t}<i class="seta">▾</i></h2><div class="dobraEvo${recC.has(k) ? '' : ' aberta'}"><div>`, rcS = k => `card${recC.has(k) ? ' fechado' : ''}`;
   const comp = `<section class="${rcS('comp')}">${rcH('comp', 'Composição')}${temSeg ? `<div class="abas" id="modoC"><button data-m="ativos" class="${modoComp === 'ativos' ? 'on' : ''}">${catSel === 'rf' ? 'Títulos' : 'Ativos'}</button><button data-m="seg" class="${modoComp === 'seg' ? 'on' : ''}">${catSel === 'rf' ? 'Indexador' : 'Segmento'}</button></div>` : ''}<div class="rosca" id="gComp-${catSel}-${modoComp}"></div></div></div></section>`;
-  const depois = `${['acoes', 'fiis', 'exterior'].includes(catSel) ? `<section class="${rcS('pos')}" id="cPosC">${rcH('pos', 'Posições <span>a preço de hoje</span>')}<div class="fig alta" id="gPosC-${catSel}-${conta}"></div><div class="leg legp" id="legP"></div></div></div></section>` : ''}${catSel === 'fiis' ? cardEsperados(fiisEsperados()) : ''}`;
+  const depois = `${['acoes', 'fiis', 'exterior'].includes(catSel) ? `<section class="${rcS('pos')}" id="cPosC">${rcH('pos', 'Posições <span>a preço de hoje</span>')}<div class="fig alta" id="gPosC-${catSel}-${conta}"></div><div class="leg legp" id="legP"></div></div></div></section>` : ''}${catSel === 'fiis' ? cardEsperados(fiisEsperados()) : ''}${catSel === 'rf' ? cardCupons(rcS, rcH) : ''}`;
   const comAl = false; // a alocação foi para Ajustes
   tela.innerHTML = `<div class="chips" id="chips"><button data-g="geral" class="${catSel === 'geral' ? 'on' : ''}"><small>Resumo</small><b>Geral</b></button>${gs.map(g => `<button data-g="${g.id}" class="${g.id === catSel ? 'on' : ''}"><small>${g.e} ${g.nome}</small><b class="num">${curto2(g.valor)}</b></button>`).join('')}</div>` + `<div class="colunas"><div>${comp}</div><div>` +
   mostra.filter(k => c.cats[k]).map(k => { const x = c.cats[k];
@@ -923,7 +938,6 @@ async function detProvDados(pref) {
       rep = true; for (const [t, x] of w) { const k = t + '|' + f.conta; porF.set(k, (porF.get(k) || 0) + f.valor * x / tw); } }
     for (const [k, v] of porF) add(k.split('|')[0], '🏢', porAno ? '' : mBR(pref), v); }
   if (quer('fiis') && MES_ATUAL.startsWith(pref)) for (const x of fiiEstMes()) if (filtro(x.conta)) add(x.t, '🏢', 'estimado', x.v, true);
-  if (quer('rf')) for (const p of debProv()) if (filtro(p.conta) && p.dataPgto.startsWith(pref)) add(p.ticker, '🏦', dBR(p.dataPgto).slice(0, 5), p.liquido);
   if (quer('exterior') && filtro(CUSD)) for (const r of D.rendaMensal) if (r.usaBRL && r.mes.startsWith(pref) && r.mes <= MES_ATUAL) { if (EXTW?.rep.has(r.mes)) { repX = true; for (const p of EXTREP) if (p.mes === r.mes) add(p.ticker, '🌎', mBR(p.mes), p.liquido, false, p.usdLiq); } else add('Exterior, total', '🌎', mBR(r.mes), r.usaBRL, false, r.usaUSD); }
   const L = [...g.values()], rec = L.filter(o => !o.fut).sort((a, b) => b.v - a.v), pen = L.filter(o => o.fut).sort((a, b) => (a.dt < b.dt ? -1 : a.dt > b.dt ? 1 : b.v - a.v)), som = l => l.reduce((t, o) => t + o.v, 0);
   const col = (tit, l) => `<div class="colp"><div class="cab"><small>${tit}</small><b class="num">${fBRL.format(som(l))}</b></div>${l.length ? `<ul>${l.map(o => `<li><span class="n">${esc(o.nome)}</span><span class="v num">${N(o.v)}</span><span class="d num">${[porAno ? '' : esc(o.dt), o.usd > 0 ? fMo(o.mo)(o.usd) : ''].filter(Boolean).join(' · ')}</span></li>`).join('')}</ul>` : '<p class="vazio">—</p>'}</div>`;
@@ -937,8 +951,7 @@ async function abrirDetProv(pref, rotulo) {
 }
 V.proventos = () => {
   const KP = { acoes: 'acoes', fiis: 'fiis', exterior: 'eua', rf: 'rf' }, kp = KP[catProv], CLP = { acoes: 'acao', fiis: 'fii' }[catProv];
-  const DP = debProv(), DK = new Map(DP.map(p => [p.ticker, p.deb]));
-  const daCat = t => catProv === 'tudo' || (DK.has(t) ? catProv === 'rf' : D.ativos[t]?.classe === 'exterior' ? catProv === 'exterior' : CLP ? (D.ativos[t]?.classe === 'fii' ? 'fii' : 'acao') === CLP : false);
+  const daCat = t => catProv === 'tudo' || (D.ativos[t]?.classe === 'exterior' ? catProv === 'exterior' : CLP ? (D.ativos[t]?.classe === 'fii' ? 'fii' : 'acao') === CLP : false);
   let r = rendaMensal(); const ult = addMes(MES_ATUAL, -1);
   if (kp) { r = r.map(x => ({ mes: x.mes, acoes: 0, fiis: 0, eua: 0, rf: 0, receber: 0, rA: 0, rF: 0, rE: 0, [kp]: x[kp], total: x[kp], ...(kp === 'acoes' ? { rA: x.rA } : kp === 'fiis' ? { rF: x.rF } : kp === 'eua' ? { rE: x.rE } : {}) })); const i0 = r.findIndex(x => x.total > 0); r = i0 < 0 ? [] : r.slice(i0); }
   // FIIs: esperado por mês = último rendimento por cota × cotas de hoje (estimativa)
@@ -956,16 +969,16 @@ V.proventos = () => {
   const serie = r.filter(x => x.mes >= ini && x.mes <= MES_ATUAL).map(x => (x.mes === MES_ATUAL && (x.rA || x.rF || x.rE) ? { ...x, acoes: x.acoes + x.rA, fiis: x.fiis + x.rF, eua: x.eua + x.rE, total: x.total + x.rA + x.rF + x.rE, prev: x.rA + x.rF + x.rE, receber: 0 } : x)).map(x => ({ ...x, rot: longo ? (x.mes.endsWith('-01') ? x.mes.slice(0, 4) : '') : mBR(x.mes).slice(0, 3), forca: longo }));
   // ranking por ativo (12m)
   const rk = new Map(); const lim = addMes(MES_ATUAL, -12) + '-31';
-  for (const p of [...D.proventos, ...FIIREP, ...EXTREP, ...DP]) if (filtro(p.conta) && p.dataPgto > lim && p.dataPgto <= HOJE && daCat(p.ticker)) rk.set(p.ticker, (rk.get(p.ticker) || 0) + p.liquido);
+  for (const p of [...D.proventos, ...FIIREP, ...EXTREP]) if (filtro(p.conta) && p.dataPgto > lim && p.dataPgto <= HOJE && daCat(p.ticker)) rk.set(p.ticker, (rk.get(p.ticker) || 0) + p.liquido);
   const rank = [...rk.entries()].sort((a, b) => b[1] - a[1]), rkT = rank.reduce((t, x) => t + x[1], 0) || 1;
-  const rkA = new Map(), limA = addMes(MES_ATUAL, -24) + '-31'; for (const p of [...D.proventos, ...FIIREP, ...EXTREP, ...DP]) if (filtro(p.conta) && p.dataPgto > limA && p.dataPgto <= lim && daCat(p.ticker)) rkA.set(p.ticker, (rkA.get(p.ticker) || 0) + p.liquido);
-  const posV = new Map(carteira().itens.filter(i => i.qtd > 0).map(i => [i.id, i.valor])); for (const i of carteira().itens) if (i.rf?.debAuto) posV.set(i.rf.debK, (posV.get(i.rf.debK) || 0) + i.valor);
+  const rkA = new Map(), limA = addMes(MES_ATUAL, -24) + '-31'; for (const p of [...D.proventos, ...FIIREP, ...EXTREP]) if (filtro(p.conta) && p.dataPgto > limA && p.dataPgto <= lim && daCat(p.ticker)) rkA.set(p.ticker, (rkA.get(p.ticker) || 0) + p.liquido);
+  const posV = new Map(carteira().itens.filter(i => i.qtd > 0).map(i => [i.id, i.valor]));
   const hjP = (() => { const fut = provFuturos().filter(p => daCat(p.ticker)), pg = fut.filter(p => p.dataPgto === HOJE), px = fut.find(p => p.dataPgto > HOJE), alvo = pg.length ? pg : px ? fut.filter(p => p.dataPgto === px.dataPgto) : []; if (!alvo.length) return null;
     const jun = new Map(); for (const p of fut) { const k = p.dataPgto + '|' + p.ticker, o = jun.get(k) || { t: p.ticker, d: p.dataPgto, v: 0, u: 0, ext: p.ext, conta: p.conta, est: p.dtEst || p.dtRol }; o.v += p.liquido; o.u += p.usdLiq || 0; jun.set(k, o); }
     return { tot: fut.reduce((t, p) => t + p.liquido, 0), hoje: !!pg.length, d: alvo[0].dataPgto, v: alvo.reduce((t, p) => t + p.liquido, 0), t: alvo[0].ticker, nt: new Set(alvo.map(p => p.ticker)).size, lista: [...jun.values()].sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : b.v - a.v)) }; })();
   const anual = new Map(); for (const x of r) { if (x.mes > MES_ATUAL) continue; const a = x.mes.slice(0, 4); anual.set(a, (anual.get(a) || 0) + x.total); }
   tela.innerHTML = `
-  <div class="abas" id="catP" style="margin-bottom:12px">${[['tudo', 'Tudo'], ['acoes', 'Ações'], ['fiis', 'FIIs'], ['exterior', 'Exterior'], ...(DP.length ? [['rf', 'RF']] : [])].map(([k, n]) => `<button data-k="${k}" class="${k === catProv ? 'on' : ''}">${n}</button>`).join('')}</div>
+  <div class="abas" id="catP" style="margin-bottom:12px">${[['tudo', 'Tudo'], ['acoes', 'Ações'], ['fiis', 'FIIs'], ['exterior', 'Exterior']].map(([k, n]) => `<button data-k="${k}" class="${k === catProv ? 'on' : ''}">${n}</button>`).join('')}</div>
   <div class="duo">
     ${hjP ? `<div class="destaque" id="pHj" data-ex="phj" role="button" aria-expanded="false"><div class="rot">💰 ${hjP.hoje ? 'Hoje' : 'Próximo'} <i>▾</i></div><div class="v num">${RG(hjP.v)}</div><div class="s num mut">${hjP.hoje ? '' : dBR(hjP.d).slice(0, 5) + ' · '}${hjP.nt === 1 ? esc(hjP.t) : hjP.nt + ' ativos'}</div></div>` : `<div class="destaque"><div class="rot">💰 Próximo</div><div class="v num">—</div><div class="s mut">nada anunciado</div></div>`}
     <div class="destaque" id="pMes" data-ex="pmes" role="button" aria-expanded="false"><div class="rot">Em ${mBR(MES_ATUAL)} <i>▾</i></div><div class="v num" id="pMesV">—</div><div class="s num mut" id="pMesS"></div></div>
@@ -976,7 +989,7 @@ V.proventos = () => {
   <section class="card"><h2>Proventos${btUSD(podeU, moV)}</h2>
     <div class="abas" id="visP">${[['media', 'Média 12 m'], ['mes', 'Mês a mês'], ['ano', 'Por ano']].map(([k, n]) => `<button data-k="${k}" class="${k === visP ? 'on' : ''}">${n}</button>`).join('')}</div>
     ${visP === 'mes' ? `<div class="abas" id="per">${[12, 24, 60, 0].map(n => `<button data-n="${n}" class="${n === periodoRenda ? 'on' : ''}">${n === 0 ? 'Tudo' : n === 60 ? '5 anos' : n + ' meses'}</button>`).join('')}</div>` : ''}
-    <div class="fig" id="gR"></div>${kp || media ? '' : `<div class="leg"><span><i style="background:${COR_RENDA.acoes}"></i>Ações</span><span><i style="background:${COR_RENDA.fiis}"></i>FIIs</span><span><i style="background:${COR_RENDA.eua}"></i>Exterior</span>${DP.length ? `<span><i style="background:${COR_RENDA.rf}"></i>Renda fixa</span>` : ''}${porAno ? `<span><i style="background:${COR_RENDA.receber}"></i>A receber</span>` : ''}</div>`}<div class="bensAc" id="pAc">${media ? '' : '<button class="mini" id="btDet" type="button">🔍 Discriminar</button>'}<button class="mini" id="pMed" type="button" aria-expanded="false">📋 Histórico <i>▾</i></button></div>
+    <div class="fig" id="gR"></div>${kp || media ? '' : `<div class="leg"><span><i style="background:${COR_RENDA.acoes}"></i>Ações</span><span><i style="background:${COR_RENDA.fiis}"></i>FIIs</span><span><i style="background:${COR_RENDA.eua}"></i>Exterior</span>${porAno ? `<span><i style="background:${COR_RENDA.receber}"></i>A receber</span>` : ''}</div>`}<div class="bensAc" id="pAc">${media ? '' : '<button class="mini" id="btDet" type="button">🔍 Discriminar</button>'}<button class="mini" id="pMed" type="button" aria-expanded="false">📋 Histórico <i>▾</i></button></div>
     <div class="dobraEvo" id="pHistPx"><div><div style="padding-top:10px"><div class="colh"><span>Ano · média por mês</span><span>Recebido</span></div><div class="anos">${(() => { const ys = new Map(); for (const x of r) { if (x.mes > MES_ATUAL || !(x.total > 0)) continue; const a = x.mes.slice(0, 4); if (!ys.has(a)) ys.set(a, []); ys.get(a).push(x); }
       return [...ys].reverse().map(([a, ms]) => { const t = ms.reduce((q, x) => q + x.total, 0), nm = a === ano ? +MES_ATUAL.slice(5) : 12 - (+ms[0].mes.slice(5) - 1) * (a === [...ys.keys()][0] ? 1 : 0);
         return `<details${a === ano ? ' open' : ''}><summary><span class="n">${a}</span><span class="v num"${a === ano ? ' id="pHAnoV"' : ''}>${R(t)}</span><span class="d num"${a === ano ? ` id="pHAnoM" data-nm="${nm}"` : ''}>média ${R(t / Math.max(1, nm))}</span><span class="p"></span></summary><ul class="lista">${ms.slice().reverse().map(x => `<li class="fixo" data-mes="${x.mes}" role="button"><span class="n">${mBR(x.mes)}${x.mes === MES_ATUAL ? ' <small class="mut">até hoje</small>' : ''}</span><span class="v num"><span${x.mes === MES_ATUAL ? ' id="pHMesV"' : ''}>${N(x.total)}</span> <i class="mut">›</i></span></li>`).join('')}</ul></details>`; }).join(''); })()}</div></div></div>
@@ -1008,9 +1021,8 @@ V.proventos = () => {
 };
 // Proventos > Por ativo: 12 meses (com comparação e rendimento sobre a posição de hoje), um ano escolhido ou o acumulado desde o início; os anos e o acumulado usam o mesmo cálculo do detalhe do período (Discriminar), por isso a soma bate com o gráfico
 const semAc = x => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-const debIdDe = t => debProv().find(p => p.ticker === t)?.deb;
-const emoPA = t => (debIdDe(t) ? '🏦' : D.ativos[t]?.classe === 'fii' ? '🏢' : D.ativos[t]?.classe === 'exterior' ? '🌎' : '📈');
-const liPA = (t, nome, emoji, v, d, p) => `<li${D.ativos[t] ? ` data-id="${esc(t)}"` : debIdDe(t) ? ` data-id="${debIdDe(t)}"` : ' class="fixo"'} data-q="${esc(semAc((nome + ' ' + (D.ativos[t] ? nomeAtivo(t) || '' : '')).toUpperCase()))}"><span class="n">${emoji} ${esc(nome)}</span><span class="v num">${R(v)}</span><span class="d num">${d}</span><span class="p num mut">${p}</span></li>`;
+const emoPA = t => (D.ativos[t]?.classe === 'fii' ? '🏢' : D.ativos[t]?.classe === 'exterior' ? '🌎' : '📈');
+const liPA = (t, nome, emoji, v, d, p) => `<li${D.ativos[t] ? ` data-id="${esc(t)}"` : ' class="fixo"'} data-q="${esc(semAc((nome + ' ' + (D.ativos[t] ? nomeAtivo(t) || '' : '')).toUpperCase()))}"><span class="n">${emoji} ${esc(nome)}</span><span class="v num">${R(v)}</span><span class="d num">${d}</span><span class="p num mut">${p}</span></li>`;
 function cardPA(rank, rkT, rkA, posV, anos) {
   if (modoPA !== '12' && modoPA !== 'acum' && !anos.includes(modoPA)) modoPA = anos[0] || '12';
   if (!rank.length && !anos.length) return '';
@@ -1995,7 +2007,7 @@ function debCard(r) {
   const prox = new Map(); for (const e of r.prox) { const x = prox.get(e.d) || []; x.push(DEB_TP[e.t] || e.t); prox.set(e.d, x); }
   const nomeT = ts => [...new Set(ts)].join(' e ').toLowerCase().replace(/^./, c => c.toUpperCase());
   return `<section class="card" id="cRF"><h2>Aplicado e recebido <span>${r.debK}</span></h2><ul class="conta4">
-    ${L('Valor aplicado', R(r.aporte))}${r.amort ? L('Capital devolvido (amortizações)', '+' + R(r.amort)) : ''}${L((r.evs.some(e => e.t === 'P') ? 'Juros e prêmios recebidos' : 'Juros recebidos') + (isento ? '' : ', líquidos'), '+' + R(r.juros))}
+    ${L('Valor aplicado', R(r.aporte))}${r.amort ? L('Capital devolvido (amortizações)', '+' + R(r.amort)) : ''}${L((r.evs.some(e => e.t === 'P') ? 'Cupons e prêmios recebidos' : 'Cupons recebidos') + (isento ? '' : ', líquidos'), '+' + R(r.juros))}
     ${L('Valor hoje, na curva', R(r.valorLiquido))}${L('Ganho total', `<span class="${sinal(ganho)}">${ganho >= 0 ? '+' : '−'}${R(Math.abs(ganho))} · ${Ps(r.aporte ? ganho / r.aporte : 0)}</span>`, 'tot')}</ul>
     <p class="notaRF">${isento ? 'Isento de imposto de renda (debênture incentivada). ' : ''}Valor na curva = ${r.debQest ? 'quantidade estimada' : 'quantidade'} × preço unitário do título no SND em ${dBR(DEB.d)}, que já desconta o que foi pago. Os pagamentos vêm do SND, por título, desde a sua compra.${r.debQest ? ' Confira a quantidade no extrato da corretora e, se for diferente, corrija em Editar.' : ''}</p>
     ${r.mtm && Math.abs(r.mtm.liquido - r.valorLiquido) > 1 ? `<ul class="conta4 mtm">${L('Se vendesse hoje', R(r.mtm.liquido), 'tot')}</ul><p class="notaRF">Preço indicativo da ANBIMA de ${dBR(r.mtm.data)}, com taxa de mercado de IPCA + ${fP.format(r.mtm.taxa)}.</p>` : ''}
@@ -2330,8 +2342,6 @@ function debFator(ix, a, b) {
   return 1;
 }
 // pagamentos de uma debênture (R$ por título), do mais antigo ao mais novo
-// juros e prêmios de debêntures como proventos (as amortizações devolvem capital e não entram)
-const debProv = () => { const o = []; D.rendaFixa.forEach((r, i) => { if (r.debAuto) for (const e of r.evs || []) if (e.t === 'J' || e.t === 'P') o.push({ ticker: r.debK, conta: r.conta, dataPgto: e.d, mes: e.d.slice(0, 7), liquido: e.v, tipo: 'juros', deb: 'rf' + i }); }); return o; };
 const debEvs = k => DEBH[k.slice(0, 4)]?.[k] || [];
 // PU na curva numa data passada: o de hoje trazido para trás, somando o que foi pago no meio
 function debPU(k, b) {
@@ -2341,7 +2351,7 @@ function debPU(k, b) {
 }
 // quantidade estimada: valor aplicado ÷ PU na data da aplicação (o usuário confirma em Editar)
 const debQtdEst = (r, k) => { const p = debPU(k, r.dataAplic); return p > 0 && r.aporte > 0 ? Math.max(1, Math.round(r.aporte / p)) : null; };
-const DEB_TP = { J: 'Juros', A: 'Amortização', V: 'Vencimento', R: 'Resgate', P: 'Prêmio' };
+const DEB_TP = { J: 'Cupom', A: 'Amortização', V: 'Vencimento', R: 'Resgate', P: 'Prêmio' };
 function debAplica(r) {
   if (!DEB || !ehDeb(r)) return; const k = debCod(r); r.debK = k; if (!k || !(DEB.pu?.[k] > 0)) return;
   const q = r.q || debQtdEst(r, k); r.debQ = q; r.debQest = !r.q; if (!(q > 0)) return;
