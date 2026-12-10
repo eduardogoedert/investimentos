@@ -1691,7 +1691,7 @@ const temMesFII = (mes, conta) => D.rendimentosFII.some(f => f.mes === mes && f.
 function aplicaManuais() { D.ignorados = []; D.corrProv = []; const vistos = new Set(); for (const m of MAN.get()) { if (!D[m.em]) continue; if (m.em === 'corrProv') { const kk = JSON.stringify(m.o); if (vistos.has(kk)) continue; vistos.add(kk); } const k = m.o && m.o.auto; if (k) { if (vistos.has(k)) continue; vistos.add(k); if (D.ativos[m.o.ticker]?.classe === 'fii' && temMesFII((m.o.dataPgto || '').slice(0, 7), m.o.conta)) continue; } if (m.em === 'lancamentos' && m.o.ticker && !D.ativos[m.o.ticker]) { D.ativos[m.o.ticker] = { classe: m.o.classe || (m.o.precoUSD != null ? 'exterior' : /11$/.test(m.o.ticker) ? 'fii' : 'acao'), setor: '' }; if (m.o.precoUSD != null) D.cotacoes.usd[m.o.ticker] ||= m.o.precoUSD; else if (m.o.preco) D.cotacoes.brl[m.o.ticker] ||= m.o.preco; } D[m.em].push(m.o); } 
   // correções de proventos anotados (conferência com os anúncios): cada uma vale para uma linha da base, achada pela assinatura
   for (const c of D.corrProv) { if (!c.k || c.k[0] === '#') continue; const i = D.proventos.findIndex(p => !p._c && provK(p) === c.k); if (i < 0) continue; if (c.del) D.proventos.splice(i, 1); else Object.assign(D.proventos[i], c.set, { _c: 1 }, c.set && ('dataPgto' in c.set || c.set.dtEst) ? { _k: c.k } : {}); }
-  rolaEst(); }
+  jcpAliq(); rolaEst(); }
 // provento com data só estimada não vira recebido quando a data chega: enquanto a fonte não confirmar, fica a receber no fim do mês em curso
 function rolaEst() { for (const p of D.proventos) if (p.dtEst && p.dataPgto <= HOJE) { p.dtRol = p.dtRol || p.dataPgto; p.dataPgto = fimMes(MES_ATUAL); } }
 const provK = p => [p.ticker, p.conta, p.dataCom, p.dataPgto, p.tipo, (+p.bruto || 0).toFixed(2)].join('|');
@@ -1729,10 +1729,10 @@ async function corrigeProv() {
   for (const p of fica) { const set = {}; let conta = p.conta;
     if (!(pos(p.ticker, p.conta, p.dataCom) > 0)) { const o = contas.filter(c => c !== p.conta && pos(p.ticker, c, p.dataCom) > 0); if (o.length === 1) { set.conta = conta = o[0]; } }
     const evs = (H[p.ticker] || []).filter(e => e[0] === p.dataCom && TP[e[3]] === p.tipo), e = evs.slice().sort((x, y) => Math.abs(x[2] - p.valorUnit) - Math.abs(y[2] - p.valorUnit))[0], rz = e && p.valorUnit > 0 ? p.valorUnit / e[2] : 1;
-    if (e && Math.abs(rz - 1) > 0.008 && rz > 0.7 && rz < 1.4 && Math.abs(p.qtdBase * e[2] - p.bruto) > 1) { const b = +(p.qtdBase * e[2]).toFixed(2); Object.assign(set, { valorUnit: e[2], bruto: b, liquido: p.tipo === 'jcp' ? +(b * kJCP(e[1] || e[0])).toFixed(2) : b }); }
+    if (e && Math.abs(rz - 1) > 0.008 && rz > 0.7 && rz < 1.4 && Math.abs(p.qtdBase * e[2] - p.bruto) > 1) { const b = +(p.qtdBase * e[2]).toFixed(2); Object.assign(set, { valorUnit: e[2], bruto: b, liquido: p.tipo === 'jcp' ? +(b * kJCP(e[0] || e[1])).toFixed(2) : b }); }
     if (Object.keys(set).length) { itens.push({ em: 'corrProv', o: { k: provK(p), set } }); p._nc = conta; } }
   for (const t in H) { if (D.ativos[t]?.classe !== 'acao') continue; for (const e of H[t]) { if (!TP[e[3]] || e[0] < '2018-11-01' || e[0] >= CX_INI || !e[1] || e[1] > HOJE) continue; if (fica.some(p => p.ticker === t && dias(p.dataCom, e[0]) <= 6)) continue;
-    for (const c of contas) { const q = pos(t, c, e[0]); if (!(q > 0)) continue; const b = +(q * e[2]).toFixed(2); itens.push({ em: 'proventos', o: { auto: 'corr|' + t + '|' + c + '|' + e[0] + '|' + e[3], dataCom: e[0], dataPgto: e[1], conta: c, ticker: t, tipo: TP[e[3]], valorUnit: e[2], qtdBase: q, bruto: b, liquido: TP[e[3]] === 'jcp' ? +(b * kJCP(e[1] || e[0])).toFixed(2) : b, origem: 'Anunciado' } }); } } }
+    for (const c of contas) { const q = pos(t, c, e[0]); if (!(q > 0)) continue; const b = +(q * e[2]).toFixed(2); itens.push({ em: 'proventos', o: { auto: 'corr|' + t + '|' + c + '|' + e[0] + '|' + e[3], dataCom: e[0], dataPgto: e[1], conta: c, ticker: t, tipo: TP[e[3]], valorUnit: e[2], qtdBase: q, bruto: b, liquido: TP[e[3]] === 'jcp' ? +(b * kJCP(e[0] || e[1])).toFixed(2) : b, origem: 'Anunciado' } }); } } }
   localStorage.setItem('corrProvV', '1');
   if (itens.length) { HIST.fixo = { t: 'Proventos conferidos com os anúncios', d: itens.length + ' correções' }; MAN.set([...MAN.get(), ...itens]); }
   HIST.mudo = true; try { MAN.set([...MAN.get(), { em: 'corrProv', o: { k: '#feito' } }]); } finally { HIST.mudo = false; }
@@ -1740,7 +1740,10 @@ async function corrigeProv() {
   return itens;
 }
 // proventos anunciados que o robô trouxe: entram sozinhos para os ativos que estavam na carteira na data-com
-// IR retido no JCP: 15% até 2025, 17,5% para pagamentos a partir de 2026 (LC 224/2025)
+// IR retido no JCP: 15% até 2025, 17,5% a partir de 2026 (LC 224/2025). Vale a data do crédito ao acionista
+// (a declaração, aqui aproximada pela data com), por isso JCP declarado em 2025 e pago em 2026 segue com 15%
+// a base da planilha calculou todo JCP com 15%: os declarados de 2026 em diante passam a 17,5% (só quem está com 15% exato)
+function jcpAliq() { for (const p of D.proventos) { if (p.tipo !== 'jcp' || p.ext || !(p.bruto > 0) || !(p.liquido > 0)) continue; const k = kJCP(p.dataCom || p.dataPgto); if (k !== 0.85 && Math.abs(p.liquido / p.bruto - 0.85) < 0.002) p.liquido = +(p.bruto * k).toFixed(2); } }
 const kJCP = d => (d && d >= '2026-01-01' ? 0.825 : 0.85);
 function autoProventos(M) {
   if (!Array.isArray(M.agenda) || !M.agenda.length) return;
@@ -1759,7 +1762,7 @@ function autoProventos(M) {
       if (D.proventos.some(p => p.ticker === e.t && p.conta === c && (p.auto === key || (p.tipo === tipo && (p.dataCom === e.com || (Math.abs(p.valorUnit - e.valor) / e.valor < 0.02 && (!p.dataPgto || !e.pag || dias(p.dataPgto, e.pag) <= 45))))))) continue;
       const fx = ext ? fxMes(e.pag.slice(0, 7)) : 1, bruto = q * e.valor * fx;
       // exterior: 30% de imposto retido nos EUA, convertido pelo dólar do mês do pagamento
-      const o = { dataCom: e.com, dataPgto: e.pag, conta: c, ticker: e.t, tipo, valorUnit: e.valor * fx, qtdBase: q, bruto, liquido: ext ? bruto * 0.7 : tipo === 'jcp' ? bruto * kJCP(e.pag || e.com) : bruto, origem: 'Automático', auto: key, ...(ext ? { ext: true, usdLiq: q * e.valor * 0.7 } : {}) };
+      const o = { dataCom: e.com, dataPgto: e.pag, conta: c, ticker: e.t, tipo, valorUnit: e.valor * fx, qtdBase: q, bruto, liquido: ext ? bruto * 0.7 : tipo === 'jcp' ? bruto * kJCP(e.com || e.pag) : bruto, origem: 'Automático', auto: key, ...(ext ? { ext: true, usdLiq: q * e.valor * 0.7 } : {}) };
       D.proventos.push(o);
       if (e.pag && e.pag <= HOJE && !jaMan.has(key)) guardar.push({ em: 'proventos', o });
     }

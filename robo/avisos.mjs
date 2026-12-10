@@ -63,7 +63,7 @@ const Pc = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v * 100).toLocaleS
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const DS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const EV = { DESDOBRAMENTO: 'desdobramento', GRUPAMENTO: 'grupamento', BONIFICACAO: 'bonificação' };
-// IR retido no JCP: 15% até 2025, 17,5% para pagamentos a partir de 2026 (LC 224/2025)
+// IR do JCP: 15% até 2025, 17,5% a partir de 2026, pela data do crédito (aprox. data com)
 const kJCP = d => (d && d >= '2026-01-01' ? 0.825 : 0.85);
 const R4 = v => 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const dm = d => d.slice(8, 10) + '/' + d.slice(5, 7);
@@ -86,7 +86,7 @@ export function avaliar({ pref, vig, est, M, agora = new Date() }) {
     const sem = pref.prov === 'sem', ate = sem ? addDia(hoje, 6) : hoje, chave = sem ? 'sem' + hoje : hoje;
     if (sem ? dow === 1 && S.prov !== chave : S.prov !== chave) {
       const it = (vig.prov || []).filter(([d]) => d >= hoje && d <= ate).map(([d, t, v]) => ({ d, t, v }));
-      for (const e of M.agenda || []) { if (e.usd || !(e.pag >= hoje && e.pag <= ate) || !(e.valor > 0) || !(q[e.t] > 0) || it.some(x => x.t === e.t && x.d === e.pag)) continue; const v = q[e.t] * e.valor * (/JRS/.test(e.tipo) ? kJCP(e.pag || e.com) : 1); if (e.com && e.com >= (vig.em || '').slice(0, 10)) it.push({ d: e.pag, t: e.t, v }); }
+      for (const e of M.agenda || []) { if (e.usd || !(e.pag >= hoje && e.pag <= ate) || !(e.valor > 0) || !(q[e.t] > 0) || it.some(x => x.t === e.t && x.d === e.pag)) continue; const v = q[e.t] * e.valor * (/JRS/.test(e.tipo) ? kJCP(e.com || e.pag) : 1); if (e.com && e.com >= (vig.em || '').slice(0, 10)) it.push({ d: e.pag, t: e.t, v }); }
       if (it.length) { const tot = it.reduce((s, x) => s + x.v, 0), por = new Map(); for (const x of it.sort((a, b) => b.v - a.v)) por.set(x.t, (por.get(x.t) || 0) + x.v);
         out.push({ tipo: 'prov', t: (sem ? '💰 Proventos da semana: ' : '💰 Proventos hoje: ') + R(tot), b: sem ? lista([...it].sort((a, b) => (a.d < b.d ? -1 : 1)).map(x => `${DS[new Date(x.d + 'T12:00:00Z').getUTCDay()]} ${x.t} ${Rk(x.v)}`)) : lista([...por].map(([t, v]) => `${t} ${R(v)}`)), u: 'proventos', tag: 'prov' }); }
       S.prov = chave;
@@ -96,7 +96,7 @@ export function avaliar({ pref, vig, est, M, agora = new Date() }) {
   if (pref.anuA || pref.anuF) {
     const a0 = S.anu, a1 = [], novo = [];
     for (const e of M.agenda || []) { if (e.usd || !(e.valor > 0) || !e.com || !(q[e.t] > 0)) continue; const fii = !!M.fiis?.[e.t]; if (!(fii ? pref.anuF : pref.anuA)) continue;
-      const k = [e.t, e.tipo, e.com, e.valor].join('|'); a1.push(k); if (a0 && !a0.includes(k) && e.com >= addDia(hoje, -10)) novo.push({ ...e, fii, liq: q[e.t] * e.valor * (/JRS/.test(e.tipo) ? kJCP(e.pag || e.com) : 1) }); }
+      const k = [e.t, e.tipo, e.com, e.valor].join('|'); a1.push(k); if (a0 && !a0.includes(k) && e.com >= addDia(hoje, -10)) novo.push({ ...e, fii, liq: q[e.t] * e.valor * (/JRS/.test(e.tipo) ? kJCP(e.com || e.pag) : 1) }); }
     if (novo.length === 1) { const e = novo[0]; out.push({ tipo: 'anu', t: `📢 ${e.t}: ${TIPO(e.tipo)} anunciado`, b: `${R4(e.valor)} por ${e.fii ? 'cota' : 'ação'} · data com ${dm(e.com)} · ${e.pag ? 'paga ' + dm(e.pag) : 'pagamento a definir'} · ≈ ${R(e.liq)} líquido`, u: 'ativo-' + e.t, tag: 'anu-' + e.t }); }
     else if (novo.length) out.push({ tipo: 'anu', t: `📢 ${novo.length} proventos anunciados: ≈ ${R(novo.reduce((s, e) => s + e.liq, 0))}`, b: lista(novo.sort((a, b) => b.liq - a.liq).map(e => `${e.t} ${TIPO(e.tipo)} ${Rk(e.liq)}${e.pag ? ' em ' + dm(e.pag) : ''}`), 4), u: 'proventos', tag: 'anu' });
     S.anu = a1;
