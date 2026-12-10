@@ -79,7 +79,7 @@ export function avaliar({ pref, vig, est, M, agora = new Date() }) {
   const q = vig.q, preco = t => M.acoes?.[t]?.preco ?? M.fiis?.[t]?.preco, br = Object.keys(q).filter(t => q[t] > 0);
   const ehAcao = t => !!M.acoes?.[t] || !!M.resultados?.[t];
   // patrimônio de agora, estimado a partir do resumo do app: o que mudou foi só o preço dos papéis
-  const estima = pr => { let v = vig.patr || 0; for (const t of br) { const a = pr(t), b = vig.p?.[t]; if (a > 0 && b > 0) v += q[t] * (a - b); } for (const [t, [n, u0]] of Object.entries(vig.x || {})) { const u = M.exterior?.[t]?.preco; if (u > 0 && u0 > 0 && M.usdbrl > 0 && vig.fx > 0) v += n * (u * M.usdbrl - u0 * vig.fx); } return v; };
+  const estima = pr => { let v = vig.patr || 0; for (const t of br) { const a = pr(t), b = vig.p?.[t]; if (a > 0 && b > 0) v += q[t] * (a - b); } for (const [t, [n, u0, f0]] of Object.entries(vig.x || {})) { const u = M.exterior?.[t]?.preco, f = M.exterior?.[t]?.moeda === 'EUR' ? M.eurbrl : M.usdbrl, fa = f0 || vig.fx; if (u > 0 && u0 > 0 && f > 0 && fa > 0) v += n * (u * f - u0 * fa); } return v; };
 
   // proventos: resumo do dia ou da semana, na primeira rodada da manhã
   if (pref.prov && hora >= 9) {

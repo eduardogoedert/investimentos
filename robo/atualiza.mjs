@@ -14,6 +14,8 @@ const tenta = async (nome, f) => { try { status[nome] = await f(); } catch (e) {
 
 await tenta('dolar', async () => { const j = JSON.parse(await texto('https://economia.awesomeapi.com.br/json/last/USD-BRL')); saida.usdbrl = +j.USDBRL.bid; saida.usdbrlVar = +j.USDBRL.pctChange / 100; return 'ok ' + saida.usdbrl; });
 if (!saida.usdbrl) await tenta('dolar2', async () => { const j = JSON.parse(await texto('https://open.er-api.com/v6/latest/USD')); saida.usdbrl = +j.rates.BRL; return 'ok ' + saida.usdbrl; });
+await tenta('euro', async () => { const j = JSON.parse(await texto('https://economia.awesomeapi.com.br/json/last/EUR-BRL')); saida.eurbrl = +j.EURBRL.bid; saida.eurbrlVar = +j.EURBRL.pctChange / 100; return 'ok ' + saida.eurbrl; });
+if (!(saida.eurbrl > 1)) await tenta('euro2', async () => { const j = JSON.parse(await texto('https://open.er-api.com/v6/latest/EUR')); saida.eurbrl = +j.rates.BRL; return 'ok ' + saida.eurbrl; });
 
 await tenta('acoes', async () => {
   const { cab, linhas } = tabela(await texto('https://www.fundamentus.com.br/resultado.php', 'iso-8859-1'));
@@ -54,6 +56,26 @@ await tenta('exterior', async () => { let ok = 0; const erros = new Set();
     try { const j = JSON.parse(await texto(`https://query2.finance.yahoo.com/v8/finance/chart/${t}?range=5d&interval=1d`)); const m = j.chart.result[0].meta; saida.exterior[t.replace('-', '.')] = { preco: m.regularMarketPrice, anterior: m.chartPreviousClose ?? null, hora: m.regularMarketTime, fonte: 'yahoo' }; ok++; } catch (e) { erros.add('yahoo: ' + e.message.slice(0, 60)); }
   }
   if (!ok) throw new Error([...erros].slice(0, 3).join(' | ')); return 'ok ' + ok + (erros.size ? ' (' + [...erros][0] + ')' : ''); });
+// Europa: lista genérica de ETFs UCITS populares negociados em euro (Xetra e Euronext Amsterdã); não reflete a carteira de ninguém.
+// A chave é o código usual do ETF; [símbolo no Yahoo, ISIN]. Duas fontes, em ordem: justETF (pelo ISIN, em euro) e Yahoo; só entram cotações em euro.
+const EUR_ETF = { VWCE: ['VWCE.DE', 'IE00BK5BQT80'], VWRL: ['VWRL.AS', 'IE00B3RBWM25'], VGLA: ['VGLA.DE', 'IE000VAHT5T0'], IWDA: ['IWDA.AS', 'IE00B4L5Y983'], EUNL: ['EUNL.DE', 'IE00B4L5Y983'], IWQU: ['IWQU.AS', 'IE00BP3QZ601'], IS3Q: ['IS3Q.DE', 'IE00BP3QZ601'], CSPX: ['CSPX.AS', 'IE00B5BMR087'], SXR8: ['SXR8.DE', 'IE00B5BMR087'], VUAA: ['VUAA.DE', 'IE00BFMXXD54'], VUSA: ['VUSA.AS', 'IE00B3XXRP09'], EIMI: ['EIMI.AS', 'IE00BKM4GZ66'], VHYL: ['VHYL.AS', 'IE00B8GKDB10'], XDWD: ['XDWD.DE', 'IE00BJ0KDQ92'], AGGH: ['AGGH.AS', 'IE00BDBRDM35'] };
+const yahoo = async (sym, q) => JSON.parse(await texto(`https://query2.finance.yahoo.com/v8/finance/chart/${sym}?${q}`)).chart.result[0];
+const jetf = async (isin, caminho, q = '') => JSON.parse(await texto(`https://www.justetf.com/api/etfs/${isin}/${caminho}?locale=en&currency=EUR&isin=${isin}${q}`));
+const rawDe = x => (typeof x === 'number' ? x : x && typeof x.raw === 'number' ? x.raw : null);
+// série diária e dividendos de um ETF europeu: justETF (gráfico de desempenho em valor de mercado) e, se falhar, Yahoo. Devolve [[data, preço]], [[data ex, valor]]
+async function serieEU(k, desde) { const [sym, isin] = EUR_ETF[k];
+  try { const j = await jetf(isin, 'performance-chart', `&valuesType=MARKET_VALUE&reduceData=false&includeDividends=false&features=DIVIDENDS&dateFrom=${desde}&dateTo=${new Date().toISOString().slice(0, 10)}`);
+    const pts = (j.series || []).map(x => [String(x.date).slice(0, 10), rawDe(x.value)]).filter(x => x[1] > 0), dv = (j.features?.DIVIDENDS || j.dividends || []).map(x => [String(x.date).slice(0, 10), rawDe(x.value ?? x.amount)]).filter(x => x[1] > 0);
+    if (pts.length > 20) return { pts, dv, fonte: 'justetf' }; } catch (_) {}
+  const r = await yahoo(sym, `period1=${Math.floor(new Date(desde + 'T00:00:00Z') / 1000)}&period2=${Math.floor(Date.now() / 1000)}&interval=1d&events=div`); if (r.meta.currency !== 'EUR') throw new Error(sym + ' ' + r.meta.currency);
+  const cl = r.indicators?.quote?.[0]?.close || []; return { pts: (r.timestamp || []).map((t, i) => [new Date(t * 1000).toISOString().slice(0, 10), cl[i]]).filter(x => x[1] > 0), dv: Object.values(r.events?.dividends || {}).map(x => [new Date(x.date * 1000).toISOString().slice(0, 10), x.amount]).filter(x => x[1] > 0), fonte: 'yahoo' }; }
+await tenta('europa', async () => { let ok = 0; const erros = new Set(), fontes = {};
+  for (const [k, [sym, isin]] of Object.entries(EUR_ETF)) {
+    try { const q = await jetf(isin, 'quote'), p = rawDe(q.latestQuote), a = rawDe(q.previousQuote); if (!(p > 0)) throw new Error('justetf sem preço');
+      saida.exterior[k] = { preco: p, anterior: a > 0 ? a : null, hora: q.latestQuoteDate || null, fonte: 'justetf', moeda: 'EUR' }; ok++; fontes.justetf = (fontes.justetf || 0) + 1; continue; } catch (e) { erros.add(e.message.slice(0, 50)); }
+    try { const m = (await yahoo(sym, 'range=1d&interval=1d')).meta; if (m.currency !== 'EUR' || !(m.regularMarketPrice > 0)) throw new Error(sym + ' ' + m.currency);
+      saida.exterior[k] = { preco: m.regularMarketPrice, anterior: m.chartPreviousClose ?? null, hora: m.regularMarketTime, fonte: 'yahoo', moeda: 'EUR', nome: (m.longName || m.shortName || '').trim() || undefined }; ok++; fontes.yahoo = (fontes.yahoo || 0) + 1; } catch (e) { erros.add('yahoo: ' + e.message.slice(0, 50)); } }
+  if (!ok) throw new Error([...erros].slice(0, 3).join(' | ')); return 'ok ' + ok + ' de ' + Object.keys(EUR_ETF).length + ' ' + JSON.stringify(fontes) + (erros.size ? ' (' + [...erros][0] + ')' : ''); });
 
 // proventos anunciados: uma vez por dia, para os papéis mais negociados do mercado (lista geral, não de uma carteira)
 saida.agenda = [];
@@ -97,6 +119,10 @@ await tenta('bcb', async () => {
   saida.indices.ipca = await serie(433); saida.indices.cdi = await serie(4391);
   const u = JSON.parse(await texto('https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados/ultimos/1?formato=json')); saida.indices.selic = parseFloat(u[0].valor) / 100;
   try { const us = await serie(3696); saida.indices.usd = Object.fromEntries(Object.entries(us).map(([m, v]) => [m, +(v * 100).toFixed(4)])); } catch (_) {} // dólar de fim de mês (PTAX venda)
+  try { const dia = async cod => { const j = JSON.parse(await texto(`https://api.bcb.gov.br/dados/serie/bcdata.sgs.${cod}/dados?formato=json&dataInicial=01/01/2018&dataFinal=${br(new Date())}`)); const o = {}; for (const x of j) { const [d, m, y] = x.data.split('/'); o[`${y}-${m}-${d}`] = +parseFloat(x.valor).toFixed(4); } return o; };
+    const [a, b] = await Promise.all([dia(21619), dia(21620)]), E = {}; for (const d of new Set([...Object.keys(a), ...Object.keys(b)])) E[d] = Math.max(a[d] || 0, b[d] || 0);
+    const ds = Object.keys(E).sort(), mes = {}, corte = new Date(Date.now() - 50 * 864e5).toISOString().slice(0, 10), dd = {}; for (const d of ds) { if (E[d] > 1) { mes[d.slice(0, 7)] = E[d]; if (d >= corte) dd[d] = E[d]; } }
+    if (Object.keys(mes).length > 12) { saida.indices.eur = mes; saida.indices.eurDia = dd; } } catch (_) {} // euro de fim de mês e dos últimos dias (PTAX)
   try { const j = JSON.parse(await texto(`https://api.bcb.gov.br/dados/serie/bcdata.sgs.1/dados?formato=json&dataInicial=${br(new Date(Date.now() - 50 * 864e5))}&dataFinal=${br(new Date())}`)); const o = {}; for (const x of j) { const [d, m, y] = x.data.split('/'); o[`${y}-${m}-${d}`] = +parseFloat(x.valor).toFixed(4); } if (Object.keys(o).length) saida.indices.usdDia = o; } catch (_) {} // dólar de cada dia (PTAX venda), para a evolução diária
   const k = Object.keys(saida.indices.ipca); if (k.length < 60) throw new Error('série curta');
   return `ok IPCA até ${k[k.length - 1]}, CDI até ${Object.keys(saida.indices.cdi).pop()}, Selic ${saida.indices.selic}`;
@@ -193,8 +219,9 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
   if (ant.geradoEm && dia(ant.geradoEm) !== dia(saida.geradoEm)) { saida.anterior = { data: dia(ant.geradoEm), precos: {} }; for (const k of ['acoes', 'fiis']) for (const t in ant[k] || {}) saida.anterior.precos[t] = ant[k][t].preco; }
   else if (ant.anterior) saida.anterior = ant.anterior;
   // índices do Banco Central: série que falhou (vazia ou ausente) fica com a da execução anterior, para a renda fixa não despencar no app
-  for (const k of ['ipca', 'cdi', 'selic', 'usd', 'usdDia']) { const v = saida.indices?.[k]; if ((v == null || (typeof v === 'object' && Object.keys(v).length < (k === 'usdDia' ? 1 : 12))) && ant.indices?.[k] != null) { saida.indices[k] = ant.indices[k]; status.bcb = (status.bcb || '') + ' (' + k + ' mantido)'; } }
-  for (const k of ['acoes', 'fiis', 'exterior']) if (!Object.keys(saida[k]).length && ant[k]) { saida[k] = ant[k]; status[k] += ' (mantido o anterior)'; } if (!saida.usdbrl) saida.usdbrl = ant.usdbrl;
+  for (const k of ['ipca', 'cdi', 'selic', 'usd', 'usdDia', 'eur', 'eurDia']) { const v = saida.indices?.[k]; if ((v == null || (typeof v === 'object' && Object.keys(v).length < (k === 'usdDia' || k === 'eurDia' ? 1 : 12))) && ant.indices?.[k] != null) { saida.indices[k] = ant.indices[k]; status.bcb = (status.bcb || '') + ' (' + k + ' mantido)'; } }
+  for (const k of ['acoes', 'fiis', 'exterior']) if (!Object.keys(saida[k]).length && ant[k]) { saida[k] = ant[k]; status[k] += ' (mantido o anterior)'; }
+  { let n = 0; for (const t in ant.exterior || {}) if (!saida.exterior[t]) { saida.exterior[t] = ant.exterior[t]; n++; } if (n) status.exterior += ` (${n} mantidos do anterior)`; } // uma lista falhar não apaga a outra if (!saida.usdbrl) saida.usdbrl = ant.usdbrl; if (!(saida.eurbrl > 1) && ant.eurbrl) saida.eurbrl = ant.eurbrl;
   if (!Object.keys(saida.indices).length && ant.indices) saida.indices = ant.indices; if (!saida.tesouro.length && ant.tesouro) saida.tesouro = ant.tesouro;
   if (!saida.hist && ant.hist) { saida.hist = ant.hist; saida.histEm = ant.histEm; saida.histV = ant.histV; }
   if (!saida.agenda.length && ant.agenda) { saida.agenda = ant.agenda; saida.agendaEm = ant.agendaEm; }
@@ -214,6 +241,9 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
             const ex = ds[0], pag = ds.length > 1 ? ds[ds.length - 1] : null, d = new Date(ex + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); const com = d.toISOString().slice(0, 10);
             if (com >= '2018-01-01') (histX[tk] ||= []).push([com, pag, v]); if (com >= corteX) novos.push({ t: tk, tipo: 'DIVIDENDO', com, pag, valor: v, usd: true }); }
           if (histX[tk]) nSA++; else if (!amSA) amSA = t + ': ' + html.replace(/\s+/g, ' ').slice(0, 200); } catch (e) { erroSA = t + ' ' + e.message.slice(0, 60); } } }
+      for (const k of Object.keys(EUR_ETF)) { try { const { dv } = await serieEU(k, '2019-01-01');
+          for (const [dex, amt] of dv) { const ex = new Date(dex + 'T12:00:00Z'), c = new Date(ex); c.setUTCDate(c.getUTCDate() - 1); const p = new Date(ex); p.setUTCDate(p.getUTCDate() + 14);
+            const com = c.toISOString().slice(0, 10), pag = p.toISOString().slice(0, 10), v = +amt.toFixed(6); if (com >= '2018-01-01') (histX[k] ||= []).push([com, pag, v]); if (com >= corteX) novos.push({ t: k, tipo: 'DIVIDENDO', com, pag, valor: v, usd: true, mo: 'EUR', pagEst: true }); } } catch (_) {} }
       if (extOk) { try { const velho = JSON.parse(readFileSync('exthist.json', 'utf8')).ativos || {}; for (const k in velho) { const tem = new Set((histX[k] || []).map(x => x[0].slice(0, 7) + '|' + x[2])); for (const x of velho[k]) if (!tem.has(x[0].slice(0, 7) + '|' + x[2])) (histX[k] ||= []).push(x); } } catch (_) {} /* a fonte alternativa só mostra as últimas 20 linhas: o arquivo acumula */
         for (const k in histX) histX[k].sort((a, b) => (a[0] < b[0] ? -1 : 1)); if (extOk > EXT.length / 2) writeFileSync('exthist.json', JSON.stringify({ em: saida.geradoEm, fonte: 'api.nasdaq.com dividends e stockanalysis.com (bruto, em dólar por ação)', ativos: histX })); saida.agenda.push(...novos); saida.agendaExtEm = hojeX; status.agendaExt = `ok ${novos.length} eventos de ${extOk} ativos; histórico de ${Object.keys(histX).length} (${nSA} pelo stockanalysis${erroSA ? ', erro ' + erroSA : ''}${amSA ? ', sem tabela ' + amSA : ''}); VT ${JSON.stringify((histX.VT || []).slice(-2))}`; }
       else { saida.agenda.push(...antX); saida.agendaExtEm = ant.agendaExtEm; status.agendaExt = 'falhou: ' + erroX; } } }
@@ -373,7 +403,12 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
     let okX = 0; for (const t of EXT) { try { const j = JSON.parse(await texto(`https://api.nasdaq.com/api/quote/${t.replace('-', '.')}/historical?assetclass=${ETFS.has(t) ? 'etf' : 'stocks'}&fromdate=${mesesAlvo[0]}-01&todate=${hojeC}&limit=9999`)); const o = { d: {}, m: {} }, um = {};
         for (const r of j.data?.tradesTable?.rows || []) { const k = /(\d{2})\/(\d{2})\/(\d{4})/.exec(r.date || ''), p = usd(r.close); if (!k || !(p > 0)) continue; const d = `${k[3]}-${k[1]}-${k[2]}`, m = d.slice(0, 7); if (d >= corteD) o.d[d] = p; if (!um[m] || d > um[m]) { um[m] = d; o.m[m] = p; } }
         if (Object.keys(o.m).length) { S.ext[t.replace('-', '.')] = o; okX++; } } catch (_) {} }
-    S.feito = hojeC; S.em = saida.geradoEm; S.fonte = 'B3 COTAHIST mensal; Nasdaq historical';
+    let okE = 0; const FE = {}; for (const k of Object.keys(EUR_ETF)) { try { const { pts } = await serieEU(k, mesesAlvo[0] + '-01'), o = { d: {}, m: {} };
+        for (const [d, p] of pts.sort((a, b) => (a[0] < b[0] ? -1 : 1))) { const m = d.slice(0, 7); if (d >= corteD) o.d[d] = +p.toFixed(4); if (m >= mesesAlvo[0]) o.m[m] = +p.toFixed(4); }
+        if (Object.keys(o.m).length) { S.ext[k] = o; FE[k] = o.m; okE++; } } catch (_) {} }
+    if (okE) try { const F = JSON.parse(readFileSync('fechos.json', 'utf8')); let n = 0; for (const m in F.meses || {}) { if (m >= mesAtual) continue; const u = (F.meses[m].usd ||= {}); for (const k in FE) if (!(u[k] > 0) && FE[k][m] > 0) { u[k] = FE[k][m]; n++; } } if (n) writeFileSync('fechos.json', JSON.stringify(F)); notas.push('fechos europa +' + n); } catch (_) {}
+    notas.unshift('europa ' + okE);
+    S.feito = hojeC; S.em = saida.geradoEm; S.fonte = 'B3 COTAHIST mensal; Nasdaq historical; justETF ou Yahoo (ETFs europeus)';
     writeFileSync('cothist.json', JSON.stringify(S));
     return `ok ${okM} de ${baixar.length} meses, ${Object.keys(S.b3).length} papéis, ${Object.keys(S.aj).length} com ajuste, exterior ${okX}; ${notas.slice(0, 4).join('; ')}`;
   }); }
