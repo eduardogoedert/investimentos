@@ -1691,7 +1691,7 @@ const temMesFII = (mes, conta) => D.rendimentosFII.some(f => f.mes === mes && f.
 function aplicaManuais() { D.ignorados = []; D.corrProv = []; const vistos = new Set(); for (const m of MAN.get()) { if (!D[m.em]) continue; if (m.em === 'corrProv') { const kk = JSON.stringify(m.o); if (vistos.has(kk)) continue; vistos.add(kk); } const k = m.o && m.o.auto; if (k) { if (vistos.has(k)) continue; vistos.add(k); if (D.ativos[m.o.ticker]?.classe === 'fii' && temMesFII((m.o.dataPgto || '').slice(0, 7), m.o.conta)) continue; } if (m.em === 'lancamentos' && m.o.ticker && !D.ativos[m.o.ticker]) { D.ativos[m.o.ticker] = { classe: m.o.classe || (m.o.precoUSD != null ? 'exterior' : /11$/.test(m.o.ticker) ? 'fii' : 'acao'), setor: '' }; if (m.o.precoUSD != null) D.cotacoes.usd[m.o.ticker] ||= m.o.precoUSD; else if (m.o.preco) D.cotacoes.brl[m.o.ticker] ||= m.o.preco; } D[m.em].push(m.o); } 
   // correções de proventos anotados (conferência com os anúncios): cada uma vale para uma linha da base, achada pela assinatura
   for (const c of D.corrProv) { if (!c.k || c.k[0] === '#') continue; const i = D.proventos.findIndex(p => !p._c && provK(p) === c.k); if (i < 0) continue; if (c.del) D.proventos.splice(i, 1); else Object.assign(D.proventos[i], c.set, { _c: 1 }, c.set && ('dataPgto' in c.set || c.set.dtEst) ? { _k: c.k } : {}); }
-  rolaEst(); }
+  jcpAliq(); rolaEst(); }
 // provento com data só estimada não vira recebido quando a data chega: enquanto a fonte não confirmar, fica a receber no fim do mês em curso
 function rolaEst() { for (const p of D.proventos) if (p.dtEst && p.dataPgto <= HOJE) { p.dtRol = p.dtRol || p.dataPgto; p.dataPgto = fimMes(MES_ATUAL); } }
 const provK = p => [p.ticker, p.conta, p.dataCom, p.dataPgto, p.tipo, (+p.bruto || 0).toFixed(2)].join('|');
@@ -1740,7 +1740,9 @@ async function corrigeProv() {
   return itens;
 }
 // proventos anunciados que o robô trouxe: entram sozinhos para os ativos que estavam na carteira na data-com
-// IR retido no JCP: 15% até 2025, 17,5% para pagamentos a partir de 2026 (LC 224/2025)
+// IR retido no JCP: 15% até 2025, 17,5% para pagamentos a partir de 01/01/2026 (LC 224/2025), mesmo se declarado em 2025
+// a base da planilha calculou todo JCP com 15%: os pagos de 2026 em diante passam a 17,5% (só quem está com 15% exato)
+function jcpAliq() { for (const p of D.proventos) { if (p.tipo !== 'jcp' || p.ext || !(p.bruto > 0) || !(p.liquido > 0)) continue; const k = kJCP(p.dataPgto || p.dataCom); if (k !== 0.85 && Math.abs(p.liquido / p.bruto - 0.85) < 0.002) p.liquido = +(p.bruto * k).toFixed(2); } }
 const kJCP = d => (d && d >= '2026-01-01' ? 0.825 : 0.85);
 function autoProventos(M) {
   if (!Array.isArray(M.agenda) || !M.agenda.length) return;

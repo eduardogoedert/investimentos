@@ -63,7 +63,7 @@ const Pc = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v * 100).toLocaleS
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const DS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const EV = { DESDOBRAMENTO: 'desdobramento', GRUPAMENTO: 'grupamento', BONIFICACAO: 'bonificação' };
-// IR retido no JCP: 15% até 2025, 17,5% para pagamentos a partir de 2026 (LC 224/2025)
+// IR do JCP: 15% até 2025, 17,5% para pagamentos a partir de 01/01/2026 (LC 224/2025)
 const kJCP = d => (d && d >= '2026-01-01' ? 0.825 : 0.85);
 const R4 = v => 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const dm = d => d.slice(8, 10) + '/' + d.slice(5, 7);
