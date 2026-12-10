@@ -669,3 +669,11 @@ html{-webkit-tap-highlight-color:transparent}
 .card.sec,.destaque:not(.t-pos):not(.t-neg),.chips button{border-left-width:1px;border-left-color:light-dark(transparent,var(--linha))}
 .card{margin-bottom:14px}.card.sec{margin-bottom:14px;padding-block:12px 14px}
 body.nav-cima .menu{border-bottom-color:var(--linha)}
+/* menu (10/12/2026): ativo em pílula azul sólida com ícone branco, inativos mais leves, sombra no lugar da linha */
+.menu a,.menu button{color:var(--ink3)}
+.menu svg{stroke-width:1.8}
+.menu .on{color:var(--navy2);font-weight:700}
+.menu .on svg{color:#fff;stroke:#fff;stroke-width:2}
+#ind{background:var(--navy);box-shadow:0 2px 6px rgb(31 61 92 / .3)}
+body.nav-cima .menu{border-bottom-color:transparent;box-shadow:0 4px 12px rgb(0 0 0 / .06)}
+@media(min-width:900px){.menu .on svg{color:inherit;stroke:currentColor}}
