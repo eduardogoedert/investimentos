@@ -31,9 +31,17 @@ await tenta('fiis', async () => {
   for (const l of linhas) { const c = num(l[i('Cotação')]); if (!c) continue; saida.fiis[l[0]] = { preco: c, segmento: l[i('Segmento')], dy: pct(l[i('Dividend Yield')]), pvp: num(l[i('P/VP')]), ffoYield: pct(l[i('FFO Yield')]), liquidez: num(l[i('Liquidez')]), vacancia: pct(l[i('Vacância')]) }; }
   return 'ok ' + Object.keys(saida.fiis).length;
 });
+// Fundamentus fora do ar: a lista parte da última boa (mercado.json) e, para os papéis que faltarem, do último fechamento do cothist.json,
+// para o pregão da B3 abaixo ainda atualizar as cotações (sem isso, só sobravam os 16 BDRs/ETFs e o app caía em preços velhos)
+for (const k of ['acoes', 'fiis']) if (!Object.keys(saida[k]).length) { let n = 0;
+  const ant = existsSync('mercado.json') ? JSON.parse(readFileSync('mercado.json', 'utf8'))[k] || {} : {};
+  for (const t in ant) if (ant[t].preco > 0) { const { var: _v, ...r } = ant[t]; saida[k][t] = r; n++; }
+  if (k === 'acoes' && existsSync('cothist.json')) { const H = JSON.parse(readFileSync('cothist.json', 'utf8')).b3 || {};
+    for (const t in H) if (!saida.acoes[t] && !saida.fiis[t] && H[t].u?.[1] > 0) { saida.acoes[t] = { preco: H[t].u[1] }; n++; } }
+  status[k] += ` (${n} da lista anterior)`; }
 // Cotação do pregão (B3, atraso de 15 min): o Fundamentus só traz o fechamento do dia anterior. Lista geral dos papéis mais negociados, não de uma carteira.
 await tenta('b3', async () => {
-  const alvos = [...Object.entries(saida.acoes).filter(([, a]) => a.liq2m >= 5e5).map(([t]) => ['acoes', t]), ...Object.entries(saida.fiis).filter(([, f]) => f.liquidez >= 1e5).map(([t]) => ['fiis', t])];
+  const alvos = [...Object.entries(saida.acoes).filter(([, a]) => a.liq2m >= 5e5 || a.liq2m === undefined).map(([t]) => ['acoes', t]), ...Object.entries(saida.fiis).filter(([, f]) => f.liquidez >= 1e5).map(([t]) => ['fiis', t])];
   // BDRs e ETFs populares que o Fundamentus não lista (lista genérica)
   for (const t of ['AAPL34', 'MSFT34', 'GOGL34', 'AMZO34', 'NVDC34', 'TSLA34', 'M1TA34', 'MELI34', 'JBSS32', 'ROXO34', 'BERK34', 'IVVB11', 'BOVA11', 'SMAL11', 'HASH11', 'GOLD11']) if (!saida.acoes[t]) { saida.acoes[t] = {}; alvos.push(['acoes', t]); }
   let ok = 0, falhas = 0, hora = '', i = 0;
