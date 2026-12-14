@@ -2383,8 +2383,8 @@ function debCarrega() {
 }
 async function mercado() {
   try { const r = await fetch('mercado.json', { cache: 'no-store' }); if (!r.ok) return; const M = await r.json(); if (!M.acoes) return;
-    const C = D.cotacoes; C.var = {}; D.mercado = M;
-    for (const k of ['acoes', 'fiis']) for (const t in M[k]) { if (!(t in D.ativos) && !(t in D.indicadores)) continue; const p = M[k][t].preco; if (!(p > 0)) continue; C.brl[t] = p; const a = M.anterior?.precos?.[t]; if (M[k][t].var != null) C.var[t] = M[k][t].var; else if (!M.b3Em && a > 0) C.var[t] = p / a - 1; }
+    const C = D.cotacoes; C.var = {}; D.mercado = M; const d0 = String(C.data || D.geradoEm || '').slice(0, 10), vivo = new Set();
+    for (const k of ['acoes', 'fiis']) for (const t in M[k]) { if (!(t in D.ativos) && !(t in D.indicadores)) continue; const p = M[k][t].preco; if (!(p > 0)) continue; C.brl[t] = p; vivo.add(t); const a = M.anterior?.precos?.[t]; if (M[k][t].var != null) C.var[t] = M[k][t].var; else if (!M.b3Em && a > 0) C.var[t] = p / a - 1; }
     if (M.usdbrl > 1) { C.usdbrl = M.usdbrl; C.usdAuto = true; }
     if (M.eurbrl > 1) { C.eurbrl = M.eurbrl; C.eurAuto = true; }
     for (const t in M.exterior) { if (!(t in C.usd)) continue; const x = M.exterior[t]; if (x.preco > 0) { C.usd[t] = (x.preco * fxDe(x.moeda || 'USD')) / fxDe(moA(t)); if (x.anterior > 0) C.var[t] = x.preco / x.anterior - 1; } }
@@ -2395,6 +2395,9 @@ async function mercado() {
     setTimeout(() => corrigeProv().catch(() => {}), 6000);
     try { autoRF(M); } catch (_) {}
     debCarrega().then(() => { if (!DEB) return; try { autoRF(M); } catch (_) {} if (!dlg.open) { const y = scrollY; mostrar(); scrollTo(0, y); } });
+    // papel que o robô não trouxe (fonte fora do ar): fica com o último fechamento do histórico, nunca com o preço velho dos dados salvos
+    cotHist().then(H => { let n = 0; for (const t in D.ativos) { if (vivo.has(t) || D.ativos[t].classe === 'exterior') continue; const u = H?.b3?.[t]?.u; if (u && u[0] > d0 && u[1] > 0 && C.brl[t] !== u[1]) { C.brl[t] = u[1]; delete C.var[t]; n++; } }
+      if (n && !dlg.open) { const y = scrollY; mostrar(); scrollTo(0, y); } });
     C.data = M.geradoEm; C.aoVivo = true; const y = scrollY; mostrar(); scrollTo(0, y); if (!celebra.feito) { celebra.feito = true; setTimeout(celebra, 3000); }
   } catch (_) {}
 }
