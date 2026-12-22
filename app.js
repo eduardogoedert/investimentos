@@ -1633,13 +1633,13 @@ V.indicador = t => {
     ${carteira().itens.some(i => i.id === t && i.qtd > 0) ? '' : `<div class="bensAc"><button type="button" class="mini" id="acSai">Retirar do acompanhamento</button></div>`}
   </section>
   <section class="card"><h2>Indicadores <span>${x.meu.teto > 0 ? 'meu teto' : x.meu.lpa > 0 ? 'meu lucro' : x.auto ? 'automático · ' + DCOT() : 'planilha'}</span></h2><div class="ind">
-    ${linha(x.meu.lpa > 0 ? 'Meu LPA' : 'LPA 12 meses', r2(x.lpa))}${linha(x.meu.lpa > 0 ? 'Meu LPA/P' : 'LPA/P 12 m', pct(x.lpaP), ok(x.lpaP, 0.15, 0.08))}
+    ${linha(x.meu.lpa > 0 ? 'Meu LPA' : 'LPA 12 m', r2(x.lpa))}${linha(x.meu.lpa > 0 ? 'Meu LPA/P' : 'LPA/P 12 m', pct(x.lpaP), ok(x.lpaP, 0.15, 0.08))}
     ${linha('P/L', n2(x.pl))}${linha('P/L médio', n2(x.plMedio))}
     ${linha('P/VP', n2(x.pvp))}${linha('P/VP médio', n2(x.pvpMedio))}
     ${linha('DY projetado', pct(x.dyProj), ok(x.dyProj, 0.06, 0.05 - 1e-9))}${linha(x.payAuto ? 'Payout 12m' : 'Payout planilha', pct(x.payout))}
     ${linha('Teto Bazin', r2(x.bazin))}${linha('Div. médio 3a', r2(x.divMed))}
     ${linha('Dív/Ebit', n2(x.dividaEbit), ok(x.dividaEbit, 2, 3, true))}${linha('Dív. líquida', x.dlM == null ? '—' : big(x.dlM * 1e6))}
-    ${linha('ROE', pct(x.roe))}${linha('Cresc. do lucro', pct(estrat(t).cagr))}
+    ${linha('ROE', pct(x.roe))}${linha('Cresc. lucro', pct(estrat(t).cagr))}
   </div></section>
   <section class="card"><h2>Dividendos por ação <span>por ano da data-com</span></h2><div class="ind">${Object.entries(x.divAnos || {}).sort().reverse().slice(0, 6).map(([a, v]) => linha(a === HOJE.slice(0, 4) ? a + ' parcial' : a, r2(v))).join('')}</div></section>`;
   tela.querySelector('#volta').addEventListener('click', () => (location.hash = 'analise'));
