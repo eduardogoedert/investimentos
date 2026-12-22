@@ -15,6 +15,7 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
+        with: { ref: '${{ github.ref_name }}' }   # a versão de agora, não a de quando a execução entrou na fila
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - run: node robo/atualiza.mjs
@@ -23,10 +24,15 @@ jobs:
         run: node robo/debentures.mjs
       - run: |
           git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for f in mercado.json fiihist.json fechos.json exthist.json acoeshist.json cothist.json intradia.json debentures.json; do [ -f $f ] && git add $f; done; [ -d deb ] && git add deb;  (git diff --cached --quiet || git commit -m "mercado: atualização automática") && git pull --rebase && git push
+          for f in mercado.json fiihist.json fechos.json exthist.json acoeshist.json cothist.json intradia.json debentures.json; do [ -f $f ] && git add $f; done; [ -d deb ] && git add deb
+          git diff --cached --quiet && exit 0
+          git commit -m "mercado: atualização automática"
+          # se algo entrou enquanto o robô rodava, os arquivos de dados desta rodada (mais novos) prevalecem
+          for i in 1 2 3; do git pull --rebase -X theirs && git push && exit 0; git rebase --abort 2>/dev/null || true; sleep $((i * 5)); done
+          exit 1
       # notificações: só funciona com o segredo FIREBASE_SA; o log não mostra nada da carteira
       - name: Notificações
-        if: always()
+        if: always() && github.ref_name == 'main'
         continue-on-error: true
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
@@ -34,7 +40,7 @@ jobs:
   # o agendamento do GitHub falha com frequência; por isso cada execução espera e aciona a próxima
   proximo:
     needs: atualiza
-    if: always()
+    if: always() && github.ref_name == 'main'
     runs-on: ubuntu-latest
     steps:
       - env:
