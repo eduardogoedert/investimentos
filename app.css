@@ -691,3 +691,6 @@ body.nav-cima .menu{border-bottom-color:transparent;box-shadow:0 4px 12px rgb(0 
 /* Evolução com o botão de moeda: os botões ficam ao lado do título e as abas descem para uma linha inteira */
 #dobraEvo h2.h2l{flex-wrap:wrap;align-items:center}#dobraEvo h2.h2l .evoP{order:3;flex:1 0 100%;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;margin-top:4px}#dobraEvo h2.h2l .evoP button{min-height:32px}
 .lista.esc .n{white-space:normal}
+/* aviso de fonte parada e cópia de segurança */
+.nota.atraso{white-space:normal;text-align:left;margin:2px 4px 12px}
+.cpArq{display:flex;align-items:center;justify-content:center;min-height:46px}
