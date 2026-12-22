@@ -6,9 +6,37 @@ const SYNC = ['manuais', 'edits', 'exig', 'alvo', 'meus', 'faixas', 'proj', 'des
 const LS = {
   getItem: k => localStorage.getItem(k),
   // toda gravação passa por aqui: é o único ponto que alimenta o Histórico (nenhuma tela registra por conta própria)
-  setItem: (k, v) => { v = String(v); let ant = null; try { ant = localStorage.getItem(k); } catch (_) {} localStorage.setItem(k, v); try { if (k !== 'hist' && k !== 'fechos' && k !== 'avisos' && k !== 'nomes' && SYNC.includes(k) && ant !== v) histReg(k, ant, v); } catch (_) {} if (LS.sobe && SYNC.includes(k)) LS.sobe(k, v); },
+  setItem: (k, v) => { v = String(v); let ant = null; try { ant = localStorage.getItem(k); } catch (_) {} localStorage.setItem(k, v); try { if (k !== 'hist' && k !== 'fechos' && k !== 'avisos' && k !== 'nomes' && SYNC.includes(k) && ant !== v) histReg(k, ant, v); } catch (_) {} if (LS.sobe && SYNC.includes(k)) { if (k === 'manuais') manReg(ant, v); LS.sobe(k, v); } },
   sobe: null,
 };
+// ---------- lançamentos na nuvem: um registro para cada um ----------
+// Em `_man`, cada lançamento é um campo próprio, com a assinatura do conteúdo como nome: dois aparelhos lançando ao mesmo tempo somam em vez de um
+// apagar o outro. Valor = "ordem|lançamento"; vazio = excluído. O que ainda não subiu fica em `manOps`, neste aparelho, até a nuvem confirmar.
+const manH = s => { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return 'm' + (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); };
+const manMapa = txt => { let l = []; try { l = JSON.parse(txt || '[]'); } catch (_) {} const m = new Map(), n = {}; for (const x of Array.isArray(l) ? l : []) { const j = JSON.stringify(x), h = manH(j); n[h] = (n[h] || 0) + 1; m.set(n[h] > 1 ? h + '_' + n[h] : h, j); } return m; };
+const manOps = () => { try { return JSON.parse(localStorage.getItem('manOps') || '{}') || {}; } catch (_) { return {}; } };
+const manVal = (t, i, j) => String(t).padStart(13, '0') + '.' + String(i).padStart(5, '0') + '|' + j;
+function manReg(ant, v) {
+  const a = manMapa(ant), b = manMapa(v), o = manOps(), t = Date.now(); let i = 0;
+  for (const [k, j] of b) if (!a.has(k)) o[k] = manVal(t, i++, j);
+  for (const k of a.keys()) if (!b.has(k)) o[k] = '';
+  localStorage.setItem('manOps', JSON.stringify(o));
+}
+// junta o que veio da nuvem com o que falta subir; devolve a lista nova em texto, ou null se nada mudou. `extra` = campos a gravar na nuvem
+function manJunta(rem, local) {
+  const extra = {}, ops = manOps(), velho = typeof rem._man === 'object' && rem._man ? null : rem.manuais ?? local, sig = typeof rem.manuais === 'string' ? manH(rem.manuais) : '';
+  let base = rem._man || {};
+  // primeira vez (lista única antiga) ou aparelho com versão antiga do app que ainda gravou na lista única: traz o que faltar
+  if (velho != null || (sig && sig !== rem._manL)) { const nv = {}; let i = 0; for (const [k, j] of manMapa(velho ?? rem.manuais)) { if (!(k in base)) nv[k] = manVal(velho != null ? 0 : Date.now(), i, j); i++; } extra._man = nv; extra._manL = sig; base = { ...base, ...nv }; }
+  if (Object.keys(ops).length) extra._man = { ...(extra._man || {}), ...ops };
+  const ef = { ...base, ...ops }, at = manMapa(local), ks = Object.keys(ef).filter(k => ef[k]);
+  const txt = ks.length === at.size && ks.every(k => at.has(k)) ? null : '[' + ks.map(k => ef[k]).sort().map(x => x.slice(x.indexOf('|') + 1)).join(',') + ']';
+  return { txt, extra: Object.keys(extra).length ? extra : null };
+}
+function manEnvia(campos) {
+  const o = manOps(), env = campos || (Object.keys(o).length ? { _man: o } : null); if (!env || !NV) return;
+  NV.F.setDoc(NV.rAj, env, { merge: true }).then(() => { const r = manOps(); for (const k in o) if (r[k] === o[k]) delete r[k]; localStorage.setItem('manOps', JSON.stringify(r)); }).catch(() => toast('Não foi possível salvar na nuvem.'));
+}
 let D = null; let DEB = null, DEBH = {}, DEB_P = null, IDX = null; // debêntures (arquivos do robô)                 // dados importados
 // ---------- histórico: registro central ----------
 const HIST = { pend: [], t: 0, mudo: false, fixo: null, quem: 'Você' };
@@ -124,7 +152,7 @@ function posicoes(ate) {
     const usd = l.precoUSD != null;
     const unit = usd ? l.precoUSD * l.cambio : l.preco;
     if (l.tipo === 'compra' || l.tipo === 'subscricao' || l.tipo === 'bonificacao') {
-      const c = l.qtd * (unit || 0) + (l.taxas || 0);
+      const c = l.qtd * (unit || 0) + (l.precoPago != null ? 0 : l.taxas || 0); // lançada no app: as taxas já estão dentro do preço
       p.qtd += l.qtd; p.custo += c; p.fiscal += l.tipo === 'bonificacao' ? l.qtd * (l.custoFiscal || 0) : c; if (usd) p.custoUSD += l.qtd * l.precoUSD;
     } else if (l.tipo === 'venda') {
       const pm = p.qtd ? p.custo / p.qtd : 0; const pmU = p.qtd ? p.custoUSD / p.qtd : 0;
@@ -254,6 +282,16 @@ function evolucao() {
   return [...m.values()].sort((a, b) => (a.mes < b.mes ? -1 : 1));
 }
 
+// fonte de dados que passou de um dia útil sem responder ao robô: aviso discreto no Início e na Carteira
+function atrasos() {
+  const M = D.mercado; if (!M?.geradoEm) return []; const agora = Date.now();
+  const horas = t => { let h = 0; for (let x = new Date(t).getTime(); x < agora && h < 200; x += 36e5) if (![0, 6].includes(new Date(x).getDay())) h++; return h; };
+  if (horas(M.geradoEm) > 26) return [['Cotações', M.geradoEm]];
+  const usa = cl => Object.values(D.ativos).some(a => a.classe === cl), eur = Object.values(D.ativos).some(a => a.moeda === 'EUR'), F = M.frescor || {};
+  return [['Ações', 'b3', usa('acao')], ['FIIs', 'fiis', usa('fii')], ['Exterior', 'exterior', usa('exterior')], ['Europa', 'europa', eur], ['Proventos', 'agenda', true], ['Proventos do exterior', 'agendaExt', usa('exterior')], ['CDI e IPCA', 'bcb', D.rendaFixa.length > 0], ['Dólar', 'dolar', usa('exterior')]]
+    .filter(([, k, ok]) => ok && F[k] && horas(F[k]) > 30).map(([n, k]) => [n, F[k]]);
+}
+const avAtraso = () => { const L = atrasos(); return L.length ? `<p class="nota atraso">⚠️ Sem atualizar: ${L.map(([n, d]) => `${n} desde ${dBR(dLoc(new Date(d).getTime())).slice(0, 5)}`).join(' · ')}</p>` : ''; };
 let evoPer = 'tudo';
 // evolução dia a dia do último mês: posições de cada dia × cotação daquele dia (arquivo de cotações do robô) + renda fixa na curva + caixa de hoje
 // proventos com data-ex já passada e ainda não pagos ("a receber") e os que já caíram no caixa: a partir da data-ex o provento
@@ -429,13 +467,63 @@ V.ajustes = () => {
   <section class="card"><h2>Análise</h2>${rot('Régua das ações incluídas')}
     <div class="seg" id="ajEx">${[0.15, 0.12, 0.1].map(e => `<button data-e="${e}" class="${Math.abs(pad - e) < 1e-6 ? 'on' : ''}">${P(e).replace(',00', '')}</button>`).join('')}</div></section>
   ${cardAvisos()}
+  ${cardCopia()}
   <section class="card"><h2>Tela</h2>${rot('Barra de seções')}
     <div class="seg" id="ajNav"><button data-k="cima" class="${navEmbaixo ? '' : 'on'}">Em cima</button><button data-k="baixo" class="${navEmbaixo ? 'on' : ''}">Embaixo</button></div></section>`;
   tela.querySelector('#edAl')?.addEventListener('click', editarFaixas);
   requestAnimationFrame(() => tela.querySelectorAll('.aloc .trilho i').forEach(i => (i.style.width = i.dataset.w + '%')));
   tela.querySelectorAll('#ajEx button').forEach(b => b.addEventListener('click', () => { const v = +b.dataset.e, ex = (() => { try { return JSON.parse(LS.getItem('exig') || '{}'); } catch (_) { return {}; } })(); ex._pad = v; try { LS.setItem('exig', JSON.stringify(ex)); } catch (_) {} for (const t in D.indicadores) if (D.indicadores[t].incluida && !(t in ex)) D.indicadores[t].exigencia = v; V.ajustes(); toast('Salvo'); }));
-  ligaAvisos(); ligaNomes();
+  ligaAvisos(); ligaNomes(); ligaCopia();
   tela.querySelectorAll('#ajNav button').forEach(b => b.addEventListener('click', () => { navEmbaixo = b.dataset.k === 'baixo'; try { LS.setItem('navPos', navEmbaixo ? 'baixo' : 'cima'); } catch (_) {} document.body.classList.toggle('nav-cima', !navEmbaixo); marca(); V.ajustes(); }));
+};
+// ---------- cópia de segurança ----------
+// arquivo único com a base e tudo o que foi feito no app. Uma por semana vai sozinha para a nuvem (4 em rodízio) ou, sem permissão, fica no aparelho
+const COP_NOMES = ['copia0', 'copia1', 'copia2', 'copia3', 'copiaAntes'];
+const copiaTxt = () => { histFecha(); const aj = {}; for (const k of SYNC) { const v = localStorage.getItem(k); if (k !== 'hist' && v != null) aj[k] = v; } return JSON.stringify({ app: 'investimentos', versao: 1, em: new Date().toISOString(), base: JSON.parse(RAWJ), ajustes: aj }); };
+const copiaLe = txt => { const c = JSON.parse(txt); if (c.app !== 'investimentos' || !c.base?.contas || !c.base.ativos || !c.base.lancamentos || !hObj(c.ajustes)) throw new Error('formato'); return c; };
+const copiaAp = n => new Request('copias/' + n);
+const comPrazo = p => Promise.race([p, new Promise((_, n) => setTimeout(() => n(new Error('prazo')), 12000))]); // sem internet, a gravação na nuvem nunca responde
+async function copiaGrava(n) {
+  const json = copiaTxt(), em = new Date().toISOString();
+  if (NV && navigator.onLine && json.length < 900000) try { await comPrazo(NV.F.setDoc(NV.doc(n), { json, em })); return 'nuvem'; } catch (_) {}
+  const c = await caches.open('copias'); await c.put(copiaAp(n), new Response(json, { headers: { 'x-em': em } })); return 'aparelho';
+}
+async function copiaLista() {
+  const out = []; let c = null; try { c = await caches.open('copias'); } catch (_) {}
+  await Promise.all(COP_NOMES.map(async n => {
+    if (NV) try { const s = await NV.F.getDoc(NV.doc(n)); if (s.exists()) out.push({ n, em: s.data().em, onde: 'nuvem', txt: async () => s.data().json }); } catch (_) {}
+    try { const r = await c?.match(copiaAp(n)); if (r) out.push({ n, em: r.headers.get('x-em'), onde: 'aparelho', txt: () => r.text() }); } catch (_) {}
+  }));
+  return out.filter(x => x.em).sort((a, b) => (a.em < b.em ? 1 : -1));
+}
+const copUlt = () => { const l = [localStorage.getItem('copiaEm') || '', NV?.rem?._copiaEm || ''].sort(); return l[1] || null; };
+async function copiaSemanal() {
+  if (!NV || !RAWJ || !navigator.onLine || diasDe(copUlt()?.slice(0, 10) || '2000-01-01', HOJE) < 7) return;
+  const onde = await copiaGrava('copia' + (Math.floor(Date.now() / 6048e5) % 4)), em = new Date().toISOString();
+  if (onde === 'nuvem') { NV.rem._copiaEm = em; NV.F.setDoc(NV.rAj, { _copiaEm: em }, { merge: true }).catch(() => {}); } else localStorage.setItem('copiaEm', em);
+}
+async function copiaRestaura(txt) {
+  const c = copiaLe(txt); await copiaGrava('copiaAntes'); // a situação de agora fica guardada, para poder voltar
+  const base = JSON.stringify(c.base);
+  if (NV && base !== RAWJ) { if (base.length > 900000) throw new Error('tamanho'); await comPrazo(NV.F.setDoc(NV.rDados, { json: base, em: NV.F.serverTimestamp() })); localStorage.setItem(CACHE, base); }
+  histFecha(); HIST.fixo = { t: 'Cópia de segurança restaurada', d: 'de ' + hQuando(new Date(c.em).getTime()) };
+  for (const k of SYNC) { if (k === 'hist') continue; const v = c.ajustes[k] ?? (k === 'manuais' ? '[]' : k === 'despesa' ? '' : '{}'), at = localStorage.getItem(k); if (at === v || (at == null && !(k in c.ajustes))) continue; LS.setItem(k, v); }
+  histFecha(); RAWJ = base; fechar(); reinicia(); toast('Cópia restaurada');
+}
+function abrirRestaura() {
+  dlg.innerHTML = `<div class="form"><h3>Restaurar cópia</h3><ul class="lista comp" id="cpL"><li class="fixo"><span class="n mut">Procurando cópias…</span></li></ul><div class="erro" id="msg"></div>
+    <div class="acoes"><button type="button" class="no" id="cx">Cancelar</button><label class="mini cpArq">Escolher arquivo<input type="file" id="cpA" accept=".json,application/json" hidden></label></div></div>`;
+  const msg = dlg.querySelector('#msg'); dlg.querySelector('#cx').onclick = fechar;
+  const vai = async txt => { try { const c = copiaLe(txt); if (!confirm(`Voltar para a cópia de ${hQuando(new Date(c.em).getTime())}?\n\nO que foi lançado ou alterado depois dela sai do app. A situação de agora fica guardada e pode ser restaurada aqui.`)) return; msg.textContent = 'Restaurando…'; await copiaRestaura(txt); } catch (e) { msg.textContent = e?.message === 'formato' || e instanceof SyntaxError ? 'Este arquivo não é uma cópia do app.' : 'Não foi possível restaurar. Nada foi perdido; tente de novo.'; } };
+  dlg.querySelector('#cpA').onchange = async e => { const f = e.target.files[0]; if (f) vai(await f.text()); };
+  dlg.showModal();
+  copiaLista().then(L => { const ul = dlg.querySelector('#cpL'); if (!ul) return; ul.innerHTML = L.length ? L.map((x, i) => `<li data-i="${i}" role="button"><span class="n">${hQuando(new Date(x.em).getTime())}</span><span class="v mut">${x.n === 'copiaAntes' ? 'antes de restaurar' : x.onde === 'nuvem' ? 'na nuvem' : 'neste aparelho'} ›</span></li>`).join('') : '<li class="fixo"><span class="n mut">Nenhuma cópia automática ainda</span></li>';
+    ul.querySelectorAll('li[data-i]').forEach(li => (li.onclick = async () => vai(await L[+li.dataset.i].txt()))); });
+}
+const cardCopia = () => { const u = copUlt(); return `<section class="card"><h2>Cópia de segurança <span>${u ? 'automática ' + dBR(dLoc(new Date(u).getTime())).slice(0, 5) : 'semanal'}</span></h2><div class="nm-add"><button type="button" class="mini" id="cpB">Baixar cópia</button><button type="button" class="mini" id="cpR">Restaurar</button></div></section>`; };
+const ligaCopia = () => {
+  tela.querySelector('#cpB').addEventListener('click', () => { try { const u = URL.createObjectURL(new Blob([copiaTxt()], { type: 'application/json' })), a = document.createElement('a'); a.href = u; a.download = `investimentos-copia-${HOJE}.json`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 6e4); toast('Cópia baixada'); } catch (_) { toast('Não foi possível gerar a cópia.'); } });
+  tela.querySelector('#cpR').addEventListener('click', abrirRestaura);
 };
 // contas: nomes, moeda, inclusão, remoção e encerramento (chave 'nomes', sincronizada; nada disso entra no código)
 // nomes._contas guarda as contas criadas no app; nomes._enc, as encerradas (somem do seletor e do Lançar, mas o histórico continua no Tudo)
@@ -578,10 +666,10 @@ function cardHoje(c) {
   const em = t => (D.ativos[t]?.classe === 'fii' ? '🏢' : D.ativos[t]?.classe === 'exterior' ? '🌎' : '📈');
   // proventos: hoje ou, não havendo, o próximo dia com recebimento; a lista aberta junta as contas e traz ativo, valor e data
   const fut = provFuturos(), pg = fut.filter(p => p.dataPgto === HOJE), px = fut.find(p => p.dataPgto > HOJE), alvo = pg.length ? pg : px ? fut.filter(p => p.dataPgto === px.dataPgto) : [];
-  const jun = new Map(); for (const p of fut) { const k = p.dataPgto + '|' + p.ticker, o = jun.get(k) || { t: p.ticker, d: p.dataPgto, v: 0, u: 0, ext: p.ext, conta: p.conta }; o.v += p.liquido; o.u += p.usdLiq || 0; jun.set(k, o); }
+  const jun = new Map(); for (const p of fut) { const k = p.dataPgto + '|' + p.ticker, o = jun.get(k) || { t: p.ticker, d: p.dataPgto, v: 0, u: 0, ext: p.ext, conta: p.conta, est: p.dtEst || p.dtRol }; o.v += p.liquido; o.u += p.usdLiq || 0; jun.set(k, o); }
   const lp = [...jun.values()].sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : b.v - a.v)).slice(0, 12);
-  const cP = alvo.length ? `<div class="bloq" data-ex="pv" role="button" aria-expanded="false"><div class="rot">💰 ${pg.length ? 'Pago hoje' : 'Próximo'}</div><div class="v num">${RG(alvo.reduce((t, p) => t + p.liquido, 0))}</div><div class="s num">${pg.length ? '' : dBR(px.dataPgto).slice(0, 5) + ' · '}${new Set(alvo.map(p => p.ticker)).size === 1 ? esc(alvo[0].ticker) : new Set(alvo.map(p => p.ticker)).size + ' ativos'}</div><div class="s3">ver lista <i>▾</i></div></div>` : '';
-  const pP = alvo.length ? `<div class="dobraEvo" data-px="pv"><div><div class="pxin"><div class="colh"><span>Ativo</span><span>Valor · data</span></div><ul class="lista comp">${lp.map(o => `<li data-id="${esc(o.t)}"><span class="n">${em(o.t)} ${esc(o.t)}</span><span class="v num">${vProv({ ext: o.ext }, o.u, o.v)} <small class="mut">${o.d === HOJE ? 'hoje' : dBR(o.d).slice(0, 5)}</small></span></li>`).join('')}</ul></div></div></div>` : '';
+  const cP = alvo.length ? `<div class="bloq" data-ex="pv" role="button" aria-expanded="false"><div class="rot">💰 ${pg.length ? 'Pago hoje' : 'Próximo'}</div><div class="v num">${RG(alvo.reduce((t, p) => t + p.liquido, 0))}</div><div class="s num">${pg.length ? '' : dBR(px.dataPgto).slice(0, 5) + (alvo.every(p => p.dtEst || p.dtRol) ? ' est. · ' : ' · ')}${new Set(alvo.map(p => p.ticker)).size === 1 ? esc(alvo[0].ticker) : new Set(alvo.map(p => p.ticker)).size + ' ativos'}</div><div class="s3">ver lista <i>▾</i></div></div>` : '';
+  const pP = alvo.length ? `<div class="dobraEvo" data-px="pv"><div><div class="pxin"><div class="colh"><span>Ativo</span><span>Valor · data</span></div><ul class="lista comp">${lp.map(o => `<li data-id="${esc(o.t)}"><span class="n">${em(o.t)} ${esc(o.t)}</span><span class="v num">${vProv({ ext: o.ext }, o.u, o.v)} <small class="mut">${o.d === HOJE ? 'hoje' : dBR(o.d).slice(0, 5) + (o.est ? ' est.' : '')}</small></span></li>`).join('')}</ul></div></div></div>` : '';
   // resultados: o último divulgado; aberto, os últimos (tocar abre o documento) e os próximos com data estimada
   const RS = D.mercado?.resultados || {}, dd = d => Math.round((new Date(HOJE) - new Date(d)) / 864e5), quando = d => { const n = dd(d); return n <= 0 ? 'hoje' : n === 1 ? 'ontem' : n < 7 ? `há ${n} dias` : dBR(d).slice(0, 5); };
   const ac = c.itens.filter(i => i.cat === 'acoes' && RS[i.id]).map(i => ({ t: i.id, ...RS[i.id] })), ult = ac.filter(r => r.d).sort((a, b) => (a.d < b.d ? 1 : -1)).slice(0, 8), prx = ac.filter(r => r.pd >= HOJE).sort((a, b) => (a.pd < b.pd ? -1 : 1)).slice(0, 8);
@@ -599,6 +687,13 @@ async function abrirDoc(url, t) { if (!/^https?:\/\//.test(url)) return; url = u
 // variação do dia no card do Início: a mesma conta do gráfico de Evolução (1 mês), do patrimônio financeiro inteiro.
 // Agora menos o último fechamento antes de hoje (cotações de fechamento do histórico, dólar PTAX do dia, renda fixa na curva),
 // com as quantidades de hoje, para compras e vendas do dia não virarem ganho ou perda. Caixa entra igual nos dois lados.
+// fechamento de um ativo do exterior na data, na moeda da fonte. Cotação que não é de depois da data (fonte parada ou bolsa de lá fechada)
+// já é o próprio fechamento: sem isso, a alta do último pregão conhecido voltaria todo dia como ganho de hoje
+function fechoExt(H, t, d) {
+  const x = D.mercado?.exterior?.[t], tab = H?.ext?.[t]?.d || {}; let v = 0, kd = ''; for (const k in tab) if (k <= d && k > kd && tab[k] > 0) { kd = k; v = tab[k]; }
+  if (x?.dia && x.preco > 0) { if (x.dia <= d && x.dia >= kd) return x.preco; if (x.dia > d && kd < d && x.anterior > 0) return x.anterior; }
+  return v;
+}
 function varDoDia(c, H) {
   if (!H) return null; const UD = D.mercado?.indices?.usdDia || {}, kUD = Object.keys(UD).sort(), fxD = fxDia();
   const ate = (tab, d) => { let v = 0, kd = ''; for (const k in tab || {}) if (k <= d && k > kd && tab[k] > 0) { kd = k; v = tab[k]; } return v; };
@@ -606,7 +701,7 @@ function varDoDia(c, H) {
   if (!prev) return null; const uPrev = ate(UD, prev) || D.cotacoes.usdbrl || 0;
   let d = 0; const PT = { acoes: { d: 0, a: 0 }, fiis: { d: 0, a: 0 }, rf: { d: 0, a: 0 }, exterior: { d: 0, a: 0 } };
   for (const i of c.itens) { if (i.qtd == null || !(i.qtd > 0)) continue;
-    const f = i.cat === 'exterior' ? ate(H.ext?.[i.id]?.d, prev) * (qmo(i.id) === 'USD' ? uPrev : fxD(prev, qmo(i.id))) : ate(H.b3?.[i.id]?.d, prev); if (!(f > 0)) continue;
+    const f = i.cat === 'exterior' ? fechoExt(H, i.id, prev) * (qmo(i.id) === 'USD' ? uPrev : fxD(prev, qmo(i.id))) : ate(H.b3?.[i.id]?.d, prev); if (!(f > 0)) continue;
     const k = i.cat in PT ? i.cat : 'acoes'; d += i.valor - i.qtd * f; PT[k].d += i.valor - i.qtd * f; PT[k].a += i.qtd * f; }
   { const evs = provEvs(), a0 = aReceber(prev, evs), a1 = aReceber(HOJE, evs), pg = pagosCxApos(prev); for (const k of ['acoes', 'fiis', 'exterior']) { const x = a1[k] - a0[k] + pg[k]; d += x; PT[k].d += x; } }
   if (c.cats.rf) { let a = 0; for (const r of D.rendaFixa) if (filtro(r.conta)) a += rfLiqEm(r, prev); if (isFinite(a) && a > 0) { d += c.cats.rf.valor - a; PT.rf = { d: c.cats.rf.valor - a, a }; } }
@@ -653,7 +748,7 @@ V.inicio = () => {
       ${podeU && fxDe(moV) > 0 ? `<div class="emusd num"><small>Em ${MO[moV].n}</small><b>${fMo(moV)(c.investido / fxDe(moV))}</b><span>${MO[moV].n} a ${fCam.format(fxDe(moV))}${autoMo(moV) ? ' · agora' : ''}</span></div>` : ''}
       <div class="hoje num" id="vDia"></div>
       <div class="sub"><span class="mut">Patrimônio total <b class="num">${R(c.total)}</b></span><button type="button" class="evoBt" id="evoBt" aria-expanded="${evoAb}">Evolução <i>▾</i></button></div>
-    </section>
+    </section>${avAtraso()}
     <div class="dobraEvo${evoAb ? ' aberta' : ''}" id="dobraEvo"><div><section class="card"><h2${podeU ? ' class="h2l"' : ''}>Evolução<span class="abas evoP" id="evoP">${[['tudo', 'Início'], ['1a', 'Ano'], ['1m', 'Mês']].map(([k, n]) => `<button type="button" data-k="${k}" class="${k === evoPer ? 'on' : ''}">${n}</button>`).join('')}</span><span class="h2bt">${btUSD(podeU, moV)}<button class="mini" id="btAnos" type="button">🔍 Detalhes</button></span></h2><div id="gEvoW"><div class="fig baixa" id="gEvo"></div></div></section></div></div>
     <section class="card sec"><h2>Resultado</h2><div class="duo ma">
       ${ytd ? `<div class="bloq t-${sinal(ytd.g)}" data-ex="ra" role="button" aria-expanded="false"><div class="rot">Em ${ytd.ano}</div><div class="v num ${sinal(ytd.g)}">${RG(ytd.g)}</div><div class="s num ${sinal(ytd.g)}">${Ps(ytd.p)} no ano</div><div class="s3 num">Aportes ${Rc(ytd.ap)}</div></div>` : `<div class="bloq t-${sinal(c.varAtivos)}"><div class="rot">Valorização</div><div class="v num ${sinal(c.varAtivos)}">${RG(c.varAtivos)}</div><div class="s num ${sinal(rent)}">${Ps(rent)} sobre custo</div></div>`}
@@ -743,7 +838,7 @@ V.carteira = () => {
       const multi = conta === 'tudo' && Object.keys(it.contas).length > 1 ? ' · 2 contas' : '';
       const cot = it.qtd == null ? '' : k === 'exterior' ? fMo(moA(it.id))(D.cotacoes.usd[it.id] || 0) : R(precoBRL(it.id));
       if (cot) return `<li class="hb" data-id="${esc(it.id)}"><span class="n">${esc(it.nome)}${multi ? `<small>${multi.slice(3)}</small>` : ''}</span><span class="p num mut">PM ${k === 'exterior' ? fMo(moA(it.id))(it.qtd ? it.custoUSD / it.qtd : 0) : R(it.custo / it.qtd)} · <b class="${sinal(v)}">${Ps(v)}</b></span><span class="painel num"><span><small>${k === 'fiis' ? 'Cotas' : 'Quantidade'}</small><b>${fQ.format(it.qtd)}</b></span><span><small>Cotação</small><b>${cot}</b>${varHB(it.id, k === 'exterior')}</span><span><small>Valor hoje</small><b>${R(it.valor)}</b>${k === 'exterior' ? `<i>${fMo(moA(it.id))(it.valorUSD)}</i>` : ''}</span></span></li>`;
-      return `<li data-id="${esc(it.id)}"><span class="n">${esc(it.nome)}</span><span class="v num">${R(it.valor)}</span><span class="d">${esc(det)}${multi}</span><span class="p num ${v == null ? 'mut' : sinal(v)}">${v == null ? '' : Ps(v)}</span>${cot ? `<span class="cq num"><small>Cotação</small><b>${cot}</b>${varHB(it.id, k === 'exterior')}</span>` : ''}</li>`; }).join('')}</ul></div></div></section>`; }).join('') + depois + `${comAl ? cardAloc(c) : ''}<p class="nota">Cotações de ${DCOT()}${D.cotacoes.aoVivo ? '' : ' · planilha'}</p></div></div>`;
+      return `<li data-id="${esc(it.id)}"><span class="n">${esc(it.nome)}</span><span class="v num">${R(it.valor)}</span><span class="d">${esc(det)}${multi}</span><span class="p num ${v == null ? 'mut' : sinal(v)}">${v == null ? '' : Ps(v)}</span>${cot ? `<span class="cq num"><small>Cotação</small><b>${cot}</b>${varHB(it.id, k === 'exterior')}</span>` : ''}</li>`; }).join('')}</ul></div></div></section>`; }).join('') + depois + `${comAl ? cardAloc(c) : ''}<p class="nota">Cotações de ${DCOT()}${D.cotacoes.aoVivo ? '' : ' · planilha'}</p>${avAtraso()}</div></div>`;
   rosca(tela.querySelector('.rosca'), compItens);
   tela.querySelector('#edAl')?.addEventListener('click', editarFaixas);
   requestAnimationFrame(() => tela.querySelectorAll('.aloc .trilho i').forEach(i => (i.style.width = i.dataset.w + '%')));
@@ -821,7 +916,7 @@ V.ativo = id => {
     ${nmA && nmA.toLowerCase() !== String(it.nome).toLowerCase() ? `<div class="nomeA">${esc(nmA)}</div>` : ''}
     <div class="total num" data-v="${it.valor.toFixed(2)}">${RG(it.valor)}</div>
     <div class="sub num">${it.outro ? '' : `<span class="${sinal(v)}">${R(v)} · ${Ps(base ? v / base : 0)}</span>`}${it.rf ? `<span class="mut">${it.rf.ir > 0 ? 'líquido de IR' : 'isento de IR'}</span>` : ''}${it.cat === 'exterior' ? `<b>${fMo(moA(it.id))(it.valorUSD)}</b>` : ''}</div>
-    ${it.qtd != null ? `<div class="cotbox num"><span class="rot">Cotação</span><b>${it.cat === 'exterior' ? fMo(moA(it.id))(D.cotacoes.usd[it.id] || 0) : R(precoBRL(it.id))}</b>${varHB(it.id, it.cat === 'exterior')}<span class="q">${D.cotacoes.var?.[it.id] != null ? `Fech. anterior ${it.cat === 'exterior' ? fMo(moA(it.id))(D.cotacoes.usd[it.id] / (1 + D.cotacoes.var[it.id])) : R(precoBRL(it.id) / (1 + D.cotacoes.var[it.id]))} · ` : ''}${DCOT()}</span></div>` : ''}
+    ${it.qtd != null ? `<div class="cotbox num"><span class="rot">Cotação</span><b>${it.cat === 'exterior' ? fMo(moA(it.id))(D.cotacoes.usd[it.id] || 0) : R(precoBRL(it.id))}</b>${varHB(it.id, it.cat === 'exterior')}<span class="q">${D.cotacoes.var?.[it.id] != null ? `Fech. anterior ${it.cat === 'exterior' ? fMo(moA(it.id))(D.cotacoes.usd[it.id] / (1 + D.cotacoes.var[it.id])) : R(precoBRL(it.id) / (1 + D.cotacoes.var[it.id]))} · ` : ''}${it.cat === 'exterior' && D.mercado?.exterior?.[it.id]?.dia < HOJE ? 'pregão de ' + dBR(D.mercado.exterior[it.id].dia).slice(0, 5) : DCOT()}</span></div>` : ''}
   </section>
   ${rv ? `<section class="card" id="cCot"><h2>Cotação${it.cat === 'exterior' ? ' <span>em dólar</span>' : ''}</h2><div class="abas" id="perC">${['Dia', '1M', '1A', '5A'].map(k => `<button data-k="${k}" class="${k === perCot ? 'on' : ''}">${k}</button>`).join('')}</div><div class="fig" id="gCot-${esc(it.id)}"></div></section>` : ''}
   ${it.cat === 'exterior' ? `<section class="card"><h2>Em ${MO[moA(it.id)].n} <span>${MO[moA(it.id)].n[0].toUpperCase() + MO[moA(it.id)].n.slice(1)} ${fCam.format(fxDe(moA(it.id)))}${autoMo(moA(it.id)) ? ' · agora' : ''}</span></h2><div class="kv">
@@ -842,7 +937,7 @@ V.ativo = id => {
   ${contas.length > 1 ? `<section class="card contas"><h2>Por conta</h2>${contas.map(([k, x]) => `<div class="l"><span>${CONTAS[k]}${x.qtd != null ? ' · ' + fQ.format(x.qtd) : ''}</span><span class="num">${R(x.valor)}</span></div><div class="trilho"><i data-w="${(x.valor / it.valor) * 100}"></i></div>`).join('')}</section>` : ''}
   ${it.qtd != null && movs.length ? `<section class="card" id="cPos"><h2>Posição <span>a preço de hoje</span></h2><div class="fig" id="gPos-${esc(it.id)}"></div></section>` : ''}
   ${movs.length ? `<section class="card"><details class="rec"><summary><h2>Movimentos <span>${movs.length}</span></h2></summary><ul class="lista">${movs.map(m => `<li class="fixo"><span class="n">${NOMEMOV[m.tipo] || m.tipo}${m.tipo === 'conversao' ? ' → ' + esc(m.para) : m.tipo === 'entrada' ? ' de ' + esc(m.de) : ''}</span><span class="v num">${m.tipo === 'conversao' ? fQ.format(m.qtd) + ' → ' + fQ.format(m.qtdPara) : m.tipo === 'entrada' ? '+' + fQ.format(m.qtdPara) : m.qtdApos ? '→ ' + fQ.format(m.qtdApos) : m.fator ? '×' + m.fator : (m.tipo === 'venda' ? '−' : '+') + fQ.format(m.qtd)}</span><span class="d">${dBR(m.data)} · ${CONTAS[m.conta]}</span><span class="p num mut">${m.precoUSD != null ? fMo(moA(it.id))(m.precoUSD) : m.preco ? R(m.preco) : ''}</span></li>`).join('')}</ul></details></section>` : ''}
-  ${prov.length + pend.length ? `<section class="card">${pAnos.length ? `<h2>Proventos por ano <span>recebidos</span></h2><div class="contas pano">${pAnos.map(([a, v]) => `<div class="l"><span>${a}</span><span class="num">${R(v)}</span></div><div class="trilho"><i data-w="${(v / pMax) * 100}"></i></div>`).join('')}</div>` : ''}<details class="rec"><summary><h2>Proventos <span>${prov.length}${pend.length ? ' · ' + pend.length + ' a receber' : ''}</span></h2></summary><ul class="lista">${[...pend.slice().reverse(), ...prov.slice().reverse()].map(p => `<li class="fixo"><span class="n">${{ dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' }[p.tipo]}</span><span class="v num">${vProv(p)}</span><span class="d">${p.dataPgto > HOJE ? '⏳ a receber em ' : ''}${p.rep ? mBR(p.mes) : dBR(p.dataPgto)} · ${CONTAS[p.conta]}</span><span class="p num mut">${p.est ? 'estimado pela sobra do mês' : p.rep ? 'parte do total do mês' : p.ext && p.usdLiq > 0 ? fQ.format(p.qtdBase) + ' × ' + fMo(moC(p.conta))(p.usdLiq / p.qtdBase) + ' líq.' : fQ.format(p.qtdBase) + ' × ' + R(p.valorUnit)}</span></li>`).join('')}</ul></details></section>` : ''}`;
+  ${prov.length + pend.length ? `<section class="card">${pAnos.length ? `<h2>Proventos por ano <span>recebidos</span></h2><div class="contas pano">${pAnos.map(([a, v]) => `<div class="l"><span>${a}</span><span class="num">${R(v)}</span></div><div class="trilho"><i data-w="${(v / pMax) * 100}"></i></div>`).join('')}</div>` : ''}<details class="rec"><summary><h2>Proventos <span>${prov.length}${pend.length ? ' · ' + pend.length + ' a receber' : ''}</span></h2></summary><ul class="lista">${[...pend.slice().reverse(), ...prov.slice().reverse()].map(p => `<li class="fixo"><span class="n">${{ dividendo: 'Dividendo', jcp: 'JCP', rendimento: 'Rendimento' }[p.tipo]}</span><span class="v num">${vProv(p)}</span><span class="d">${p.dataPgto > HOJE ? '⏳ a receber em ' : ''}${p.rep ? mBR(p.mes) : dBR(p.dataPgto) + (p.dtEst || p.dtRol ? ' (estimada)' : '')} · ${CONTAS[p.conta]}</span><span class="p num mut">${p.est ? 'estimado pela sobra do mês' : p.rep ? 'parte do total do mês' : p.ext && p.usdLiq > 0 ? fQ.format(p.qtdBase) + ' × ' + fMo(moC(p.conta))(p.usdLiq / p.qtdBase) + ' líq.' : fQ.format(p.qtdBase) + ' × ' + R(p.valorUnit)}</span></li>`).join('')}</ul></details></section>` : ''}`;
   contaAnim(tela.querySelector('.total'));
   tela.querySelector('li[data-doc]')?.addEventListener('click', e => abrirDoc(e.currentTarget.dataset.doc, it.id));
   const gc = tela.querySelector('#cCot .fig'); if (gc) { const ext = it.cat === 'exterior', mx = ext && qmo(it.id), hoje = ext ? precoBRL(it.id) / fxDe(mx) : precoBRL(it.id);
@@ -975,12 +1070,12 @@ V.proventos = () => {
   const posV = new Map(carteira().itens.filter(i => i.qtd > 0).map(i => [i.id, i.valor]));
   const hjP = (() => { const fut = provFuturos().filter(p => daCat(p.ticker)), pg = fut.filter(p => p.dataPgto === HOJE), px = fut.find(p => p.dataPgto > HOJE), alvo = pg.length ? pg : px ? fut.filter(p => p.dataPgto === px.dataPgto) : []; if (!alvo.length) return null;
     const jun = new Map(); for (const p of fut) { const k = p.dataPgto + '|' + p.ticker, o = jun.get(k) || { t: p.ticker, d: p.dataPgto, v: 0, u: 0, ext: p.ext, conta: p.conta, est: p.dtEst || p.dtRol }; o.v += p.liquido; o.u += p.usdLiq || 0; jun.set(k, o); }
-    return { tot: fut.reduce((t, p) => t + p.liquido, 0), hoje: !!pg.length, d: alvo[0].dataPgto, v: alvo.reduce((t, p) => t + p.liquido, 0), t: alvo[0].ticker, nt: new Set(alvo.map(p => p.ticker)).size, lista: [...jun.values()].sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : b.v - a.v)) }; })();
+    return { tot: fut.reduce((t, p) => t + p.liquido, 0), hoje: !!pg.length, d: alvo[0].dataPgto, v: alvo.reduce((t, p) => t + p.liquido, 0), t: alvo[0].ticker, nt: new Set(alvo.map(p => p.ticker)).size, est: alvo.every(p => p.dtEst || p.dtRol), lista: [...jun.values()].sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : b.v - a.v)) }; })();
   const anual = new Map(); for (const x of r) { if (x.mes > MES_ATUAL) continue; const a = x.mes.slice(0, 4); anual.set(a, (anual.get(a) || 0) + x.total); }
   tela.innerHTML = `
   <div class="abas" id="catP" style="margin-bottom:12px">${[['tudo', 'Tudo'], ['acoes', 'Ações'], ['fiis', 'FIIs'], ['exterior', 'Exterior']].map(([k, n]) => `<button data-k="${k}" class="${k === catProv ? 'on' : ''}">${n}</button>`).join('')}</div>
   <div class="duo">
-    ${hjP ? `<div class="destaque" id="pHj" data-ex="phj" role="button" aria-expanded="false"><div class="rot">💰 ${hjP.hoje ? 'Hoje' : 'Próximo'} <i>▾</i></div><div class="v num">${RG(hjP.v)}</div><div class="s num mut">${hjP.hoje ? '' : dBR(hjP.d).slice(0, 5) + ' · '}${hjP.nt === 1 ? esc(hjP.t) : hjP.nt + ' ativos'}</div></div>` : `<div class="destaque"><div class="rot">💰 Próximo</div><div class="v num">—</div><div class="s mut">nada anunciado</div></div>`}
+    ${hjP ? `<div class="destaque" id="pHj" data-ex="phj" role="button" aria-expanded="false"><div class="rot">💰 ${hjP.hoje ? 'Hoje' : 'Próximo'} <i>▾</i></div><div class="v num">${RG(hjP.v)}</div><div class="s num mut">${hjP.hoje ? '' : dBR(hjP.d).slice(0, 5) + (hjP.est ? ' est. · ' : ' · ')}${hjP.nt === 1 ? esc(hjP.t) : hjP.nt + ' ativos'}</div></div>` : `<div class="destaque"><div class="rot">💰 Próximo</div><div class="v num">—</div><div class="s mut">nada anunciado</div></div>`}
     <div class="destaque" id="pMes" data-ex="pmes" role="button" aria-expanded="false"><div class="rot">Em ${mBR(MES_ATUAL)} <i>▾</i></div><div class="v num" id="pMesV">—</div><div class="s num mut" id="pMesS"></div></div>
   </div>
     ${hjP ? `<div class="dobraEvo dobraP" id="pHjPx"><div><section class="card" style="margin:0"><div class="colh"><span>A receber</span><span class="num">${R(hjP.tot)}</span></div><ul class="lista comp">${hjP.lista.map(o => `<li data-id="${esc(o.t)}"><span class="n">${D.ativos[o.t]?.classe === 'fii' ? '🏢' : D.ativos[o.t]?.classe === 'exterior' ? '🌎' : '📈'} ${esc(o.t)}</span><span class="v num">${vProv({ ext: o.ext }, o.u, o.v)} <small class="mut">${o.d === HOJE ? 'hoje' : dBR(o.d).slice(0, 5) + (o.est ? ' est.' : '')}</small></span></li>`).join('')}</ul></section></div></div>` : ''}
@@ -1475,7 +1570,7 @@ let abaAnalise = 'carteira';
 V.analise = () => {
   const c = carteira(); const meus = new Set(c.itens.filter(i => i.cat === 'acoes').map(i => i.id));
   aplicaAcomp(); const ac = ACOMP.get();
-  const todos = Object.keys(D.indicadores).map(indic).filter(x => x && (x.teto || ac[x.t] === 1)).map(x => ({ ...x, e: estrat(x.t) }));
+  const todos = Object.keys(D.indicadores).map(indic).filter(x => x && (x.teto || ac[x.t] === 1 || meus.has(x.t))).map(x => ({ ...x, e: estrat(x.t) }));
   const ord = { ok: 0, obs: 1, sem: 2, fora: 3 };
   const lista = todos.filter(x => (abaAnalise === 'carteira' ? meus.has(x.t) : !meus.has(x.t) && ac[x.t] !== 0)).sort((a, b) => ord[a.e.sit] - ord[b.e.sit] || (b.margem ?? -9) - (a.margem ?? -9));
   const passam = lista.filter(x => x.e.sit === 'ok'), abaixo = lista.filter(x => x.margem > 0 && x.e.sit !== 'fora');
@@ -1486,7 +1581,7 @@ V.analise = () => {
   </div>
   <section class="card">
     <div class="abas" id="abA"><button data-a="carteira" class="${abaAnalise === 'carteira' ? 'on' : ''}">Carteira</button><button data-a="acomp" class="${abaAnalise !== 'carteira' ? 'on' : ''}">Acompanhamento</button></div>
-    <ul class="lista">${lista.map(x => `<li data-id="${esc(x.t)}"><span class="n">📈 ${esc(x.t)}</span><span class="v num">${R(x.preco)}</span><span class="d num">${SIT[x.e.sit]}${x.e.anos.length ? ' · ' + (x.e.anos.length - x.e.prej) + ' de ' + x.e.anos.length + ' anos' : ''}<br>${x.teto ? `LPA/P ${P(x.baseP)}` : 'Sem lucro para o teto'}</span><span class="p num"><span class="${sinal(x.margem)}">${x.margem == null ? '' : x.margem > 0 ? 'margem ' + Ps(x.margem) : P(-x.margem) + ' acima'}</span>${x.teto ? `<br><span class="mut">${x.meu.teto > 0 ? 'meu teto' : x.meu.lpa > 0 ? 'meu teto' : 'teto'} ${R(x.teto)}</span>` : ''}</span></li>`).join('')}</ul>
+    <ul class="lista">${lista.map(x => `<li data-id="${esc(x.t)}"><span class="n">📈 ${esc(x.t)}</span><span class="v num">${R(x.preco)}</span><span class="d num">${SIT[x.e.sit]}${x.e.anos.length ? ' · ' + (x.e.anos.length - x.e.prej) + ' de ' + x.e.anos.length + ' anos' : ''}<br>${x.teto ? `LPA/P ${x.meu.lpa > 0 ? 'meu' : x.lpaProx ? 'estimado' : '12 m'} ${P(x.baseP)}` : 'Sem lucro para o teto'}</span><span class="p num"><span class="${sinal(x.margem)}">${x.margem == null ? '' : x.margem > 0 ? 'margem ' + Ps(x.margem) : P(-x.margem) + ' acima'}</span>${x.teto ? `<br><span class="mut">${x.meu.teto > 0 ? 'meu teto' : x.meu.lpa > 0 ? 'meu teto' : 'teto'} ${R(x.teto)}</span>` : ''}</span></li>`).join('')}</ul>
     ${abaAnalise === 'carteira' ? '' : `<div class="bensAc"><button type="button" class="botao" id="acNovo">Incluir ação</button></div>`}
   </section>`;
   tela.querySelector('#acNovo')?.addEventListener('click', incluirAcomp);
@@ -1538,14 +1633,13 @@ V.indicador = t => {
     ${carteira().itens.some(i => i.id === t && i.qtd > 0) ? '' : `<div class="bensAc"><button type="button" class="mini" id="acSai">Retirar do acompanhamento</button></div>`}
   </section>
   <section class="card"><h2>Indicadores <span>${x.meu.teto > 0 ? 'meu teto' : x.meu.lpa > 0 ? 'meu lucro' : x.auto ? 'automático · ' + DCOT() : 'planilha'}</span></h2><div class="ind">
-    ${linha('LPA', r2(x.lpa))}${linha('LPA/P', pct(x.lpaP), ok(x.lpaP, 0.15, 0.08))}
+    ${linha(x.meu.lpa > 0 ? 'Meu LPA' : 'LPA 12 m', r2(x.lpa))}${linha(x.meu.lpa > 0 ? 'Meu LPA/P' : 'LPA/P 12 m', pct(x.lpaP), ok(x.lpaP, 0.15, 0.08))}
     ${linha('P/L', n2(x.pl))}${linha('P/L médio', n2(x.plMedio))}
     ${linha('P/VP', n2(x.pvp))}${linha('P/VP médio', n2(x.pvpMedio))}
     ${linha('DY projetado', pct(x.dyProj), ok(x.dyProj, 0.06, 0.05 - 1e-9))}${linha(x.payAuto ? 'Payout 12m' : 'Payout planilha', pct(x.payout))}
     ${linha('Teto Bazin', r2(x.bazin))}${linha('Div. médio 3a', r2(x.divMed))}
     ${linha('Dív/Ebit', n2(x.dividaEbit), ok(x.dividaEbit, 2, 3, true))}${linha('Dív. líquida', x.dlM == null ? '—' : big(x.dlM * 1e6))}
-    ${linha('ROE', pct(x.roe))}${linha('CAGR lucro 5a', pct(x.cagrLucro))}
-    ${linha('LPA planilha', r2(x.lpaPlan))}${linha('Preço previsto', r2(x.precoPrevisto))}
+    ${linha('ROE', pct(x.roe))}${linha('Cresc. lucro', pct(estrat(t).cagr))}
   </div></section>
   <section class="card"><h2>Dividendos por ação <span>por ano da data-com</span></h2><div class="ind">${Object.entries(x.divAnos || {}).sort().reverse().slice(0, 6).map(([a, v]) => linha(a === HOJE.slice(0, 4) ? a + ' parcial' : a, r2(v))).join('')}</div></section>`;
   tela.querySelector('#volta').addEventListener('click', () => (location.hash = 'analise'));
@@ -1596,15 +1690,19 @@ V.ir = () => {
   }
   for (const r of D.rendaFixa) {
     if (!contasT.includes(r.conta)) continue;
-    const vAt = r.dataAplic <= fim && r.vencimento > fim ? r.aporte : 0, vAn = r.dataAplic <= fimAnt && r.vencimento > fimAnt ? r.aporte : 0;
-    addBem('Renda fixa', r.tipo === 'Debênture' ? r.nome : r.tipo, `Aplicado em ${dBR(r.dataAplic)}`, vAn, vAt);
+    // custo em 31/12: o aplicado menos o capital já devolvido (amortizações) até a data
+    const dev = d => (r.evs || []).filter(e => /[AVR]/.test(e.t) && e.d <= d).reduce((s, e) => s + e.v, 0), custo = d => (r.dataAplic <= d && r.vencimento > d ? Math.max(0, r.aporte - dev(d)) : 0);
+    addBem('Renda fixa', r.tipo === 'Debênture' ? r.nome : r.tipo, dev(fim) > 0.005 ? `Aplicado ${R(r.aporte)}` : `Aplicado em ${dBR(r.dataAplic)}`, custo(fimAnt), custo(fim));
   }
   const ano = x => x && x.startsWith(anoIR);
   const prov = D.proventos.filter(p => !p.ext && contasT.includes(p.conta) && ano(p.dataPgto) && p.dataPgto <= HOJE);
   const agrupa = arr => { const m = new Map(); for (const p of arr) { const o = m.get(p.ticker) || { t: p.ticker, liq: 0, bruto: 0 }; o.liq += p.liquido; o.bruto += p.bruto || p.liquido; m.set(p.ticker, o); } return [...m.values()].sort((a, b) => b.liq - a.liq); };
   const divs = agrupa(prov.filter(p => p.tipo !== 'jcp')), jcp = agrupa(prov.filter(p => p.tipo === 'jcp'));
   const fii = D.rendimentosFII.filter(f => contasT.includes(f.conta) && f.mes.startsWith(anoIR)).reduce((s, f) => s + f.valor, 0);
-  const eua = contasT.includes(CUSD) ? D.rendaMensal.filter(r => r.mes.startsWith(anoIR)).reduce((s, r) => ({ usd: s.usd + r.usaUSD, brl: s.brl + r.usaBRL }), { usd: 0, brl: 0 }) : null;
+  // exterior: meses da planilha mais os proventos automáticos e lançados no app, já pagos, por moeda da conta
+  const eua = contasT.filter(estr).map(c => { const mo = moC(c), o = { mo, v: 0, brl: 0 };
+    if (c === CUSD) for (const r of D.rendaMensal) if (ano(r.mes)) { o.v += r.usaUSD || 0; o.brl += r.usaBRL || 0; }
+    for (const p of D.proventos) if (p.ext && p.conta === c && ano(p.dataPgto) && p.dataPgto <= HOJE) { o.v += p.usdLiq || 0; o.brl += p.liquido || 0; } return o; });
   const vendas = []; for (const p of pos) for (const v of p.vendas) if (ano(v.data)) vendas.push({ ...v, t: p.ticker, cl: D.ativos[p.ticker]?.classe });
   const vm = new Map(); for (const v of vendas) { const m = v.data.slice(0, 7); const o = vm.get(m) || { mes: m, acoes: 0, lucroAcoes: 0, lucroFii: 0, lucroExt: 0 }; if (v.cl === 'fii') o.lucroFii += v.lucroFiscal; else if (v.cl === 'exterior') o.lucroExt += v.lucroFiscal; else { o.acoes += v.valor; o.lucroAcoes += v.lucroFiscal; } vm.set(m, o); }
   const soma = (arr, k) => arr.reduce((s, x) => s + x[k], 0);
@@ -1623,7 +1721,7 @@ V.ir = () => {
     <li class="fixo"><span class="n">🏢 Rendimentos de FIIs</span><span class="v num">${R(fii)}</span></li>
     ${divs.map(d => `<li class="fixo"><span class="n">📈 ${esc(d.t)}</span><span class="v num">${R(d.liq)}</span><span class="d">Dividendos</span></li>`).join('')}</ul></section>
   <section class="card"><h2>Tributação exclusiva <b class="num">${R(soma(jcp, 'liq'))}</b></h2>${jcp.length ? `<ul class="lista">${jcp.map(d => `<li class="fixo"><span class="n">📈 ${esc(d.t)}</span><span class="v num">${R(d.liq)}</span><span class="d">JCP líquido</span><span class="p num mut">bruto ${R(d.bruto)}</span></li>`).join('')}</ul>` : '<p class="vazio">Nada no ano</p>'}</section>
-  ${eua ? `<section class="card"><h2>Exterior <b class="num">${R(eua.brl)}</b></h2><ul class="lista"><li class="fixo"><span class="n">🌎 Dividendos</span><span class="v num">${fUSD.format(eua.usd)}</span><span class="d">líquidos de retenção na fonte</span></li></ul></section>` : ''}
+  ${eua.length ? `<section class="card"><h2>Exterior <b class="num">${R(soma(eua, 'brl'))}</b></h2><ul class="lista">${eua.map(x => `<li class="fixo"><span class="n">🌎 Dividendos</span><span class="v num">${fMo(x.mo)(x.v)}</span><span class="d">líquidos de retenção na fonte</span></li>`).join('')}</ul></section>` : ''}
   <section class="card"><h2>Vendas</h2>${vm.size ? `<ul class="lista">${[...vm.values()].map(o => `<li class="fixo"><span class="n">${mBR(o.mes)}</span><span class="v num ${sinal(o.lucroAcoes + o.lucroFii + o.lucroExt)}">${R(o.lucroAcoes + o.lucroFii + o.lucroExt)}</span><span class="d num">Ações vendidas ${R(o.acoes)}${o.acoes > 20000 ? ' · acima de R$ 20 mil' : o.acoes ? ' · isento' : ''}</span><span class="p num mut">${o.lucroFii ? 'FIIs ' + R(o.lucroFii) : ''}</span></li>`).join('')}</ul>` : '<p class="vazio">Nenhuma venda no ano</p>'}</section>
   </div></div>`;
   tela.querySelectorAll('#tit button').forEach(b => b.addEventListener('click', () => { titularIR = b.dataset.t; V.ir(); }));
@@ -1862,6 +1960,7 @@ function autoProventos(M) {
   const cache = new Map(); const pos = d => { if (!cache.has(d)) cache.set(d, new Map(posicoes(d).map(p => [p.conta + '|' + p.ticker, p]))); return cache.get(d); };
   const dias = (a, b) => Math.abs(new Date(a) - new Date(b)) / 864e5;
   const guardar = []; const man = MAN.get(); const jaMan = new Set(man.map(m => m.o && m.o.auto).filter(Boolean));
+  const cand = new Map(); // anúncios que valem para cada conta e ativo
   for (const e of M.agenda) {
     const at = D.ativos[e.t], tipo = TIPO[e.tipo]; if (!at || !tipo || !e.com || !(e.valor > 0)) continue;
     const fii = at.classe === 'fii', ext = at.classe === 'exterior'; if (!!e.usd !== ext) continue;
@@ -1869,15 +1968,31 @@ function autoProventos(M) {
     if (ext && (!e.pag || (emo === 'USD' && D.rendaMensal.some(r => r.mes === e.pag.slice(0, 7) && r.usaBRL > 0)))) continue; // mês que a planilha já trouxe fechado
     for (const c of Object.keys(CONTAS)) {
       const q = pos(e.com).get(c + '|' + e.t)?.qtd || 0; if (!(q > 0)) continue;
-      const key = [e.t, c, e.tipo, e.com, e.pag, e.valor].join('|');
-      if (fii) { if (!e.pag || temMesFII(e.pag.slice(0, 7), c)) continue; }
-      if (D.proventos.some(p => p.ticker === e.t && p.conta === c && (p.auto === key || (p.tipo === tipo && (p.dataCom === e.com || (Math.abs(p.valorUnit - e.valor) / e.valor < 0.02 && (!p.dataPgto || !e.pag || dias(p.dataPgto, e.pag) <= 45))))))) continue;
+      if (fii && (!e.pag || temMesFII(e.pag.slice(0, 7), c))) continue;
+      const g = c + '|' + e.t; if (!cand.has(g)) cand.set(g, []); cand.get(g).push({ e, c, q, tipo, ext, emo, ret, key: [e.t, c, e.tipo, e.com, e.pag, e.valor].join('|') });
+    }
+  }
+  // cada provento anotado responde por um anúncio só: dois do mesmo tipo e data-com (valores ou parcelas diferentes) entram os dois
+  const perto = (a, b) => Math.abs(a - b) / b < 0.02;
+  for (const L of cand.values()) {
+    const { c, e: { t } } = L[0], P = D.proventos.filter(p => p.ticker === t && p.conta === c), usados = new Set();
+    const casa = f => { for (const x of L) { if (x.ok) continue; const p = P.find(p => !usados.has(p) && f(p, x)); if (p) { usados.add(p); x.ok = true; } } };
+    casa((p, x) => p.auto === x.key);
+    casa((p, x) => p.tipo === x.tipo && p.dataCom === x.e.com && perto(p.valorUnit, x.e.valor) && p.dataPgto === x.e.pag);
+    casa((p, x) => p.tipo === x.tipo && p.dataCom === x.e.com && perto(p.valorUnit, x.e.valor));
+    // anotado à mão: a data-com pode faltar ou ser aproximada
+    casa((p, x) => !p.auto && p.tipo === x.tipo && perto(p.valorUnit, x.e.valor) && (!p.dataCom || p.dataCom === p.dataPgto || dias(p.dataCom, x.e.com) <= 20) && (!p.dataPgto || !x.e.pag || dias(p.dataPgto, x.e.pag) <= 45));
+    // anotado à mão com a soma de vários anúncios da mesma data-com: responde por todos; com outro valor, por um
+    for (const p of P) { if (p.auto || usados.has(p)) continue; const g = L.filter(x => !x.ok && x.tipo === p.tipo && x.e.com === p.dataCom); if (!g.length) continue;
+      if (perto(p.valorUnit, g.reduce((s, x) => s + x.e.valor, 0))) g.forEach(x => (x.ok = true)); else g[0].ok = true; usados.add(p); }
+  }
+  for (const L of cand.values()) for (const { e, c, q, tipo, ext, emo, ret, key, ok } of L) {
+      if (ok) continue;
       const fx = ext ? fxMes(e.pag.slice(0, 7), emo) : 1, bruto = q * e.valor * fx;
       // exterior: 30% de imposto retido nos EUA (ações e ETFs americanos), convertido pelo câmbio do mês do pagamento; em conta de outra moeda, convertido para ela
       const o = { dataCom: e.com, dataPgto: e.pag, conta: c, ticker: e.t, tipo, valorUnit: e.valor * fx, qtdBase: q, bruto, liquido: ext ? bruto * ret : tipo === 'jcp' ? bruto * kJCP(e.pag || e.com) : bruto, origem: 'Automático', auto: key, ...(ext ? { ext: true, usdLiq: (q * e.valor * ret * fx) / (estr(c) ? fxMes(e.pag.slice(0, 7), moC(c)) : fx) } : {}) };
       D.proventos.push(o);
       if (e.pag && e.pag <= HOJE && !jaMan.has(key)) guardar.push({ em: 'proventos', o });
-    }
   }
   if (guardar.length) { HIST.mudo = true; try { MAN.set([...man, ...guardar]); } finally { HIST.mudo = false; } }
 }
@@ -2287,6 +2402,16 @@ function fatorIdx(tab, a, b, padrao, mult = 1) {
   for (let i = 0; i < 600; i++) { const k = `${y}-${String(mo).padStart(2, '0')}`, n = new Date(y, mo, 0).getDate(); const ini = k === a.slice(0, 7) ? +a.slice(8) : 1, ate = k === fim ? +b.slice(8) : n + 1; f *= Math.pow(1 + (tab[k] ?? padrao) * mult, Math.max(0, ate - ini) / n); if (k === fim) break; if (++mo > 12) { mo = 1; y++; } }
   return f;
 }
+// a série mensal do Banco Central traz o mês em curso acumulado só até o último dia publicado: leva ao mês cheio no mesmo ritmo,
+// para a proporção de dias de fatorIdx dar o acumulado certo. Os dias úteis já somados saem do próprio número, pela Selic
+function cdiCheio(I) {
+  const k = Object.keys(I?.cdi || {}).sort().pop(), v = I?.cdi?.[k]; if (!(v > 0) || !(I.selic > 0) || I.cdiOk) return I; I.cdiOk = true;
+  const [y, m] = k.split('-').map(Number), fer = new Set(['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25']); let t = 0;
+  for (let d = 1, n = new Date(y, m, 0).getDate(); d <= n; d++) if (![0, 6].includes(new Date(y, m - 1, d).getDay()) && !fer.has(k.slice(5) + '-' + String(d).padStart(2, '0'))) t++;
+  const u = Math.round(Math.log(1 + v) / (Math.log(1 + I.selic - 0.001) / 252));
+  if (u > 0 && u < t * (k < MES_ATUAL ? 0.8 : 1)) I.cdi = { ...I.cdi, [k]: Math.pow(1 + v, t / u) - 1 };
+  return I;
+}
 function autoRF(M) {
   // índice incompleto (falha do Banco Central no robô): usa a última série boa guardada neste aparelho
   const okI = x => x && Object.keys(x.ipca || {}).length >= 60 && Object.keys(x.cdi || {}).length >= 12; let I = M.indices;
@@ -2381,13 +2506,14 @@ function debCarrega() {
     await Promise.all([...pfs].map(pf => fetch(`deb/${pf}.json`, { cache: 'no-store' }).then(x => (x.ok ? x.json() : {})).then(h => { DEBH[pf] = h; }).catch(() => {})));
   }).catch(() => {}));
 }
-async function mercado() {
-  try { const r = await fetch('mercado.json', { cache: 'no-store' }); if (!r.ok) return; const M = await r.json(); if (!M.acoes) return;
-    const C = D.cotacoes; C.var = {}; D.mercado = M;
-    for (const k of ['acoes', 'fiis']) for (const t in M[k]) { if (!(t in D.ativos) && !(t in D.indicadores)) continue; const p = M[k][t].preco; if (!(p > 0)) continue; C.brl[t] = p; const a = M.anterior?.precos?.[t]; if (M[k][t].var != null) C.var[t] = M[k][t].var; else if (!M.b3Em && a > 0) C.var[t] = p / a - 1; }
+async function mercado(so) { // so: apenas se o robô gravou algo novo
+  ULT_BUSCA = Date.now();
+  try { const r = await fetch('mercado.json', { cache: 'no-store' }); if (!r.ok) return; const M = await r.json(); if (!M.acoes) return; if (so && M.geradoEm === D.mercado?.geradoEm) return; cdiCheio(M.indices);
+    const C = D.cotacoes; C.var = {}; D.mercado = M; const d0 = String(C.data || D.geradoEm || '').slice(0, 10), vivo = new Set();
+    for (const k of ['acoes', 'fiis']) for (const t in M[k]) { if (!(t in D.ativos) && !(t in D.indicadores)) continue; const p = M[k][t].preco; if (!(p > 0)) continue; C.brl[t] = p; vivo.add(t); const a = M.anterior?.precos?.[t]; if (M[k][t].var != null) C.var[t] = M[k][t].var; else if (!M.b3Em && a > 0) C.var[t] = p / a - 1; }
     if (M.usdbrl > 1) { C.usdbrl = M.usdbrl; C.usdAuto = true; }
     if (M.eurbrl > 1) { C.eurbrl = M.eurbrl; C.eurAuto = true; }
-    for (const t in M.exterior) { if (!(t in C.usd)) continue; const x = M.exterior[t]; if (x.preco > 0) { C.usd[t] = (x.preco * fxDe(x.moeda || 'USD')) / fxDe(moA(t)); if (x.anterior > 0) C.var[t] = x.preco / x.anterior - 1; } }
+    for (const t in M.exterior) { if (!(t in C.usd)) continue; const x = M.exterior[t]; if (x.preco > 0) { C.usd[t] = (x.preco * fxDe(x.moeda || 'USD')) / fxDe(moA(t)); if (x.anterior > 0 && !(x.dia && diasDe(x.dia, HOJE) > 4)) C.var[t] = x.preco / x.anterior - 1; else delete C.var[t]; } }
     try { autoProventos(M); } catch (_) {}
     setTimeout(() => datasEst().catch(() => {}), 1200);
     { const cx0 = () => Object.keys(CONTAS).map(saldoDe).join('|'), a0 = cx0(); fiiHist().then(() => { if (cx0() !== a0 && !/^#(analise|indicador|projecoes|historico|bens|ir|metas)/.test(location.hash)) { const y = scrollY; mostrar(); scrollTo(0, y); } }); }
@@ -2395,17 +2521,39 @@ async function mercado() {
     setTimeout(() => corrigeProv().catch(() => {}), 6000);
     try { autoRF(M); } catch (_) {}
     debCarrega().then(() => { if (!DEB) return; try { autoRF(M); } catch (_) {} if (!dlg.open) { const y = scrollY; mostrar(); scrollTo(0, y); } });
+    // papel que o robô não trouxe (fonte fora do ar): fica com o último fechamento do histórico, nunca com o preço velho dos dados salvos
+    cotHist().then(H => { let n = 0; for (const t in D.ativos) { if (vivo.has(t) || D.ativos[t].classe === 'exterior') continue; const u = H?.b3?.[t]?.u; if (u && u[0] > d0 && u[1] > 0 && C.brl[t] !== u[1]) { C.brl[t] = u[1]; delete C.var[t]; n++; } }
+      if (n && !dlg.open) { const y = scrollY; mostrar(); scrollTo(0, y); } });
     C.data = M.geradoEm; C.aoVivo = true; const y = scrollY; mostrar(); scrollTo(0, y); if (!celebra.feito) { celebra.feito = true; setTimeout(celebra, 3000); }
   } catch (_) {}
 }
 
+// ---------- atualização com o app aberto ----------
+// volta ao app (ou app parado na tela): busca cotações novas; na virada do dia, recarrega, porque as datas da tela são as da abertura
+let ULT_BUSCA = 0, ULT_TOQUE = 0, REC = 0;
+const ocupado = () => dlg.open || !!document.querySelector('.toast') || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '');
+// recarregar nunca interrompe uma janela aberta, um campo em edição ou o tempo do Desfazer: espera terminar
+function recarrega() { clearTimeout(REC); if (ocupado()) REC = setTimeout(recarrega, 1000); else location.reload(); }
+async function renova(min) {
+  if (!D || document.visibilityState !== 'visible') return;
+  if (dLoc(Date.now()) !== HOJE) return recarrega();
+  if (Date.now() - ULT_BUSCA < min * 6e4 || ocupado() || !navigator.onLine) return;
+  await mercado(true); await dolar(true);
+}
+for (const e of ['pointerdown', 'keydown', 'scroll']) addEventListener(e, () => { ULT_TOQUE = Date.now(); }, { passive: true });
+document.addEventListener('visibilitychange', () => renova(5));
+addEventListener('pageshow', e => e.persisted && renova(5));
+addEventListener('online', () => renova(1));
+setInterval(() => Date.now() - ULT_TOQUE > 6e4 && renova(15), 6e4);
+
 // ---------- dólar automático ----------
-async function dolar() {
+async function dolar(so) { // so: redesenha apenas se o câmbio mudou de verdade
+  const u0 = D.cotacoes.usdbrl, e0 = D.cotacoes.eurbrl, igual = (x, y) => Math.abs((x || 0) - (y || 0)) < 0.0005;
   const busca = async (mo, k) => { const fontes = [[`https://economia.awesomeapi.com.br/json/last/${mo}-BRL`, j => +j[mo + 'BRL'].bid], [`https://open.er-api.com/v6/latest/${mo}`, j => +j.rates.BRL], [`https://api.frankfurter.dev/v1/latest?base=${mo}&symbols=BRL`, j => +j.rates.BRL]];
     for (const [u, f] of fontes) { try { const r = await fetch(u, { signal: AbortSignal.timeout(6000) }); const v = f(await r.json()); if (v > 1 && v < 20) { D.cotacoes[k + 'brl'] = v; D.cotacoes[k + 'Auto'] = true; return true; } } catch (_) {} } return false; };
   const usaEur = D.contas.some(c => c.moeda === 'EUR') || Object.values(D.ativos).some(a => a.moeda === 'EUR');
   const [a, b] = await Promise.all([busca('USD', 'usd'), usaEur ? busca('EUR', 'eur') : false]);
-  if (a || b) { const y = scrollY; mostrar(); scrollTo(0, y); }
+  if ((a || b) && !(so && igual(u0, D.cotacoes.usdbrl) && igual(e0, D.cotacoes.eurbrl))) { const y = scrollY; mostrar(); scrollTo(0, y); }
 }
 
 // ---------- janelas e avisos ----------
@@ -2496,13 +2644,13 @@ function iniciar(j) { RAWJ = JSON.stringify(j); HIST.base = { rf: JSON.parse(JSO
 const FB = { apiKey: 'AIzaSyBR5zdFtM-5U-LkO1mpkplRzsrhMvTtzi8', authDomain: 'investimentos-og.firebaseapp.com', projectId: 'investimentos-og', storageBucket: 'investimentos-og.firebasestorage.app', messagingSenderId: '643349323114', appId: '1:643349323114:web:78fc735a627b7395551913' };
 const CACHE = 'dadosCache';
 const porta = html => { document.body.classList.add('porta'); tela.innerHTML = `<section class="card entrada">${html}</section>`; };
-const limpaLocal = () => { try { localStorage.removeItem(CACHE); SYNC.forEach(k => localStorage.removeItem(k)); } catch (_) {} };
+const limpaLocal = () => { try { localStorage.removeItem(CACHE); localStorage.removeItem('manOps'); SYNC.forEach(k => localStorage.removeItem(k)); } catch (_) {} };
 async function nuvem() {
   if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(() => {}); navigator.serviceWorker.addEventListener('message', e => { if (typeof e.data?.ir === 'string' && e.data.ir) location.hash = e.data.ir; }); }
   let cache = null; try { cache = localStorage.getItem(CACHE); } catch (_) {}
   if (cache) { try { iniciar(JSON.parse(cache)); } catch (_) { cache = null; D = null; } }
   if (!cache) porta('<h2>Investimentos</h2><p class="vazio">Carregando…</p>');
-  const fila = {}; LS.sobe = (k, v) => { fila[k] = v; };
+  const fila = {}; LS.sobe = (k, v) => { if (k !== 'manuais') fila[k] = v; };
   let A, U, F;
   try {
     const u = 'https://www.gstatic.com/firebasejs/10.14.1/firebase-';
@@ -2534,7 +2682,10 @@ async function nuvem() {
     };
   };
   // aplica no aparelho o que veio da nuvem; devolve true se algo mudou
-  const baixa = rem => { let mudou = false; for (const k of SYNC) { if (k in fila) continue; const v = rem[k]; if (typeof v === 'string' && localStorage.getItem(k) !== v) { localStorage.setItem(k, v); if (k === 'hist') { if (D && location.hash === '#historico' && !dlg.open) mostrar(); } else mudou = true; } } return mudou; };
+  let manFalta = null;
+  const baixa = (rem, velho) => { let mudou = false; for (const k of SYNC) { if (k in fila) continue;
+    if (k === 'manuais') { if (velho) continue; /* cópia guardada no aparelho (sem internet) não serve para juntar listas */ const m = manJunta(rem, localStorage.getItem(k)); if (m.txt != null) { localStorage.setItem(k, m.txt); mudou = true; } if (m.extra) manFalta = m.extra; continue; }
+    const v = rem[k]; if (typeof v === 'string' && localStorage.getItem(k) !== v) { localStorage.setItem(k, v); if (k === 'hist') { if (D && location.hash === '#historico' && !dlg.open) mostrar(); } else mudou = true; } } return mudou; };
   let ouvindo = false;
   U.onAuthStateChanged(auth, async user => {
     if (!user) { if (cache) { limpaLocal(); location.reload(); } else telaEntrar(); return; }
@@ -2548,16 +2699,17 @@ async function nuvem() {
     }
     if (!sD.exists()) { telaImportar(user); return; }
     const rem = sA.exists() ? sA.data() : {};
-    let mudou = baixa(rem);
+    let mudou = baixa(rem, sA.metadata?.fromCache);
     // o que só existe neste aparelho sobe para a nuvem
-    const sobe = { ...fila }; for (const k of SYNC) { const v = localStorage.getItem(k); if (v !== null && typeof rem[k] !== 'string' && !(k in sobe)) sobe[k] = v; }
+    const sobe = { ...fila }; for (const k of SYNC) { const v = localStorage.getItem(k); if (v !== null && typeof rem[k] !== 'string' && k !== 'manuais' && !(k in sobe)) sobe[k] = v; }
     for (const k in fila) delete fila[k];
-    NV = { F, rAj, rem };
-    LS.sobe = (k, v) => { F.setDoc(rAj, { [k]: v }, { merge: true }).catch(() => k !== 'hist' && toast('Não foi possível salvar na nuvem.')); };
+    NV = { F, rAj, rem, rDados, doc: n => F.doc(db, 'carteira', n) };
+    const sobeMan = () => { if (manFalta) { manEnvia(manFalta); manFalta = null; } }; sobeMan();
+    LS.sobe = (k, v) => { if (k === 'manuais') return manEnvia(); F.setDoc(rAj, { [k]: v }, { merge: true }).catch(() => k !== 'hist' && toast('Não foi possível salvar na nuvem.')); };
     if (Object.keys(sobe).length) F.setDoc(rAj, sobe, { merge: true }).catch(() => {});
     const txt = sD.data().json;
     if (txt !== cache) { localStorage.setItem(CACHE, txt); mudou = true; }
-    if (mudou) { location.reload(); return; }
+    if (mudou) { recarrega(); return; }
     if (!D) iniciar(JSON.parse(txt));
     document.body.classList.remove('porta'); sobeVigia(true); if (location.hash === '#ajustes') avAparelho();
     if (!document.getElementById('rodape')) {
@@ -2567,7 +2719,8 @@ async function nuvem() {
       r.querySelector('#rdSair').onclick = e => { e.preventDefault(); sair(); };
       r.querySelector('#rdBase').onclick = e => { e.preventDefault(); r.remove(); telaImportar(user, 'Escolha o novo arquivo dados.json. Ele substitui a base importada da planilha; os lançamentos feitos no app continuam.'); };
     }
-    if (!ouvindo) { ouvindo = true; F.onSnapshot(rAj, s => { if (s.metadata.hasPendingWrites || !s.exists()) return; if (NV) { const vp = NV.rem._vapidPub; NV.rem = s.data(); if (!vp && NV.rem._vapidPub && location.hash === '#ajustes') avAparelho(); } if (baixa(s.data())) location.reload(); }, () => {}); }
+    if (!ouvindo) { ouvindo = true; F.onSnapshot(rAj, { includeMetadataChanges: true }, s => { if (s.metadata.hasPendingWrites || s.metadata.fromCache || !s.exists()) return; if (NV) { const vp = NV.rem._vapidPub; NV.rem = s.data(); if (!vp && NV.rem._vapidPub && location.hash === '#ajustes') avAparelho(); } const mud = baixa(s.data()); sobeMan(); if (mud) recarrega(); }, () => {}); }
+    setTimeout(() => copiaSemanal().catch(() => {}), 15000);
   });
 }
 fetch('dados.json').then(r => { if (!r.ok) throw 0; return r.json(); }).then(iniciar, nuvem);
