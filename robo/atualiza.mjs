@@ -1,6 +1,7 @@
 // Robô diário: busca cotações, dólar e indicadores de fontes públicas e grava mercado.json.
 // Não contém nem recebe dados da carteira: baixa o mercado inteiro e o app escolhe o que usar.
 import { writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { daB3, juntaB3, firmaValor } from './proventos.mjs';
 const UA = { accept: 'application/json,text/html,*/*', 'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36', 'accept-language': 'pt-BR,pt;q=0.9' };
 const num = s => { const t = String(s).replace(/<[^>]+>/g, '').replace(/\./g, '').replace(',', '.').replace('%', '').trim(); const v = parseFloat(t); return isFinite(v) ? v : null; };
 const pct = s => { const v = num(s); return v == null ? null : v / 100; };
@@ -106,14 +107,14 @@ await tenta('europa', async () => { let ok = 0; const erros = new Set(), fontes 
   if (!ok) throw new Error([...erros].slice(0, 3).join(' | ')); return 'ok ' + ok + ' de ' + Object.keys(EUR_ETF).length + ' ' + JSON.stringify(fontes) + (erros.size ? ' (' + [...erros][0] + ')' : ''); });
 
 // proventos anunciados: uma vez por dia, para os papéis mais negociados do mercado (lista geral, não de uma carteira)
-saida.agenda = [];
+saida.agenda = []; saida.datas = []; // datas: proventos antigos com pagamento ainda por vir (só a data interessa)
 {
   const ant = existsSync('mercado.json') ? JSON.parse(readFileSync('mercado.json', 'utf8')) : {};
   const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
-  if (ant.agendaEm === hoje && (ant.agenda || []).length && !process.env.AGENDA) { saida.agenda = ant.agenda; saida.agendaEm = hoje; status.agenda = 'do dia (' + ant.agenda.length + ')'; }
+  if (ant.agendaEm === hoje && (ant.agenda || []).length && !process.env.AGENDA) { saida.agenda = ant.agenda; saida.datas = ant.datas || []; saida.agendaEm = hoje; status.agenda = 'do dia (' + ant.agenda.length + ')'; }
   else await tenta('agenda', async () => {
     const dbr = t => { const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(t || ''); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
-    const corte = new Date(Date.now() - 75 * 864e5).toISOString().slice(0, 10);
+    const corte = new Date(Date.now() - 75 * 864e5).toISOString().slice(0, 10), corteD = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
     const alvos = [...Object.entries(saida.acoes).filter(([, a]) => a.liq2m >= 5e5).map(([t]) => [t, 'proventos.php?tipo=2&papel=']), ...Object.entries(saida.fiis).filter(([, f]) => f.liquidez >= 1e5).map(([t]) => [t, 'fii_proventos.php?papel='])];
     if (!alvos.length) throw new Error('sem lista de papéis');
     let falhas = 0, amostra = '';
@@ -126,13 +127,17 @@ saida.agenda = [];
         const col = re => cab.findIndex(c => re.test(c));
         const iP = col(/pagamento/i), iC = cab.findIndex((c, k) => /data/i.test(c) && k !== iP), iV = col(/^valor/i), iT = col(/tipo/i), iQ = col(/quantas/i);
         for (const l of linhas) { if (l === cab || l.length !== cab.length) continue;
-          const com = dbr(l[iC]); if (!com || com < corte) continue;
+          const com = dbr(l[iC]); if (!com || com < corteD) continue;
           const v = num(l[iV]), q = iQ >= 0 ? num(l[iQ]) || 1 : 1; if (v == null) continue;
-          saida.agenda.push({ t, tipo: (l[iT] || '').toUpperCase(), com, pag: iP >= 0 ? dbr(l[iP]) : null, valor: +(v / q).toFixed(8) }); }
+          const e = { t, tipo: (l[iT] || '').toUpperCase(), com, pag: iP >= 0 ? dbr(l[iP]) : null, valor: +(v / q).toFixed(8) };
+          if (com >= corte) saida.agenda.push(e); else if (e.pag && e.pag >= hoje) saida.datas.push(e); }
       } catch (_) { falhas++; }
     };
     let k = 0; await Promise.all(Array.from({ length: 4 }, async () => { while (k < alvos.length) { await um(alvos[k++]); await new Promise(r => setTimeout(r, 150)); } }));
-    if (falhas > alvos.length / 2) { saida.agenda = []; throw new Error(falhas + ' de ' + alvos.length + ' páginas falharam'); }
+    if (falhas > alvos.length / 2) { saida.agenda = []; saida.datas = []; throw new Error(falhas + ' de ' + alvos.length + ' páginas falharam'); }
+    firmaValor(saida.agenda, ant.agenda);
+    // o que veio da B3 fica até a próxima leitura dela, mais abaixo
+    saida.agenda.push(...(ant.agenda || []).filter(e => e.f === 'b3' && e.com >= corte)); saida.datas.push(...(ant.datas || []).filter(e => e.f === 'b3' && e.pag >= hoje));
     saida.agendaEm = hoje;
     return `ok ${saida.agenda.length} eventos de ${alvos.length} papéis, ${falhas} falhas; colunas: ${amostra}`;
   });
@@ -256,7 +261,7 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
   if (!(saida.usdbrl > 1) && ant.usdbrl) saida.usdbrl = ant.usdbrl; if (!(saida.eurbrl > 1) && ant.eurbrl) saida.eurbrl = ant.eurbrl;
   if (!Object.keys(saida.indices).length && ant.indices) saida.indices = ant.indices; if (!saida.tesouro.length && ant.tesouro) saida.tesouro = ant.tesouro;
   if (!saida.hist && ant.hist) { saida.hist = ant.hist; saida.histEm = ant.histEm; saida.histV = ant.histV; }
-  if (!saida.agenda.length && ant.agenda) { saida.agenda = ant.agenda; saida.agendaEm = ant.agendaEm; }
+  if (!saida.agenda.length && ant.agenda) { saida.agenda = ant.agenda; saida.datas = ant.datas || []; saida.agendaEm = ant.agendaEm; }
   // exterior: dividendos anunciados da mesma lista genérica (Nasdaq), em dólar por ação, uma vez por dia; data-com = véspera da data ex
   { const hojeX = dia(saida.geradoEm), antX = (ant.agenda || []).filter(e => e.usd); saida.agenda = saida.agenda.filter(e => !e.usd);
     if (ant.agendaExtEm === hojeX && antX.length && existsSync('exthist.json') && !process.env.AGENDA) { saida.agenda.push(...antX); saida.agendaExtEm = hojeX; status.agendaExt = 'do dia (' + antX.length + ')'; }
@@ -291,20 +296,25 @@ if (existsSync('mercado.json')) { const ant = JSON.parse(readFileSync('mercado.j
     status.saltos = 'ok ' + n; }
   // 2) B3, uma vez por dia: eventos em ativos por empresa (código de 4 letras)
   const hojeEv = dia(saida.geradoEm);
-  if (saida.eventosEm === hojeEv && !process.env.EVENTOS) status.eventos = 'do dia (' + saida.eventos.length + ')';
+  saida.provB3Em = ant.provB3Em;
+  if (saida.eventosEm === hojeEv && saida.provB3Em === hojeEv && !process.env.EVENTOS) status.eventos = 'do dia (' + saida.eventos.length + ')';
   else await tenta('eventos', async () => {
     const dbr = t => { const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(t || ''); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
     const cs = [...new Set(Object.entries(saida.acoes).filter(([, a]) => a.liq2m >= 5e5).map(([t]) => t.slice(0, 4)))]; if (!cs.length) throw new Error('sem lista');
-    let falhas = 0, i = 0, n = 0, erro = ''; const amostra = [];
+    let falhas = 0, i = 0, n = 0, erro = ''; const amostra = [], b3 = [], lidas = new Set();
     const um = async c => { try {
       const j = JSON.parse(await texto('https://sistemaswebb3-listados.b3.com.br/listedCompaniesProxy/CompanyCall/GetListedSupplementCompany/' + Buffer.from(JSON.stringify({ issuingCompany: c, language: 'pt-br' })).toString('base64')));
-      const sd = (Array.isArray(j) ? j[0] : j)?.stockDividends || [];
+      const o = Array.isArray(j) ? j[0] : j, sd = o?.stockDividends || [];
+      // a mesma resposta traz os proventos em dinheiro: segunda fonte para quando o Fundamentus atrasa
+      if (Array.isArray(o?.cashDividends)) { lidas.add(c); b3.push(...daB3(c, o.cashDividends, t => !!saida.acoes[t])); }
       if (['BBAS', 'MGLU', 'ITSA'].includes(c)) amostra.push(c + ':' + JSON.stringify(sd.slice(0, 2)));
       for (const e of sd) { const com = dbr(e.lastDatePrior), fator = num(e.factor), tipo = String(e.label || '').toUpperCase(); if (!com || com < corteEv || !(fator > 0) || !/DESDOBRAMENTO|GRUPAMENTO|BONIFICACAO/.test(tipo)) continue; poeEv({ t: c, isin: e.isinCode || '', emitido: e.assetIssued || '', tipo, fator, com, fonte: 'b3' }); n++; }
     } catch (e) { falhas++; erro = e.message; } };
     await Promise.all(Array.from({ length: 4 }, async () => { while (i < cs.length) await um(cs[i++]); }));
     if (falhas > cs.length / 2) throw new Error(falhas + ' de ' + cs.length + ' falharam: ' + erro);
-    saida.eventosEm = hojeEv;
+    saida.eventosEm = saida.provB3Em = hojeEv;
+    const jb = juntaB3({ agenda: saida.agenda, datas: saida.datas, b3, lidas, corte: new Date(Date.now() - 75 * 864e5).toISOString().slice(0, 10), hoje: hojeEv }); saida.agenda = jb.agenda; saida.datas = jb.datas;
+    status.provB3 = `ok ${b3.length} proventos de ${lidas.size} empresas: ${jb.novos} que faltavam, ${jb.datados} datas preenchidas, ${jb.datas.length} antigos a pagar`;
     return `ok ${n} eventos de ${cs.length} empresas, ${falhas} falhas; ${amostra.join(' ').slice(0, 1500)}`;
   }); }
 // histórico de proventos por ação de todas as ações listadas no Fundamentus (mercado inteiro), em arquivo à parte; refeito uma vez por mês
