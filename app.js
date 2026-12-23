@@ -1986,8 +1986,8 @@ async function datasEst() {
   if (!DTEST) { const r = await fetch('acoeshist.json'); if (!r.ok) return; DTEST = (await r.json()).acoes || {}; }
   const perto = (a, b) => Math.abs(new Date(a) - new Date(b)) <= 3 * 864e5, marcas = [], trocas = []; let mud = false;
   for (const p of cand) {
-    // anúncios do mesmo provento: mesma data-com (±3 dias) e mesmo valor por ação (±2%), na agenda do dia e no histórico
-    const ev = [...(D.mercado?.agenda || []).filter(e => e.t === p.ticker && e.com && perto(e.com, p.dataCom) && e.valor > 0).map(e => [e.com, e.pag, e.valor]), ...(DTEST[p.ticker] || []).filter(e => perto(e[0], p.dataCom))].filter(e => !(p.valorUnit > 0) || Math.abs(e[2] - p.valorUnit) / p.valorUnit < 0.02);
+    // anúncios do mesmo provento: mesma data-com (±3 dias) e mesmo valor por ação (±2%), na agenda do dia, nos antigos ainda não pagos (datas) e no histórico
+    const ev = [...(D.mercado?.agenda || []).filter(e => e.t === p.ticker && e.com && perto(e.com, p.dataCom) && e.valor > 0).map(e => [e.com, e.pag, e.valor]), ...(D.mercado?.datas || []).filter(e => e.t === p.ticker && perto(e.com, p.dataCom)).map(e => [e.com, e.pag, e.valor]), ...(DTEST[p.ticker] || []).filter(e => perto(e[0], p.dataCom))].filter(e => !(p.valorUnit > 0) || Math.abs(e[2] - p.valorUnit) / p.valorUnit < 0.02);
     if (!ev.length) continue;
     const of = ev.map(e => e[1]).find(Boolean);
     // anunciado, mas sem data de pagamento na fonte: a data anotada é estimativa; a marca fica guardada para valer também depois que a data passar
