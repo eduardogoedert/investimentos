@@ -1982,13 +1982,15 @@ const provK = p => [p.ticker, p.conta, p.dataCom, p.dataPgto, p.tipo, (+p.bruto 
 let DTEST = null;
 async function datasEst() {
   const lim = new Date(new Date(HOJE).getTime() - 400 * 864e5).toISOString().slice(0, 10);
-  const cand = D.proventos.filter(p => !p.auto && !p.fixo && !p.ext && p.dataCom && p.dataCom >= lim && p.dataPgto && D.ativos[p.ticker]?.classe === 'acao'); if (!cand.length) return;
+  const cand = D.proventos.filter(p => !p.auto && !(p.fixo && p.dataPgto <= HOJE) && !p.ext && p.dataCom && p.dataCom >= lim && p.dataPgto && D.ativos[p.ticker]?.classe === 'acao'); if (!cand.length) return;
   if (!DTEST) { const r = await fetch('acoeshist.json'); if (!r.ok) return; DTEST = (await r.json()).acoes || {}; }
   const perto = (a, b) => Math.abs(new Date(a) - new Date(b)) <= 3 * 864e5, marcas = [], trocas = []; let mud = false;
   for (const p of cand) {
     // anúncios do mesmo provento: mesma data-com (±3 dias) e mesmo valor por ação (±2%), na agenda do dia, nos antigos ainda não pagos (datas) e no histórico
-    const ev = [...(D.mercado?.agenda || []).filter(e => e.t === p.ticker && e.com && perto(e.com, p.dataCom) && e.valor > 0).map(e => [e.com, e.pag, e.valor]), ...(D.mercado?.datas || []).filter(e => e.t === p.ticker && perto(e.com, p.dataCom)).map(e => [e.com, e.pag, e.valor]), ...(DTEST[p.ticker] || []).filter(e => perto(e[0], p.dataCom))].filter(e => !(p.valorUnit > 0) || Math.abs(e[2] - p.valorUnit) / p.valorUnit < 0.02);
+    const ev = [...(D.mercado?.agenda || []).filter(e => e.t === p.ticker && e.com && perto(e.com, p.dataCom) && e.valor > 0).map(e => [e.com, e.pag, e.valor]), ...(D.mercado?.datas || []).filter(e => e.t === p.ticker && perto(e.com, p.dataCom)).map(e => [e.com, e.pag, e.valor]), ...(DTEST[p.ticker] || []).filter(e => perto(e[0], p.dataCom))].filter(e => p.fixo || !(p.valorUnit > 0) || Math.abs(e[2] - p.valorUnit) / p.valorUnit < 0.02);
     if (!ev.length) continue;
+    // editado à mão e ainda a receber: a data oficial também vale, desde que não haja dúvida sobre qual é
+    if (p.fixo && new Set(ev.map(e => e[1]).filter(Boolean)).size !== 1) continue;
     const of = ev.map(e => e[1]).find(Boolean);
     // anunciado, mas sem data de pagamento na fonte: a data anotada é estimativa; a marca fica guardada para valer também depois que a data passar
     if (!of) { if (p.dataPgto > HOJE && !p.dtEst) { marcas.push({ em: 'corrProv', o: { k: provK(p), set: { dtEst: true } } }); p._k = provK(p); p.dtEst = true; p._c = 1; mud = true; } continue; }
@@ -1999,7 +2001,9 @@ async function datasEst() {
   if (marcas.length) { HIST.mudo = true; try { MAN.set([...MAN.get(), ...marcas]); } finally { HIST.mudo = false; } }
   if (trocas.length) { const ks = new Set(trocas.map(x => x.k));
     HIST.fixo = { t: trocas.length > 1 ? 'Datas de pagamento atualizadas' : trocas[0].est ? 'Data de pagamento confirmada' : 'Data de pagamento alterada', d: trocas.map(x => `${x.t} · ${x.de === x.of ? dBR(x.of).slice(0, 5) : dBR(x.de).slice(0, 5) + ' → ' + dBR(x.of).slice(0, 5)}`).join(' · ') };
-    MAN.set([...MAN.get().filter(m => !(m.em === 'corrProv' && ks.has(m.o?.k) && m.o.set && (m.o.set.dtEst || 'dataPgto' in m.o.set))), ...trocas.map(x => ({ em: 'corrProv', o: { k: x.k, set: { dataPgto: x.of } } }))]); }
+    // a troca é só da data: valor corrigido ou editado antes na mesma linha continua valendo
+    const velha = m => m.em === 'corrProv' && ks.has(m.o?.k) && !!m.o.set, L = MAN.get(), de = k => { const { dtEst, ...x } = L.filter(m => velha(m) && m.o.k === k).reduce((a, m) => ({ ...a, ...m.o.set }), {}); return x; };
+    MAN.set([...L.filter(m => !velha(m)), ...trocas.map(x => ({ em: 'corrProv', o: { k: x.k, set: { ...de(x.k), dataPgto: x.of } } }))]); }
   if (mud) { rolaEst(); if (!dlg.open) mostrar(); }
 }
 async function corrigeProv() {
@@ -2667,10 +2671,20 @@ let ULT_BUSCA = 0, ULT_TOQUE = 0, REC = 0;
 const ocupado = () => dlg.open || !!document.querySelector('.retro') || !!document.querySelector('.toast') || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '');
 // recarregar nunca interrompe uma janela aberta, um campo em edição ou o tempo do Desfazer: espera terminar
 function recarrega() { clearTimeout(REC); if (ocupado()) REC = setTimeout(recarrega, 1000); else location.reload(); }
+// app que ficou aberto continua com o código de quando abriu: se o site já tem versão mais nova, recarrega (uma vez por versão, para nunca ficar em círculo)
+async function versao() {
+  try {
+    const v = /app\.js\?v=(\d+)/, at = +(v.exec(document.querySelector('script[src*="app.js?v="]')?.src || '') || [])[1]; if (!at) return false;
+    const r = await fetch('index.html', { cache: 'no-store' }); if (!r.ok) return false; const nv = +(v.exec(await r.text()) || [])[1];
+    if (!(nv > at) || sessionStorage.getItem('verNova') === String(nv)) return false;
+    sessionStorage.setItem('verNova', String(nv)); recarrega(); return true;
+  } catch (_) { return false; }
+}
 async function renova(min) {
   if (!D || document.visibilityState !== 'visible') return;
   if (dLoc(Date.now()) !== HOJE) return recarrega();
   if (Date.now() - ULT_BUSCA < min * 6e4 || ocupado() || !navigator.onLine) return;
+  if (await versao()) return;
   await mercado(true); await dolar(true);
 }
 for (const e of ['pointerdown', 'keydown', 'scroll']) addEventListener(e, () => { ULT_TOQUE = Date.now(); }, { passive: true });
